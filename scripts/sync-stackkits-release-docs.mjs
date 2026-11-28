@@ -708,6 +708,17 @@ function releaseLink(tag) {
 const RECOMMENDED_RELEASE_SCHEMA = 'stackkits.recommended-release/v1'
 const RELEASE_TAG = /^v\d+\.\d+\.\d+$/
 
+const RECOMMENDED_DIGEST = /^(sha256:)?[a-f0-9]{64}$/
+
+// `stackkits.recommended-release/v1` grows additively (PB-1): readers that
+// know only `recommended_tag` and `newest_tag` keep working, and this one
+// validates the additive fields only when they are present and non-null.
+function optionalField(document, field, pattern) {
+  const value = document[field] ?? null
+  if (value !== null) string(value, `recommended release ${field}`, pattern)
+  return value
+}
+
 export function validateRecommendedRelease(document) {
   if (!document || typeof document !== 'object' || Array.isArray(document)) throw new Error('the recommended release document is not an object')
   if (document.schemaVersion !== RECOMMENDED_RELEASE_SCHEMA) throw new Error(`unexpected recommended release schema ${document.schemaVersion}`)
@@ -715,7 +726,16 @@ export function validateRecommendedRelease(document) {
   if (tag !== null && !RELEASE_TAG.test(tag)) throw new Error(`invalid recommended tag ${tag}`)
   const newest = document.newest_tag ?? null
   if (newest !== null && !RELEASE_TAG.test(newest)) throw new Error(`invalid newest tag ${newest}`)
-  return { tag, newest }
+  return {
+    tag,
+    newest,
+    checksumsSha256: optionalField(document, 'recommended_checksums_sha256', RECOMMENDED_DIGEST),
+    osCompatFeedUrl: optionalField(document, 'os_compat_feed_url', /^https:\/\/[^\s]+$/),
+    osCompatFeedSha256: optionalField(document, 'os_compat_feed_sha256', RECOMMENDED_DIGEST),
+    osCompatMatrixSha256: optionalField(document, 'os_compat_matrix_sha256', RECOMMENDED_DIGEST),
+    retainedPredecessorTag: optionalField(document, 'retained_predecessor_tag', RELEASE_TAG),
+    evidenceSha: optionalField(document, 'evidence_sha', /^[a-f0-9]{40}$/)
+  }
 }
 
 // A null recommendation is a fact, not a gap: no release has passed every
@@ -741,11 +761,19 @@ function pendingProjection(release, evidence) {
   return `<Note>\nLifecycle runs for ${release.tag} are not projected yet; rows show ${evidence.stackkitsVersion}, the newest projected release.\n</Note>\n\n`
 }
 
-function renderOperatingSystems(release, compatibility, evidence, recommended = null) {
+// The compatibility pages are bound to the recommended release (PB-1), so a
+// newer release in the catalog neither re-grades nor replaces their rows.
+function boundReleaseNote(release, latestTag) {
+  if (!latestTag || latestTag === release.tag) return ''
+  return `The rows on this page are bound to the recommended release ${releaseLink(release.tag)}, not to the newer release ${releaseLink(latestTag)} that the use-case catalog shows.\n\n`
+}
+
+function renderOperatingSystems(release, compatibility, evidence, recommended = null, latestTag = null) {
   if (!evidence || evidence.stackkitsVersion !== release.tag) {
     let page = provenance('OS compatibility', `Lifecycle evidence for StackKits ${release.tag}`, 'server', compatibility.contentDigest, release.publicSourceSha)
     page += `These operating systems are declared targets of ${releaseLink(release.tag)}. Lifecycle evidence for this release has not been projected yet, so every row is \`unverified\` and no system is advertised as supported.\n\n`
     page += recommendedReleaseMarkdown(recommended)
+    page += boundReleaseNote(release, latestTag)
     if (evidence) page += `The newest stored lifecycle projection covers ${releaseLink(evidence.stackkitsVersion)}. Its results do not establish support for ${release.tag}.\n\n`
     page += '| Operating system | Version | Tested architecture | Status | Evidence |\n| --- | --- | --- | --- | --- |\n'
     for (const row of compatibility.compatibility.os) {
@@ -758,6 +786,7 @@ function renderOperatingSystems(release, compatibility, evidence, recommended = 
   let page = provenance('OS compatibility', `Lifecycle evidence for StackKits ${evidence.stackkitsVersion}`, 'server', canonicalDigest(evidence), release.publicSourceSha)
   page += pendingProjection(release, evidence)
   page += recommendedReleaseMarkdown(recommended)
+  page += boundReleaseNote(release, latestTag)
   page += `Rows are projected from the automated lifecycle runs of StackKits ${releaseLink(evidence.stackkitsVersion)} on fresh virtual machines: install, init, generate, apply, verify, backup and restore. Last lifecycle run: ${evidence.generatedAt.slice(0, 10)}.\n\n`
   page += `${gradeMeanings()}\n${BEST_ENVIRONMENT}\n\n`
   page += '| Operating system | Version | Tested architecture | Status | Evidence | Last verified |\n| --- | --- | --- | --- | --- | --- |\n'
@@ -841,7 +870,13 @@ function renderUseCase(useCase, redirects) {
   return section
 }
 
-export function renderPages(catalog, compatibility, evidence = null, redirects = new Map(), recommended = null) {
+/**
+ * `binding` ({ catalog, compatibility }) names the release the two
+ * compatibility pages are rendered for. Without it they follow `catalog`; with
+ * the recommended release it keeps them on that release while the use-case
+ * catalog page shows the newest one.
+ */
+export function renderPages(catalog, compatibility, evidence = null, redirects = new Map(), recommended = null, binding = null) {
   const release = catalog.release
   let useCases = provenance('Use-case catalog', `Use cases and components declared by StackKits ${release.tag}`, 'diagram-project', catalog.contentDigest, release.publicSourceSha)
   useCases += `This page is generated from the published [${release.tag} release](${release.releaseUrl}). It lists every use case that release declares, grouped by main use case, with its purpose, components and default app. A declared component is not evidence of an installation or a verified run on a host; [OS compatibility](/stackkits/reference/os-compatibility) has the verified lifecycle grades. [Use cases](/guides/stackkits/use-cases/overview) has the setup guides overview.\n\n`
@@ -856,21 +891,24 @@ export function renderPages(catalog, compatibility, evidence = null, redirects =
     }
   }
 
-  const os = renderOperatingSystems(release, compatibility, evidence, recommended)
+  const bound = binding ?? { catalog, compatibility }
+  const boundRelease = bound.catalog.release
+  const os = renderOperatingSystems(boundRelease, bound.compatibility, evidence, recommended, release.tag)
 
-  let delivery = provenance('Application delivery compatibility', `Declared workload adapter capabilities in StackKits ${release.tag}`, 'route', compatibility.contentDigest, release.publicSourceSha)
+  let delivery = provenance('Application delivery compatibility', `Declared workload adapter capabilities in StackKits ${boundRelease.tag}`, 'route', bound.compatibility.contentDigest, boundRelease.publicSourceSha)
+  delivery += boundReleaseNote(boundRelease, release.tag)
   const yes = value => value ? 'yes' : 'no'
   if (evidence) {
     delivery += pendingProjection(release, evidence)
-    delivery += `Status and capabilities are declared by [${release.tag}](${release.releaseUrl}). The **Lifecycle test** column is projected from the automated lifecycle runs of StackKits ${releaseLink(evidence.stackkitsVersion)}:\n\n`
+    delivery += `Status and capabilities are declared by [${boundRelease.tag}](${boundRelease.releaseUrl}). The **Lifecycle test** column is projected from the automated lifecycle runs of StackKits ${releaseLink(evidence.stackkitsVersion)}:\n\n`
     delivery += gradeMeanings()
     delivery += '- `not tested`: No automated lifecycle run covers this use case on this adapter yet.\n\n'
     delivery += '| Use case | Workload | Adapter | Status | Deploy | Route/TLS | Status evidence | Backup/restore | Lifecycle test |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n'
   } else {
-    delivery += `This is the product capability declared by [${release.tag}](${release.releaseUrl}); it is not evidence that an adapter was deployed on a real host.\n\n`
+    delivery += `This is the product capability declared by [${boundRelease.tag}](${boundRelease.releaseUrl}); it is not evidence that an adapter was deployed on a real host.\n\n`
     delivery += '| Use case | Workload | Adapter | Status | Deploy | Route/TLS | Status evidence | Backup/restore |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n'
   }
-  for (const row of compatibility.compatibility.applicationDelivery) {
+  for (const row of bound.compatibility.compatibility.applicationDelivery) {
     let line = `| \`${md(row.useCaseRef)}\` | \`${md(row.workloadRef)}\` | ${md(row.adapterName)} (\`${md(row.adapterRef)}\`) | \`${md(row.status)}\` | ${yes(row.capabilities.deployment)} | ${yes(row.capabilities.routeTLS)} | ${yes(row.capabilities.statusEvidence)} | ${yes(row.capabilities.backupRestore)} |`
     if (evidence) {
       const tested = evidence.applications.find(candidate => candidate.useCase === row.useCaseRef && candidate.adapter === row.adapterRef)
@@ -983,27 +1021,49 @@ export function syncRelease({ repoRoot, inputDir, tag, recommendedFile = null })
     writeExact(latestPath, `${JSON.stringify(latest, null, 2)}\n`)
   }
 
-  // The pages always show the latest release with the newest stored projection
-  // not newer than it. Rendering from the store, not from the incoming asset,
-  // means a sync for an older tag that updates that projection re-renders the
-  // pages, and an older incoming projection never displaces a newer stored one.
-  const evidence = storedEvidence(releases, shown.catalog.release.tag, shown)
-  const pages = renderPages(shown.catalog, shown.compatibility, evidence, docsRedirects(repoRoot), recommended)
+  // The use-case page shows the latest release. The compatibility pages bind to
+  // the recommended release whenever one is named (PB-1), so a routine sync of a
+  // newer release neither re-grades its rows to `unverified` nor drops its
+  // stored evidence. Without a recommendation, or without the recommended
+  // release's stored manifests, they follow the latest release as before.
+  const bound = boundRelease(releases, recommended, synced, shown)
+  // The pages render from the store, not from the incoming asset, so a sync for
+  // an older tag that updates a projection re-renders the pages, and an older
+  // incoming projection never displaces a newer stored one.
+  const evidence = storedEvidence(releases, bound.manifests.catalog.release.tag, bound.manifests)
+  const pages = renderPages(shown.catalog, shown.compatibility, evidence, docsRedirects(repoRoot), recommended, bound.manifests)
   writeExact(path.join(repoRoot, 'stackkits', 'reference', 'use-case-catalog.mdx'), pages.useCases)
   writeExact(path.join(repoRoot, 'stackkits', 'reference', 'os-compatibility.mdx'), pages.os)
   writeExact(path.join(repoRoot, 'stackkits', 'reference', 'application-delivery-compatibility.mdx'), pages.delivery)
-  pruneSnapshots(releases, new Set([shown.catalog.release.tag, evidence?.stackkitsVersion].filter(Boolean)))
-  return { promoted, catalog: synced.catalog, compatibility: synced.compatibility, shownTag: shown.catalog.release.tag, evidence }
+  // The latest release's own stored projection stays so promoting it later
+  // needs no new download.
+  const latestEvidence = bound.manifests === shown ? evidence : storedEvidence(releases, shown.catalog.release.tag, shown)
+  pruneSnapshots(releases, new Set([shown.catalog.release.tag, bound.manifests.catalog.release.tag, evidence?.stackkitsVersion, latestEvidence?.stackkitsVersion].filter(Boolean)))
+  return { promoted, catalog: synced.catalog, compatibility: synced.compatibility, shownTag: shown.catalog.release.tag, boundTag: bound.manifests.catalog.release.tag, evidence }
+}
+
+// The release the compatibility pages are bound to: the recommended release
+// when its manifests are the incoming ones or a stored snapshot, else the shown
+// latest release.
+function boundRelease(releases, recommended, synced, shown) {
+  const tag = recommended?.tag ?? null
+  if (!tag || tag === shown.catalog.release.tag) return { manifests: shown }
+  if (tag === synced.catalog.release.tag) return { manifests: synced }
+  const dir = path.join(releases, tag)
+  if (existsSync(path.join(dir, CATALOG_ASSET)) && existsSync(path.join(dir, COMPATIBILITY_ASSET))) return { manifests: readManifests(dir, tag) }
+  return { manifests: shown }
 }
 
 function main() {
   const args = process.argv.slice(2)
   const value = name => args[args.indexOf(name) + 1]
-  if (!args.includes('--write') || !value('--from-dir') || !value('--tag')) throw new Error('usage: node sync-stackkits-release-docs.mjs --from-dir <dir> --tag <vX.Y.Z> [--recommended <file>] --write')
-  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  if (!args.includes('--write') || !value('--from-dir') || !value('--tag')) throw new Error('usage: node sync-stackkits-release-docs.mjs --from-dir <dir> --tag <vX.Y.Z> [--recommended <file>] [--repo-root <dir>] --write')
+  // `--repo-root` redirects every read and write, so a fixture proves a sync
+  // without touching this checkout.
+  const repoRoot = args.includes('--repo-root') ? path.resolve(value('--repo-root')) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const recommendedArg = args.includes('--recommended') ? value('--recommended') : null
   const result = syncRelease({ repoRoot, inputDir: path.resolve(value('--from-dir')), tag: value('--tag'), recommendedFile: recommendedArg ? path.resolve(recommendedArg) : null })
-  process.stdout.write(`stackkits_docs_sync: ${result.promoted ? 'promoted' : 'stored'} ${result.catalog.release.tag}; pages show ${result.shownTag}, lifecycle evidence ${result.evidence?.stackkitsVersion ?? 'not published'}\n`)
+  process.stdout.write(`stackkits_docs_sync: ${result.promoted ? 'promoted' : 'stored'} ${result.catalog.release.tag}; catalog shows ${result.shownTag}, compatibility pages bound to ${result.boundTag}, lifecycle evidence ${result.evidence?.stackkitsVersion ?? 'not published'}\n`)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

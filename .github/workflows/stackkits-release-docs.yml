@@ -1,8 +1,14 @@
 # Generation and publication use separate fresh GitHub-hosted jobs. Only data crosses the boundary.
 name: StackKits Release Docs
+# A promotion dispatch carries recommendation.matrix_sha256, so its title differs
+# from a routine dispatch of the same tag and the blind-repeat guard below never
+# treats one as a repeat of the other. The flat payload keys of the previous
+# emitter still name the routine digest until both repositories carry the nested one.
 run-name: StackKits Release Docs ${{ github.event_name == 'schedule' && 'weekly' || format('{0} {1} {2}', github.event.client_payload.tag
-  || inputs.tag || 'latest', github.event_name == 'repository_dispatch' && 'release' || 'manual', github.event.client_payload.evidence_tag
-  || github.event.client_payload.cli_reference_digest || '') }}
+  || inputs.tag || 'latest', github.event_name == 'repository_dispatch' && 'release' || 'manual', github.event.client_payload.recommendation.matrix_sha256
+  && format('promote-{0}', github.event.client_payload.recommendation.matrix_sha256) || github.event.client_payload.evidence.tag
+  || github.event.client_payload.cli_reference.digest || github.event.client_payload.evidence_tag || github.event.client_payload.cli_reference_digest
+  || '') }}
 'on':
   repository_dispatch:
     types:
@@ -65,7 +71,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         DISPATCH_TAG: ${{ github.event.client_payload.tag }}
-        DISPATCH_EVIDENCE_TAG: ${{ github.event.client_payload.evidence_tag }}
+        DISPATCH_EVIDENCE_TAG: ${{ github.event.client_payload.evidence.tag || github.event.client_payload.evidence_tag }}
         INPUT_TAG: ${{ inputs.tag }}
       shell: bash
       run: |
@@ -109,10 +115,17 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         TAG: ${{ steps.release.outputs.tag }}
         EVIDENCE_TAG: ${{ steps.release.outputs.evidence_tag }}
-        EXPECTED_CATALOG_DIGEST: ${{ github.event.client_payload.catalog_digest }}
-        EXPECTED_COMPATIBILITY_DIGEST: ${{ github.event.client_payload.compatibility_digest }}
-        EXPECTED_EVIDENCE_DIGEST: ${{ github.event.client_payload.evidence_digest }}
-        EXPECTED_CLI_REFERENCE_DIGEST: ${{ github.event.client_payload.cli_reference_digest }}
+        # The nested payload names each digest under its asset; the flat keys of
+        # the previous emitter are read when the nested ones are absent, and an
+        # empty digest skips its check.
+        EXPECTED_CATALOG_DIGEST: ${{ github.event.client_payload.catalog.digest || github.event.client_payload.catalog_digest }}
+        EXPECTED_COMPATIBILITY_DIGEST: ${{ github.event.client_payload.compatibility.digest || github.event.client_payload.compatibility_digest }}
+        EXPECTED_EVIDENCE_DIGEST: ${{ github.event.client_payload.evidence.digest || github.event.client_payload.evidence_digest }}
+        EXPECTED_CLI_REFERENCE_DIGEST: ${{ github.event.client_payload.cli_reference.digest || github.event.client_payload.cli_reference_digest }}
+        # Set only by a promotion dispatch: the live pointer must name this tuple.
+        RECOMMENDATION_TAG: ${{ github.event.client_payload.recommendation.tag }}
+        RECOMMENDATION_MATRIX_SHA256: ${{ github.event.client_payload.recommendation.matrix_sha256 }}
+        RECOMMENDATION_FEED_SHA256: ${{ github.event.client_payload.recommendation.feed_sha256 }}
       shell: bash
       run: |
         set -euo pipefail
@@ -153,10 +166,50 @@ jobs:
         # name a release the install command would not install. Without it the
         # sync fails: a page that cannot name the recommendation must not be
         # published as if it did.
+        #
+        # The mirror serves the document through a CDN that may still hold the
+        # previous one for about a minute after a promotion, so a reachable
+        # document is not yet the right one. A promotion dispatch names the tag
+        # and digests it expects and polls for up to 90 seconds until the live
+        # document carries them, then fails closed. A routine, manual or
+        # scheduled run names none: it reads the live document, which may
+        # legitimately carry recommended_tag null.
         recommended=.tmp/stackkits-docs/recommended.json
-        curl -fsS --retry 3 --retry-delay 2 --max-time 30 -o "$recommended" \
-          https://assets.kombify.io/stackkits/releases/recommended.json \
-          || fail "The recommended release document could not be read from the release mirror."
+        recommended_url=https://assets.kombify.io/stackkits/releases/recommended.json
+        normalize_digest='sub("^sha256:"; "")'
+        live_matches() {
+          jq -e . "$recommended" >/dev/null 2>&1 || return 1
+          jq -e '.schemaVersion == "stackkits.recommended-release/v1"' "$recommended" >/dev/null 2>&1 || return 1
+          [ -z "${RECOMMENDATION_TAG:-}" ] && return 0
+          jq -e --arg tag "$RECOMMENDATION_TAG" '.recommended_tag == $tag' "$recommended" >/dev/null 2>&1 || return 1
+          if [ -n "${RECOMMENDATION_MATRIX_SHA256:-}" ]; then
+            jq -e --arg d "$RECOMMENDATION_MATRIX_SHA256" "((.os_compat_matrix_sha256 // \"\") | $normalize_digest) == (\$d | $normalize_digest)" "$recommended" >/dev/null 2>&1 || return 1
+          fi
+          if [ -n "${RECOMMENDATION_FEED_SHA256:-}" ]; then
+            jq -e --arg d "$RECOMMENDATION_FEED_SHA256" "((.os_compat_feed_sha256 // \"\") | $normalize_digest) == (\$d | $normalize_digest)" "$recommended" >/dev/null 2>&1 || return 1
+          fi
+        }
+        window=30
+        if [ -n "${RECOMMENDATION_TAG:-}" ]; then window=90; fi
+        deadline=$((SECONDS + window))
+        reached=false
+        while :; do
+          if curl -fsS --max-time 10 -H 'Cache-Control: no-cache' -o "$recommended" "$recommended_url" 2>/dev/null; then
+            reached=true
+            if live_matches; then break; fi
+          fi
+          if [ "$SECONDS" -ge "$deadline" ]; then
+            if [ "$reached" != true ]; then
+              fail "The recommended release document could not be read from the release mirror within ${window}s."
+            fi
+            if [ -n "${RECOMMENDATION_TAG:-}" ]; then
+              seen="$(jq -r '[.recommended_tag, .os_compat_matrix_sha256] | map(. // "null") | join(" ")' "$recommended" 2>/dev/null || echo unreadable)"
+              fail "The live recommended release document still shows '$seen' after ${window}s; the dispatch expects $RECOMMENDATION_TAG ${RECOMMENDATION_MATRIX_SHA256:-}. Recommended pointer not served yet; diagnose the R2 publication and dispatch again with retry_reason."
+            fi
+            fail "The recommended release document read from the release mirror is not a stackkits.recommended-release/v1 JSON document."
+          fi
+          sleep 5
+        done
         node scripts/sync-stackkits-release-docs.mjs --from-dir .tmp/stackkits-docs --tag "$TAG" --recommended "$recommended" --write \
           || fail "scripts/sync-stackkits-release-docs.mjs rejected the $TAG manifests; its message is in the step log above."
         # The CLI reference is immutable per tag and exists only for releases
