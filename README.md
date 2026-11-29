@@ -9,7 +9,7 @@ and the local and live gates. It owns no product code. Internal infrastructure
 and operator runbooks stay out; Simulate is reached through the kombify Cloud
 dashboard.
 
-## Public scope
+## Repository Context
 
 | Tab | Content |
 | --- | --- |
@@ -148,13 +148,15 @@ Locale semantics are in `KOMBIFY-DESIGN-SYSTEM-STANDARD.md` §11.
 Disabling Mintlify telemetry also disables collection of page feedback. See
 [Mintlify's privacy settings](https://www.mintlify.com/docs/integrations/privacy/overview).
 
-## Commands
+## Quick Start
 
 ```powershell
 mise install
 mise run check
 mise run local:e2e
 ```
+
+## Common Commands
 
 | Command | Purpose |
 | --- | --- |
@@ -189,16 +191,19 @@ analytics independently of this configuration.
 4. Record the tested source and preview or deployment identity with the
    observations. Page-feedback collection is intentionally disabled with telemetry.
 
-## Documents
+## Documentation
 
 [STATUS.md](STATUS.md) (published and verified now) -
 [ROADMAP.md](ROADMAP.md) (milestones) -
 [CONTRIBUTING.md](CONTRIBUTING.md) -
 [AGENTS.md](AGENTS.md) -
 [openwiki/](openwiki/) (generated, non-authoritative agent documentation).
-Standards: [DOCUMENTATION-STANDARD.md](../DOCUMENTATION-STANDARD.md),
-[KOMBIFY-DESIGN-SYSTEM-STANDARD.md](../KOMBIFY-DESIGN-SYSTEM-STANDARD.md) §11,
-[CODE-INTELLIGENCE-STANDARD.md](../platform/standards/CODE-INTELLIGENCE-STANDARD.md) §11.
+
+## Standards
+
+- [DOCUMENTATION-STANDARD.md](../DOCUMENTATION-STANDARD.md)
+- [KOMBIFY-DESIGN-SYSTEM-STANDARD.md](../KOMBIFY-DESIGN-SYSTEM-STANDARD.md) §11
+- [CODE-INTELLIGENCE-STANDARD.md](../platform/standards/CODE-INTELLIGENCE-STANDARD.md) §11
 
 ## Issue tracking
 
