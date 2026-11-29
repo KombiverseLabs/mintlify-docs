@@ -852,10 +852,14 @@ function defaultComponentId(useCase) {
   return useCase.components.find(component => component.role === 'primary')?.id ?? null
 }
 
-function renderUseCase(useCase, redirects) {
+function renderUseCase(useCase, redirects, pageExists = () => true) {
   let section = `${md(useCase.description)}\n\n`
   // A release keeps the guide path it shipped with; docs.json redirects name where a moved guide lives now.
-  if (useCase.docs) section += `Guide: [Open the guide](${redirects.get(useCase.docs) ?? useCase.docs})\n\n`
+  // Omit the link when the catalog declares a guide route that is not published in mintlify-docs yet.
+  if (useCase.docs) {
+    const target = redirects.get(useCase.docs) ?? useCase.docs
+    if (pageExists(target)) section += `Guide: [Open the guide](${target})\n\n`
+  }
   const defaultId = defaultComponentId(useCase)
   section += '| Component | Role | Kind | Default |\n| --- | --- | --- | --- |\n'
   for (const component of useCase.components) {
@@ -876,7 +880,7 @@ function renderUseCase(useCase, redirects) {
  * the recommended release it keeps them on that release while the use-case
  * catalog page shows the newest one.
  */
-export function renderPages(catalog, compatibility, evidence = null, redirects = new Map(), recommended = null, binding = null) {
+export function renderPages(catalog, compatibility, evidence = null, redirects = new Map(), recommended = null, binding = null, pageExists = () => true) {
   const release = catalog.release
   let useCases = provenance('Use-case catalog', `Use cases and components declared by StackKits ${release.tag}`, 'diagram-project', catalog.contentDigest, release.publicSourceSha)
   useCases += `This page is generated from the published [${release.tag} release](${release.releaseUrl}). It lists every use case that release declares, grouped by main use case, with its purpose, components and default app. A declared component is not evidence of an installation or a verified run on a host; [OS compatibility](/stackkits/reference/os-compatibility) has the verified lifecycle grades. [Use cases](/guides/stackkits/use-cases/overview) has the setup guides overview.\n\n`
@@ -884,10 +888,10 @@ export function renderPages(catalog, compatibility, evidence = null, redirects =
     useCases += `## ${md(group.title)}\n\n`
     if (group.useCases.length > 1) {
       for (const useCase of group.useCases) {
-        useCases += `### ${md(useCase.title)}\n\n${renderUseCase(useCase, redirects)}`
+        useCases += `### ${md(useCase.title)}\n\n${renderUseCase(useCase, redirects, pageExists)}`
       }
     } else {
-      useCases += renderUseCase(group.useCases[0], redirects)
+      useCases += renderUseCase(group.useCases[0], redirects, pageExists)
     }
   }
 
@@ -1031,7 +1035,13 @@ export function syncRelease({ repoRoot, inputDir, tag, recommendedFile = null })
   // an older tag that updates a projection re-renders the pages, and an older
   // incoming projection never displaces a newer stored one.
   const evidence = storedEvidence(releases, bound.manifests.catalog.release.tag, bound.manifests)
-  const pages = renderPages(shown.catalog, shown.compatibility, evidence, docsRedirects(repoRoot), recommended, bound.manifests)
+  const pageExists = route => {
+    if (typeof route !== 'string' || !route.startsWith('/')) return false
+    const clean = route.split(/[?#]/, 1)[0].slice(1).replace(/\/+$/, '')
+    if (!clean || clean.includes('..')) return false
+    return existsSync(path.join(repoRoot, `${clean}.mdx`)) || existsSync(path.join(repoRoot, clean, 'index.mdx'))
+  }
+  const pages = renderPages(shown.catalog, shown.compatibility, evidence, docsRedirects(repoRoot), recommended, bound.manifests, pageExists)
   writeExact(path.join(repoRoot, 'stackkits', 'reference', 'use-case-catalog.mdx'), pages.useCases)
   writeExact(path.join(repoRoot, 'stackkits', 'reference', 'os-compatibility.mdx'), pages.os)
   writeExact(path.join(repoRoot, 'stackkits', 'reference', 'application-delivery-compatibility.mdx'), pages.delivery)
