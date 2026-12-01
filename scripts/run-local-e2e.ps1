@@ -65,7 +65,8 @@ Write-Host "worktree_state: $worktreeState"
 Write-Host "cwd: $repoRoot"
 Write-Host "command: scripts/run-local-e2e.ps1"
 
-& (Join-Path $PSScriptRoot "assert-public-safety.ps1") -RepoRoot $repoRoot
+& node (Join-Path $PSScriptRoot "assert-public-safety.mjs") --repo-root $repoRoot
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $docsJsonPath = Join-Path $repoRoot "docs.json"
 if (-not (Test-Path -LiteralPath $docsJsonPath -PathType Leaf)) {

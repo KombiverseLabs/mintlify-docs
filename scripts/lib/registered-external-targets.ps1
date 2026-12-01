@@ -1,4 +1,10 @@
-. (Join-Path $PSScriptRoot "publication.ps1")
+function Get-IgnoredPublicationPaths {
+    param([string]$RepoRoot, [string[]]$Paths)
+    if (-not $Paths.Count) { return }
+    $result = ConvertTo-Json -InputObject $Paths -Compress | & node (Join-Path $PSScriptRoot "publication.mjs") --ignored-paths $RepoRoot
+    if ($LASTEXITCODE -ne 0) { throw "Could not apply Mintlify publication ignore rules" }
+    ConvertFrom-Json -InputObject ($result -join "`n")
+}
 
 # Deliberately a literal-source scanner, not an MDX evaluator or a link crawler.
 function Get-ExternalTargetKey {
@@ -41,12 +47,16 @@ function Remove-UnevaluatedMdxExpressions {
 
 function Get-PublishedExternalLiterals {
     param([string]$RepoRoot, [Parameter(Mandatory = $true)]$Diagnostics)
-    $rules = @(Get-MintIgnoreRules -RepoRoot $RepoRoot)
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $pending = [Collections.Generic.Queue[string]]::new()
-    foreach ($file in Get-ChildItem -LiteralPath $RepoRoot -Recurse -File -Force -Filter '*.mdx') {
+    $files = @(Get-ChildItem -LiteralPath $RepoRoot -Recurse -File -Force -Filter '*.mdx')
+    $relativePaths = @($files | ForEach-Object { $_.FullName.Substring($RepoRoot.Length).TrimStart('/','\').Replace('\','/') })
+    $ignored = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($relative in Get-IgnoredPublicationPaths -RepoRoot $RepoRoot -Paths $relativePaths) { $null = $ignored.Add($relative) }
+    $known = [Collections.Generic.HashSet[string]]::new([string[]]$relativePaths, [StringComparer]::Ordinal)
+    foreach ($file in $files) {
         $relative = $file.FullName.Substring($RepoRoot.Length).TrimStart('/','\').Replace('\','/')
-        if ($relative -notmatch '^snippets/' -and -not (Test-MintIgnored $relative $rules)) { $pending.Enqueue($file.FullName) }
+        if ($relative -notmatch '^snippets/' -and -not $ignored.Contains($relative)) { $pending.Enqueue($file.FullName) }
     }
     $docs = Get-Content -LiteralPath (Join-Path $RepoRoot 'docs.json') -Raw | ConvertFrom-Json
     function Read-ConfigLinks($Value) {
@@ -108,7 +118,11 @@ function Get-PublishedExternalLiterals {
             $target = [IO.Path]::GetFullPath((Join-Path $base $path.TrimStart('/')))
             if (-not $target.StartsWith($RepoRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::Ordinal)) { continue }
             $targetRelative = $target.Substring($RepoRoot.Length).TrimStart('/','\').Replace('\','/')
-            if ((Test-Path -LiteralPath $target -PathType Leaf) -and -not (Test-MintIgnored $targetRelative $rules)) { $pending.Enqueue($target) }
+            if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { continue }
+            if ($known.Add($targetRelative)) {
+                foreach ($relativePath in Get-IgnoredPublicationPaths -RepoRoot $RepoRoot -Paths @($targetRelative)) { $null = $ignored.Add($relativePath) }
+            }
+            if (-not $ignored.Contains($targetRelative)) { $pending.Enqueue($target) }
         }
         $text = [regex]::Replace($text, '(?m)^import\s+.*$', '')
         $patterns = @(
