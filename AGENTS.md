@@ -4,44 +4,24 @@ Public Mintlify documentation for kombify (Tier 1). `docs.json` is the
 navigation source of truth; pages are MDX files.
 
 <!-- BEGIN GENERATED: elastic-development-throughput kombify-throughput-policy-sync -->
-> Generated from the canonical `## Kombify Development Standard` section in the workspace
-> root `AGENTS.md`. Do not edit this block in a product repository; update
-> the root policy and run `mise run agents:throughput:sync`.
-
+> Generated from workspace `AGENTS.md` `## Kombify Development Standard` (`mise run agents:throughput:sync`). Do not edit here.
 ## Kombify Development Standard
-
 - Binding: `CONSTITUTION.md` rules 12 to 16, detail in `DEVELOPMENT-THROUGHPUT-STANDARD.md` ("Development feedback loop", "Testing", "Development-probe admission") and skill `kombify-development:kombify-fast-development`. Until 1.0 current producers and consumers cut over together without shims or dual paths; only a production schema shared by running revisions uses expand then contract (D-2026-11-02-01).
 - Tests: no new unit or in-process tests except inside the declared sensitive boundaries (`.kombify/test-boundaries.json`); journeys run when acceptance is in scope (rule 13, D-2026-11-07-03).
 - Downloads and artifact delivery apply the absolute [Render download prohibition](https://github.com/KombiverseLabs/kombify-workspace/blob/main/CI-CD-PLATFORM-STANDARD.md#render-download-prohibition) while coding and at deployment admission, in every product and environment.
 <!-- END GENERATED: elastic-development-throughput kombify-throughput-policy-sync -->
 
 <!-- BEGIN GENERATED: planning-policy kombify-agent-policy-sync -->
-> Generated from `AGENTS.md` in the kombify workspace root. Do not edit this
-> block in child repos; update the root policy and run
-> `mise run agents:planning:sync`.
->
-> Run workspace scripts from the workspace root. For a consumer,
-> `session-publish.mjs` takes `--repo <absolute-owning-checkout>` and paths
-> relative to that checkout. References to Start mean the workspace `AGENTS.md`.
-
+> Generated from workspace `AGENTS.md` (`mise run agents:planning:sync`). Do not edit here; run workspace scripts from workspace root (`session-publish.mjs --repo <abs-checkout>`, paths relative to that checkout; "Start" refers to workspace `AGENTS.md`).
 ## Owner Rules
-
 - Every session, on every host and in every project, reads the owner's cross-project rules (`standards/rules.md` in the private repository `Soulcreek/agent-home`) before its first action. The SessionStart hook prints them (`KOMBIFY_OWNER_RULES`); any other host runs `node scripts/kombify-bootstrap.mjs rules`. Only when that fails, follow this file and say once that the owner rules were not read.
-
 ## Planning System Policy
-
 - For overall progress or the next implementation package, read the relevant M milestone and primary AP in workspace `OVERALL-ROADMAP.md`, then its current owning Beads issue, parent and actual dependencies. Product `ROADMAP.md` files own capability commitments; Beads owns executable status and claims. Workspace `ROADMAP.md` and `central:C<n>` labels are historical phase references, not the current execution order or progress measure (D-2026-11-07-01). Detail: `ISSUE-FLOW-STANDARD.md` "Task context and completion".
-
 ## Beads Remote Write Policy
-
 - Mutate Beads only through `mise --cd <workspace-root> run beads:write --repo <manifest-id> -- <bd args>` and require `BEADS_REMOTE_WRITE_OK ... tracker=cloudflare`. Detail: workspace `BEADS-REMOTE-WRITE-STANDARD.md`.
-
 ## Public Beta Drift Guard
-
 - Name the slice before feature work, fail closed on a missing prerequisite, prove "supported" at the current pin, keep `main` green, record bundled binaries in `THIRD-PARTY-NOTICES.md` and keep the tracker current: workspace `DEVELOPMENT-THROUGHPUT-STANDARD.md` "Drift guard"; scheduled jobs and the workflows a session may dispatch: workspace `CI-CD-PLATFORM-STANDARD.md`.
-
 ## Git And Completion
-
 - Work on the synced `main` or your own worktree (rule 5, D-2026-10-26-26). Publishing and the merge route: Start 4.
 - Stable ships only through skill `.agents/skills/kombify-ship/SKILL.md` and `CI-CD-PLATFORM-STANDARD.md` §4.6. Pre-1.0 the slot ships every product (D-2026-10-31-02); a session runs `mise run release:attended -- --go D-2026-10-31-02` only when the owner asks. An urgent release (`mise run release:urgent`, D-2026-11-11-14) starts the same way: only on a release decision. From 1.0 only the owner's go ships (D-2026-10-20-07, D-2026-10-26-27) or a passed test window for the products it tested (D-2026-10-26-12); a `RELEASE_BLOCKER` goes to the owner in the same turn.
 - Report committed, merged, deployed and live state separately, with evidence (rule 9).
