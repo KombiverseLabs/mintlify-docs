@@ -4,44 +4,24 @@ Public Mintlify documentation for kombify (Tier 1). `docs.json` is the
 navigation source of truth; pages are MDX files.
 
 <!-- BEGIN GENERATED: elastic-development-throughput kombify-throughput-policy-sync -->
-> Generated from the canonical `## Kombify Development Standard` section in the workspace
-> root `AGENTS.md`. Do not edit this block in a product repository; update
-> the root policy and run `mise run agents:throughput:sync`.
-
+> Generated from workspace `AGENTS.md` `## Kombify Development Standard` (`mise run agents:throughput:sync`). Do not edit here.
 ## Kombify Development Standard
-
 - Binding: `CONSTITUTION.md` rules 12 to 16, detail in `DEVELOPMENT-THROUGHPUT-STANDARD.md` ("Development feedback loop", "Testing", "Development-probe admission") and skill `kombify-development:kombify-fast-development`. Until 1.0 current producers and consumers cut over together without shims or dual paths; only a production schema shared by running revisions uses expand then contract (D-2026-11-02-01).
 - Tests: no new unit or in-process tests except inside the declared sensitive boundaries (`.kombify/test-boundaries.json`); journeys run when acceptance is in scope (rule 13, D-2026-11-07-03).
 - Downloads and artifact delivery apply the absolute [Render download prohibition](https://github.com/KombiverseLabs/kombify-workspace/blob/main/CI-CD-PLATFORM-STANDARD.md#render-download-prohibition) while coding and at deployment admission, in every product and environment.
 <!-- END GENERATED: elastic-development-throughput kombify-throughput-policy-sync -->
 
 <!-- BEGIN GENERATED: planning-policy kombify-agent-policy-sync -->
-> Generated from `AGENTS.md` in the kombify workspace root. Do not edit this
-> block in child repos; update the root policy and run
-> `mise run agents:planning:sync`.
->
-> Run workspace scripts from the workspace root. For a consumer,
-> `session-publish.mjs` takes `--repo <absolute-owning-checkout>` and paths
-> relative to that checkout. References to Start mean the workspace `AGENTS.md`.
-
+> Generated from workspace `AGENTS.md` (`mise run agents:planning:sync`). Do not edit here; run workspace scripts from workspace root (`session-publish.mjs --repo <abs-checkout>`, paths relative to that checkout; "Start" refers to workspace `AGENTS.md`).
 ## Owner Rules
-
 - Every session, on every host and in every project, reads the owner's cross-project rules (`standards/rules.md` in the private repository `Soulcreek/agent-home`) before its first action. The SessionStart hook prints them (`KOMBIFY_OWNER_RULES`); any other host runs `node scripts/kombify-bootstrap.mjs rules`. Only when that fails, follow this file and say once that the owner rules were not read.
-
 ## Planning System Policy
-
 - For overall progress or the next implementation package, read the relevant M milestone and primary AP in workspace `OVERALL-ROADMAP.md`, then its current owning Beads issue, parent and actual dependencies. Product `ROADMAP.md` files own capability commitments; Beads owns executable status and claims. Workspace `ROADMAP.md` and `central:C<n>` labels are historical phase references, not the current execution order or progress measure (D-2026-11-07-01). Detail: `ISSUE-FLOW-STANDARD.md` "Task context and completion".
-
 ## Beads Remote Write Policy
-
 - Mutate Beads only through `mise --cd <workspace-root> run beads:write --repo <manifest-id> -- <bd args>` and require `BEADS_REMOTE_WRITE_OK ... tracker=cloudflare`. Detail: workspace `BEADS-REMOTE-WRITE-STANDARD.md`.
-
 ## Public Beta Drift Guard
-
 - Name the slice before feature work, fail closed on a missing prerequisite, prove "supported" at the current pin, keep `main` green, record bundled binaries in `THIRD-PARTY-NOTICES.md` and keep the tracker current: workspace `DEVELOPMENT-THROUGHPUT-STANDARD.md` "Drift guard"; scheduled jobs and the workflows a session may dispatch: workspace `CI-CD-PLATFORM-STANDARD.md`.
-
 ## Git And Completion
-
 - Work on the synced `main` or your own worktree (rule 5, D-2026-10-26-26). Publishing and the merge route: Start 4.
 - Stable ships only through skill `.agents/skills/kombify-ship/SKILL.md` and `CI-CD-PLATFORM-STANDARD.md` §4.6. Pre-1.0 the slot ships every product (D-2026-10-31-02); a session runs `mise run release:attended -- --go D-2026-10-31-02` only when the owner asks. An urgent release (`mise run release:urgent`, D-2026-11-11-14) starts the same way: only on a release decision. From 1.0 only the owner's go ships (D-2026-10-20-07, D-2026-10-26-27) or a passed test window for the products it tested (D-2026-10-26-12); a `RELEASE_BLOCKER` goes to the owner in the same turn.
 - Report committed, merged, deployed and live state separately, with evidence (rule 9).
@@ -80,62 +60,15 @@ and the trusted validator checks the exact tree before native `main` advances.
 
 <!-- BEGIN GENERATED: beads-cloudflare-access -->
 ## Cloudflare Beads access
-
-This repository carries its non-secret tracker binding in
-`.kombify/beads-cloudflare.json`. On every new host/clone, run
-`node scripts/beads-cloudflare-access.mjs` and require
-`BEADS_CLOUDFLARE_ACCESS_OK`. The governed writer resolves this access
-automatically from the host's GitHub identity; do not request or copy a
-Cloudflare key. Trusted CI uses its configured GitHub OIDC identity. Where a
-proxy holds the GitHub identity (Claude cloud sessions), the script dispatches
-this repository's `beads-session.yml` workflow and receives a 12-24 h
-credential by itself; `bd` then works directly. When `bd` reports no
-credential, rerun the script; never report Beads access as a blocker first.
-Cloudflare is the only supported operational authority. Bootstrap selects its
-native backend; a fresh clone needs no local database or history conversion.
-Projection preserves active bindings and leaves new bindings inactive until explicit Cloudflare admission.
-Retired local tracker state is archived before removal and never read as fallback. Use the governed `beads:write` path and require independent
-remote readback; never fall back to Dolt or replay an uncertain mutation.
-Setup and recovery: the workspace `BEADS-REMOTE-WRITE-STANDARD.md` section
-"Repository-bound Cloudflare access". Regenerate this block and its repository
-files with `scripts/repo-context-sync.mjs --repo mintlify-docs --beads-only`.
+- Binding: `.kombify/beads-cloudflare.json`. On new hosts/clones run `node scripts/beads-cloudflare-access.mjs` and require `BEADS_CLOUDFLARE_ACCESS_OK` (auto-resolves via GitHub identity, OIDC in CI, or `beads-session.yml` in proxied cloud sessions; rerun before reporting a blocker).
+- On `class=TRACKER_EGRESS_BLOCKED`, use `cf-beads` MCP or `.beads/requests/<id>.json` in your PR (never ask to allowlist a domain).
+- Cloudflare is sole operational authority (no Dolt/local fallback, no replaying uncertain writes); mutate only via `beads:write` with remote readback. Ref: `BEADS-REMOTE-WRITE-STANDARD.md`; regen: `scripts/repo-context-sync.mjs --repo mintlify-docs --beads-only`.
 <!-- END GENERATED: beads-cloudflare-access -->
 
 <!-- BEGIN GENERATED: kombify-bootstrap -->
 ## Repository bootstrap
-
-Locate Agent Home at `repo_root` in `~/.agents/agent-home/state.json`
-(bootstrap fallback: `~/.agent-home`). Read `standards/rules.md` every session,
-`standards/core.md` for substantive coding, `START.md` for coding, device or
-longer project work, and `skills/routes.md` for the current task step. Kombify
-`CONSTITUTION.md` and workspace instructions take precedence in Kombify.
-
-`scripts/kombify-bootstrap.mjs` (workspace `SECRETS-ACCESS-STANDARD.md`
-§6c) sets up private Go modules, GitHub Packages, Agent Home and Doppler access.
-`node scripts/kombify-bootstrap.mjs --install` obtains or refreshes the private
-Agent Home source, preserves the selected agents, installs through its own
-installer and runs doctor. For context only use `node scripts/kombify-bootstrap.mjs context`;
-`context --check` reports the installed receipt without changing it. A fresh
-profile may select its target with `--home` and agents with `--agents`.
-Readiness is per capability; pending on-demand access is not verified access.
-For the selected Codex staff host, run
-`node scripts/kombify-bootstrap.mjs mcp --mcp-host codex --mcp-credential-source github-session --install`.
-This explicit setup uses the admitted GitHub identity and existing session
-issuer before native initialization. It preserves recognized connectors;
-conflicting local or custom entries return a pending capability. Expired
-sessions use the same explicit command for repair. Other hosts retain their
-own installation and readiness requirements. Hooks never dispatch this
-preparation or activate repositories.
-Use `--require-go` when the selected task needs Go; other tasks keep working.
-Run
-a command with this repository's Doppler secrets as
-`node scripts/kombify-bootstrap.mjs run -- <cmd>`. Tokens are fetched on
-demand: a missing `NODE_AUTH_TOKEN` or `DOPPLER_TOKEN` is never a blocker.
-Private `@kombiverselabs` packages are vendored under `vendor/npm/` (§6d),
-so installs need no token in Claude, Codex, Cursor or anywhere else; after a
-version change run
-`node scripts/kombify-bootstrap.mjs packages -- node scripts/kombify-vendor-packages.mjs`
-and `pnpm install`.
-Multi-repository cloud sessions load no repository hooks, so run the
-bootstrap yourself there.
+- Agent Home (`repo_root` in `~/.agents/agent-home/state.json`, fallback `~/.agent-home`): read `standards/rules.md` every session, `standards/core.md`, `START.md` and `skills/routes.md` per step; Kombify `CONSTITUTION.md` and workspace instructions win in Kombify.
+- `scripts/kombify-bootstrap.mjs` (`SECRETS-ACCESS-STANDARD.md` §6c): `--install` refreshes Agent Home/installer/doctor; `context [--check]` inspects receipts; `--home`/`--agents` select target; `--require-go` when Go is needed; `run -- <cmd>` injects Doppler secrets on demand (missing tokens are never blockers).
+- Codex staff MCP: `node scripts/kombify-bootstrap.mjs mcp --mcp-host codex --mcp-credential-source github-session --install` (explicit repair only; hooks never dispatch).
+- Private `@kombiverselabs` packages live vendored in `vendor/npm/` (§6d; update via `kombify-bootstrap.mjs packages -- node scripts/kombify-vendor-packages.mjs` + `pnpm install`). Multi-repo cloud sessions run bootstrap directly.
 <!-- END GENERATED: kombify-bootstrap -->

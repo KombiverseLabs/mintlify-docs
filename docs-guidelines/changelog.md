@@ -12,7 +12,7 @@ weekly digest by hand.
 | Page | Holds | Written by |
 | --- | --- | --- |
 | `changelog/overview` | The index of the product changelogs, one line per product with a link to it | Nobody; hand-written |
-| `changelog/<product>` for `stackkits`, `homelab`, `speechkit`, `cloud` | The hand-written weekly updates of that product up to 2026-10-30, kept as history, and above them one `<Update>` per release, tagged `Stable` or `Early Access`, and one per ISO week, tagged `Weekly digest`, newest first | The history: nobody, frozen. The entries: `kombify-workspace/scripts/release-notes.mjs` |
+| `changelog/<product>` for `stackkits`, `homelab`, `speechkit`, `cloud` | The hand-written weekly updates of that product up to 2026-10-30, kept as history, and above them one `<Update>` per Stable release (`Stable`) and one per ISO week (`Weekly digest`), newest first (Early Access retired per D-2026-11-11-10) | The history: nobody, frozen. The entries: `kombify-workspace/scripts/release-notes.mjs` |
 
 Every product keeps its own changelog, so a reader of one product finds the
 changes of that product only. The index keeps its old URL, so every link to it
@@ -35,9 +35,9 @@ header stays where it is.
 - A new entry goes on top of the page, above the older entries and above the
   frozen history.
 - A release entry has the label `v<version>` (anchor `#v<major>-<minor>-<patch>`,
-  which the GitHub Release body links to) and the release date as description.
-  Promoting an Early Access release to Stable re-runs the script with
-  `--channel stable`, which changes the tag of the same entry.
+  which the GitHub Release body links to), the release date as description, and
+  the `Stable` tag (one production release path; Early Access retired per
+  D-2026-11-11-10).
 - A digest has the label `Week <iso-week>` and lists the week's highlights,
   shortened, with the limits kept and a link to each release entry.
 - The product pages use the default page mode, because the `center` mode hides
@@ -51,7 +51,7 @@ header stays where it is.
 From the workspace checkout, with this repository as the docs root:
 
 ```text
-node scripts/release-notes.mjs changelog-entry --product <id> --version <v> --channel stable|early-access --docs-root <this checkout>
+node scripts/release-notes.mjs changelog-entry --product <id> --version <v> --channel stable --docs-root <this checkout>
 node scripts/release-notes.mjs digest --product <id> --week <YYYY-Www|last> --docs-root <this checkout>
 node scripts/release-notes.mjs --check --docs-root <this checkout>
 ```
