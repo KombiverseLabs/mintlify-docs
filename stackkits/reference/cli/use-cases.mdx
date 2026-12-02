@@ -4,8 +4,8 @@ description: "Select optional kit use cases"
 sidebarTitle: "use-cases"
 generated: true
 generated_by: "stackkit docs emit-cli-reference"
-content_hash: "sha256:ca552278db6ce214303c44848fb22b80d7f266fe7363c16b9640f39a5d0feab1"
-source_hash: "ae69569e8b735e1df5ede814b33e028b4ff4838c"
+content_hash: "sha256:3c2856a2e9b558850c949bc6ee43c24b2564542323365f0f0bbcfce5b7afd3b2"
+source_hash: "950f8bd010b13005f4687eb670c0c068f96fb6c0"
 ---
 Select optional kit use cases.
 
@@ -114,7 +114,7 @@ The command stops only that application, copies each of its governed volumes int
 
 `--apply` runs the whole update on this node: checkpoint, generate, apply and live verify. When generate, apply or verify fails, it rolls back to the prior release and data, applies again and finalizes that rollback. With `--json` the result names update_outcome (updated, rolled_back, rollback_failed or refused), reason_code and the prior and target version and digest.
 
-`--rollback` &lt;operation-id&gt; stops the application again, verifies the retained copy, copies it back, proves the live data equals the checkpoint and selects the prior release; the next apply starts the prior release on exactly that data, and data written since the checkpoint is discarded. Rolling back a checkpoint that never completed releases it and restarts the unchanged application. While an operation is open, apply starts only the release it expects (or a later StackKits default that supersedes it); without one, apply refuses every move to an earlier release. `--finalize` &lt;operation-id&gt; removes the retained data once the change is accepted (or after the rollback was applied). `--status` reads a record.
+`--rollback` &lt;operation-id&gt; stops the application again, verifies the retained copy, copies it back, proves the live data equals the checkpoint and selects the prior release; the next apply starts the prior release on exactly that data, and data written since the checkpoint is discarded. Rolling back a checkpoint that never completed releases it and restarts the unchanged application. With `--apply` the rollback runs to its end on this node: generate, apply and live verify start the prior release, and the rollback is finalized; a rollback whose data is already restored only converges and finalizes. With `--json` the result is the same stackkit.application-update-result/v1 (update_outcome rolled_back, reason_code rollback_requested, or rollback_failed). While an operation is open, apply starts only the release it expects (or a later StackKits default that supersedes it); without one, apply refuses every move to an earlier release. `--finalize` &lt;operation-id&gt; removes the retained data once the change is accepted (or after the rollback was applied). A new forward change of the same application accepts the release it moves from: an open, completed checkpoint whose target release is applied is finalized under the same lock, after the new change is admitted and before its own checkpoint starts. `--rollback` and `--finalize` take the use case slug as an optional expectation and refuse a record of another use case. `--status` reads a record.
 
 On a node Homelab manages, a forward change also needs `--capability`: the exact Homelab-signed application-release.update capability for this use case, release, digest and tested or untested kind, verified offline against the Owner-approved Advanced trust before the application is stopped. The record keeps that authority, and the result reports the prior and target StackSpec hashes so Homelab's desired state follows the override. A standalone node takes no capability.
 
@@ -125,7 +125,7 @@ stackkit use-cases upgrade [slug] [flags]
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--accept-untested` | bool | — | Accept a release the catalog has not tested (inside the module's release track only) |
-| `--apply` | bool | — | Run checkpoint, generate, apply and live verify, rolling back automatically on failure |
+| `--apply` | bool | — | Run checkpoint, generate, apply and live verify, rolling back automatically on failure; with `--rollback`, run the rollback to its finalized end |
 | `--capability` | string | — | Homelab application-release.update capability file; required on a Homelab-managed node |
 | `--digest` | string | — | Exact sha256 manifest digest of the `--to` release; required for a release outside the catalog |
 | `--expected-spec-hash` | string | — | Require the current canonical spec hash |
@@ -151,6 +151,9 @@ stackkit use-cases upgrade vault --to 1.37.6 --digest sha256:<manifest digest> -
 # Return to the prior release and its data, then apply it
 stackkit use-cases upgrade --rollback release.vault.20261101T120000Z --owner-approve
 stackkit generate && stackkit apply
+
+# Return to the prior release, apply, verify and finalize in one step
+stackkit use-cases upgrade vault --rollback release.vault.20261101T120000Z --apply --owner-approve --json
 
 # Accept the result and remove the retained data
 stackkit use-cases upgrade --finalize release.vault.20261101T120000Z --owner-approve
