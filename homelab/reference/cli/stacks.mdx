@@ -4,11 +4,11 @@ description: "Generated reference for the homelab api stacks commands"
 sidebarTitle: "stacks"
 generated: true
 generated_by: "render-api-surface-reference"
-release: "v0.49.2"
-content_hash: "sha256:16adb9eda64db29656ee84714b9bc71b814dadfb07fbbf8a52e89200b968f6c3"
-source_hash: "2614eaba28d89093eab7aca7ba7268dde5a823e8"
+release: "v0.53.10"
+content_hash: "sha256:c2754d49263bf3ca6de6e764ead6a6db9ec84eba70c92367ce8b0cd8349dd027"
+source_hash: "fed70a8193135c6ba38d781e3828b90f0f90d30c"
 ---
-<Note>Generated from the Homelab v0.49.2 release (source `2614eaba28d8`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generated from the Homelab v0.53.10 release (source `fed70a819313`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
 
 ## homelab api stacks create
 
@@ -487,7 +487,7 @@ homelab api stacks prune-orphans [flags]
 
 Abort a workload relocation and resume the source.
 
-Stops a relocation that has not finished and resumes the workloads on the source server, whose data was kept. The body must carry `owner_approved: true`. A relocation that already moved cannot be aborted (409), and an abort stays fenced until the nodes verify the state.
+Stops a relocation that has not finished and resumes the workloads on the source server, whose data was kept. The request has no body and needs authority spanning both servers, not a separate approval for the abort. A relocation that already moved cannot be aborted (409), and an abort stays fenced until the nodes verify the state.
 
 ```bash
 homelab api stacks relocations abort <stack-id> <job-id> [flags]
@@ -503,8 +503,6 @@ homelab api stacks relocations abort <stack-id> <job-id> [flags]
 | --- | --- | --- |
 | `<stack-id>` | string | **Required.** Stack ID. |
 | `<job-id>` | string | **Required.** |
-| `--owner-approved` | boolean | **Required.** One of `true`. |
-| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
 ## homelab api stacks relocations resolve
 
@@ -531,7 +529,7 @@ homelab api stacks relocations resolve <stack-id> <job-id> [flags]
 
 Move installed applications or Coolify resources from one owned stack's server to another.
 
-Starts a verified move from the source server (this stack, `source_agent_id`) to a destination server of another owned stack. With `engine: native` it moves one installed `use_case` or one application (`workloads`): the destination adds it, receives the encrypted data straight from the source and reads its health and data back before the source is retired; the source stays stopped with its data until then and runs again when the move stops. With the Coolify engine (default) select either whole `projects` or individual `resource_uuids`; the transfer secret stays in Wallet custody (`wallet_item_id`) and domain switches go only to test domains. Needs exactly one Idempotency-Key; a replay returns the same job. Refused with 409 when a target holds locked services or server maintenance runs.
+Starts a verified move from the source server (this stack, `source_agent_id`) to a destination server of another owned stack. With `engine: native` it moves one installed `use_case` or one application (`workloads`): the destination adds it, receives the encrypted data straight from the source and reads its health and data back before the source is retired; the source stays stopped with its data until then and runs again when the move stops. With the Coolify engine (default) select either whole `projects` or individual `resource_uuids`; the transfer secret stays in kombify Vault custody (`wallet_item_id`) and domain switches go only to reserved test domains (`.test`, `.example`, `.invalid`, `.localhost`) or wildcard-IP names (`.sslip.io`, `.nip.io`). The caller needs authority spanning both servers. For agent calls, Gateway asks for publication approval only when a switch resolves to the destination's verified public address. A private-only destination does not publish publicly. Needs exactly one Idempotency-Key; a replay returns the same job. Refused with 409 when a target holds locked services or server maintenance runs.
 
 ```bash
 homelab api stacks relocations start <stack-id> [flags]
@@ -550,12 +548,11 @@ homelab api stacks relocations start <stack-id> [flags]
 | `--destination-stack-id` | string | **Required.** |
 | `--domain-switches` | string\[\] | — |
 | `--engine` | string | native moves installed applications; coolify (default) moves Coolify projects or resources. One of `coolify`, `native`. |
-| `--owner-approved` | boolean | **Required.** One of `true`. |
 | `--projects` | string\[\] | Whole Coolify projects to move. Mutually exclusive with resource_uuids. |
 | `--resource-uuids` | string\[\] | Individual Coolify resources to move. Mutually exclusive with projects. |
 | `--source-agent-id` | string | **Required.** Guard agent of the source server in this stack. |
 | `--use-case` | string | engine native: the installed use case to move with all its applications. Mutually exclusive with workloads. |
-| `--wallet-item-id` | string | Coolify engine only: Wallet item id (itm_...) of the transfer secret; never the secret itself. |
+| `--wallet-item-id` | string | Coolify engine only: kombify Vault item id (itm_...) of the transfer secret; never the secret itself. |
 | `--workloads` | string\[\] | engine native: one installed application (workload ref) to move. Mutually exclusive with use_case. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
@@ -648,7 +645,7 @@ homelab api stacks resume-enrollment <stack-id> [flags]
 
 Retry SSH enrollment of a connect-remote StackKit deployment.
 
-Re-runs the Guard enrollment over the SSH connection persisted for a connect-remote deployment without rerunning the StackKit rollout. The deployment must belong to the authenticated owner and use the connect-remote transport; the credential comes from the Wallet node access item already bound to it, or from `ssh_wallet_item_id` when the connection should be rebound first. A plaintext password is never accepted by this contract.
+Re-runs the Guard enrollment over the SSH connection persisted for a connect-remote deployment without rerunning the StackKit rollout. The deployment must belong to the authenticated owner and use the connect-remote transport; the credential comes from the kombify Vault node access item already bound to it, or from `ssh_wallet_item_id` when the connection should be rebound first. A plaintext password is never accepted by this contract.
 
 ```bash
 homelab api stacks resume-remote-enrollment <stack-id> [flags]
@@ -663,7 +660,7 @@ homelab api stacks resume-remote-enrollment <stack-id> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<stack-id>` | string | **Required.** Stack ID. |
-| `--ssh-wallet-item-id` | string | Wallet node access item to rebind the stack's persisted SSH connection to before the retry. |
+| `--ssh-wallet-item-id` | string | kombify Vault node access item to rebind the stack's persisted SSH connection to before the retry. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
 ## homelab api stacks retry-rollout
@@ -678,6 +675,18 @@ replayed on repeated calls to this operation. The claim serializes different
 jobs for the same StackKit deployment across replicas and remains
 fail-closed as `running` after a process crash until operator reconciliation.
 
+A stack saved before the owner opt-in rule for privileged routes may have
+no failed deploy job. For it, the request leaves `source_job_id` out and
+carries the owner's exact settlement as `candidate_spec` (one prepared
+option of the server details `privileged_route_decision`). The rollout then
+binds to the stack's applied node StackSpec, also on a running stack, and
+the node replaces only a stored intent refused for this decision. Without
+`source_job_id` nothing but that settlement is accepted. Submitting the
+settlement, or replaying one already approved, is the owner's decision as
+a signed-in person (`privileged_route_owner_decision_person_only`);
+keeping administration reachable from outside also needs a multi-factor
+sign-in from the last five minutes (`privileged_route_owner_step_up_required`).
+
 ```bash
 homelab api stacks retry-rollout <stack-id> [flags]
 ```
@@ -691,11 +700,11 @@ homelab api stacks retry-rollout <stack-id> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<stack-id>` | string | **Required.** Stack ID. |
-| `--candidate-spec` | object | Optional canonical StackSpec repairing missing route, access and data dependencies of already admitted modules. The pinned CLI validates it; revision CAS and candidate digest bind retries. Applied installations must use their existing change-set authority. |
+| `--candidate-spec` | object | Optional canonical StackSpec repairing missing route, access and data dependencies of already admitted modules. The pinned CLI validates it; revision CAS and candidate digest bind retries. Applied installations must use their existing change-set authority, except for the owner's exact privileged route settlement. A candidate that decides how a privileged route is reached is accepted only from the owner as a signed-in person (`privileged_route_owner_decision_person_only` otherwise); keeping it reachable from outside also needs a multi-factor sign-in from the last five minutes (`privileged_route_owner_step_up_required`). |
 | `--current-spec-hash` | string | Normalized current node intent hash for an exact failed INIT whose immutable retry lineage proves a prior failed APPLY on this runtime. Required only for that partial INIT recovery; rejected on other paths. This is solely the CLI atomic CAS precondition, never authorization. Obtain through the pinned CLI resolve on the same current canonical node document. The durable receipt seals this value and lineage against changed replay. |
 | `--lease-id` | string | **Required.** Exact active managed foundation lease bound to the failed job. |
 | `--owner-approved` | boolean | Required true when supplying a canonical initial-rollout repair candidate. |
-| `--source-job-id` | string | **Required.** Exact failed deploy job used as immutable retry evidence. |
+| `--source-job-id` | string | Exact failed deploy job used as immutable retry evidence. Required unless candidate_spec is the owner's exact privileged route settlement of the committed StackSpec (the prepared candidate of the server details `privileged_route_decision`); such a settlement runs without a failed deploy job, also on a running stack, and the node replaces its stored intent only with exactly that settlement. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
 ## homelab api stacks routing ensure
@@ -771,7 +780,7 @@ homelab api stacks routing targets <stack-id> [flags]
 
 Queue an owned node's typed Advanced or backup operation.
 
-Uses the same tenant- and owner-scoped dispatcher as the operator UI. The node executes through its authenticated channel, current release pin, native Advanced catalog and issued operation capability. Homelab never executes Terramate, apply, rollback, backup or restore itself. A mutation requires owner_approved; service locks and active server maintenance are checked before enqueue. This is the owner's console route (operator panel, Guard update approval, acceptance journeys) with the owner's own confirmation in `owner_approved`; it has no MCP tool. The agent entry for an update and a backup run is the governed action card of `run_managed_service_action` (`update`, `backup`), whose Decision the agent's equipment answers. Direct backup_run and backup_configure remain Basement-only; managed kits keep their schedule and sealed target-renewal authority. backup_configure derives the node's target and plan from existing custody and accepts no credential fields. advanced_change_set requires candidate_spec; rollback requires an exact rollback_target_ref; restore_drill may reuse a snapshot_anchor_id. ai_provider lets Private AI offer an external OpenAI-compatible provider: the kombify Wallet seals the item wallet_item_id (the provider's API key) to the node, which must be listed as a host target of that item, the node binds it to ai_provider_base_url, and a drift reconcile applies the setting. ai_provider_disable removes it. ssh_trust_recipient and ssh_trust_apply let the server trust the owner's kombify Wallet SSH CA: ssh_trust_recipient has the node answer the owner's recipient_challenge with its owner-signed recipient statement and returns it with the host target the owner lists on the CA item; the owner then asks the Wallet for the ssh-ca-trust delivery and ssh_trust_apply hands its sealed_delivery to the node, which installs TrustedUserCAKeys and the principals of each local user. Restore activation requires exactly one Idempotency-Key header, while other operations have no replay guarantee. Acceptance is not execution success; read the returned job and its scoped result to observe effects.
+Uses the same tenant- and owner-scoped dispatcher as the operator UI. The node executes through its authenticated channel, current release pin, native Advanced catalog and issued operation capability. Homelab never executes Terramate, apply, rollback, backup or restore itself. A mutation requires owner_approved; service locks and active server maintenance are checked before enqueue. This is the owner's console route (operator panel, Guard update approval, acceptance journeys) with the owner's own confirmation in `owner_approved`; it has no MCP tool. The agent entry for an update and a backup run is the governed action card of `run_managed_service_action` (`update`, `backup`), whose Decision the agent's equipment answers. Direct backup_run and backup_configure remain Basement-only; managed kits keep their schedule and sealed target-renewal authority. backup_configure derives the node's target and plan from existing custody and accepts no credential fields. advanced_change_set requires candidate_spec; rollback requires an exact rollback_target_ref; restore_drill may reuse a snapshot_anchor_id. ai_provider lets Private AI offer an external OpenAI-compatible provider: the kombify Vault seals the item wallet_item_id (the provider's API key) to the node, which must be listed as a host target of that item, the node binds it to ai_provider_base_url, and a drift reconcile applies the setting. ai_provider_disable removes it. ssh_trust_recipient and ssh_trust_apply let the server trust the owner's kombify Vault SSH CA: ssh_trust_recipient has the node answer the owner's recipient_challenge with its owner-signed recipient statement and returns it with the host target the owner lists on the CA item; the owner then asks the kombify Vault for the ssh-ca-trust delivery and ssh_trust_apply hands its sealed_delivery to the node, which installs TrustedUserCAKeys and the principals of each local user. Restore activation requires exactly one Idempotency-Key header, while other operations have no replay guarantee. Acceptance is not execution success; read the returned job and its scoped result to observe effects.
 
 ```bash
 homelab api stacks stackkit run <stack-id> [flags]
@@ -801,11 +810,11 @@ homelab api stacks stackkit run <stack-id> [flags]
 | `--restore-plan-hash` | string | — |
 | `--restore-result-id` | string | — |
 | `--rollback-target-ref` | string | Exact executor-state snapshot or change-set digest. |
-| `--sealed-delivery` | string | The kombify Wallet's sealed ssh-ca-trust, ssh-ca-revoke or ssh-host-certificate envelope (JSON text, public material only); ssh_trust_apply only. |
+| `--sealed-delivery` | string | The kombify Vault's sealed ssh-ca-trust, ssh-ca-revoke or ssh-host-certificate envelope (JSON text, public material only); ssh_trust_apply only. |
 | `--snapshot-anchor-id` | string | — |
 | `--stackkit` | string | Optional execution binding; normally derived from the stack's managed rollout. |
 | `--target-release` | string | — |
-| `--wallet-item-id` | string | kombify Wallet item holding the provider's API key for ai_provider. |
+| `--wallet-item-id` | string | kombify Vault item holding the provider's API key for ai_provider. |
 | `--wallet-item-rotate` | boolean | Deliver a rotated item that replaces the version the node holds. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
@@ -822,6 +831,26 @@ homelab api stacks unified <stack-id> [flags]
 | HTTP | `GET /api/v1/stacks/{id}/unified` |
 | Changes state | No |
 | MCP tool | `get_stack_unified` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<stack-id>` | string | **Required.** Stack ID. |
+
+## homelab api stacks use-cases configuration
+
+Get the installed use-case configuration of one owned StackKit deployment.
+
+Read this view before configuring or removing an installed use case. Pass the owned stack's `kit_deployment_id` as `stack_id`. Returns the pinned release, installed workloads, their options and eligibility, and the native `expected_spec_hash` required by both writes when the baseline can be inspected. If the hash is absent, do not write. Only public settings and opaque secret references are shown, never secret values. This call does not change configuration or start a rollout.
+
+```bash
+homelab api stacks use-cases configuration <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/use-cases/configuration` |
+| Changes state | No |
+| MCP tool | `get_use_case_configuration` |
 
 | Argument | Type | Description |
 | --- | --- | --- |

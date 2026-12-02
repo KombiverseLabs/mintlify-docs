@@ -4,11 +4,11 @@ description: "Generated reference for the homelab api jobs commands"
 sidebarTitle: "jobs"
 generated: true
 generated_by: "render-api-surface-reference"
-release: "v0.49.2"
-content_hash: "sha256:16adb9eda64db29656ee84714b9bc71b814dadfb07fbbf8a52e89200b968f6c3"
-source_hash: "2614eaba28d89093eab7aca7ba7268dde5a823e8"
+release: "v0.53.10"
+content_hash: "sha256:c2754d49263bf3ca6de6e764ead6a6db9ec84eba70c92367ce8b0cd8349dd027"
+source_hash: "fed70a8193135c6ba38d781e3828b90f0f90d30c"
 ---
-<Note>Generated from the Homelab v0.49.2 release (source `2614eaba28d8`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generated from the Homelab v0.53.10 release (source `fed70a819313`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
 
 ## homelab api jobs get
 
@@ -17,10 +17,16 @@ Get the current state of one owned job.
 This is the canonical polling surface for the UI, API clients, MCP
 tools, and agents. `waiting_enrollment` exposes a non-terminal wait;
 access to the target remains unavailable until the job resumes and
-reaches a terminal success state. Every mutating managed service
-action (`run_managed_service_action` `start`, `stop`, `restart`,
-`update`, `backup`) runs as a governed action card, not a job: read
-its outcome back with `get_action_card` and its `action_card_id`.
+reaches a terminal success state. The versioned update of one
+managed application (`run_managed_service_action` `update` with
+`version` and `digest`) is a job: its answer carries `job_id` and no
+`action_card_id`; poll its `state` here until terminal; its outcome is
+`result.application_update_outcome.result` (`updated`, `rolled_back`,
+`rollback_failed`, `refused` or `unresolved`). Every other mutating
+managed service action (`start`, `stop`, `restart`, `update` without
+`version`, `backup`) runs as a governed action card: read its outcome
+back with `get_action_card` and its `action_card_id`. A server
+maintenance job is read with `get_server_maintenance_job`.
 
 ```bash
 homelab api jobs get <id> [flags]
@@ -41,10 +47,25 @@ homelab api jobs get <id> [flags]
 List jobs owned by the authenticated user.
 
 Returns the same owner-scoped job state used by the operator UI and
-automation clients. A job with `state: waiting` remains active and the
-current orchestrator process schedules its next check; it is not a
-failed provider action. If that schedule becomes stale after a process
-restart, use the exact-target `resumeStackEnrollment` operation.
+automation clients, newest first, each item as `get_job` returns it. A
+job with `state: waiting` remains active and the current orchestrator
+process schedules its next check; it is not a failed provider action.
+If that schedule becomes stale after a process restart, use the
+exact-target `resumeStackEnrollment` operation. When the answer of a
+versioned application update was lost, find its job here: pass
+`service_id` (and `type` `stackkit_lifecycle`). A job of that update
+carries `result.service_action_receipt` with the `service_id`,
+`action` `application_update` and the release it installs (`version`,
+`digest`); one service runs at most one service action at a time, so a
+non-terminal match is the running one, and a finished job also names
+its release in `result.application_update_outcome.target`. Several
+finished matches are distinct updates, not one call. Only a caller
+that sets the Idempotency-Key itself gets the same `job_id` back by
+repeating the exact call with that key. A kombify agent does not
+choose the key: its host derives it from the run and the tool call,
+so its own new call carries a new key and is a new request. `search`
+matches only the redacted text a job shows. Maintenance jobs of a
+server are not listed here (`get_server_maintenance_job`).
 
 ```bash
 homelab api jobs list [flags]
