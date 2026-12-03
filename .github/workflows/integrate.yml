@@ -330,6 +330,27 @@ jobs:
           // The child runs on main and builds the source input, so main may have moved past the source.
           const onMain = main => main === HEAD || ['identical', 'ahead'].includes(gh('api', `repos/${repo}/compare/${HEAD}...${main}`, '--jq', '.status').trim());
           const affected = (paths, changed) => changed === null || paths.length === 0 || changed.some(file => paths.filter(p => !p.startsWith('!')).some(p => regex(p).test(file)) && !paths.filter(p => p.startsWith('!')).some(p => regex(p.slice(1)).test(file)));
+          // GitHub's read endpoint lags its write endpoint: a run the dispatch below just created can read
+          // back as Not Found, or without its identity fields, for a short window after the native ACK. The
+          // ACK is the proof that the dispatch happened, so an unreadable child is not a failed dispatch: the
+          // entry stays held for the next lane, which settles that ACK by run id (gate.cjs reconcile).
+          const CHILD_READ_ATTEMPTS = 5;
+          const CHILD_READ_DELAY_MS = 2000;
+          const sleep = ms => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+          const childIsIdentified = child => child && Number.isSafeInteger(child.id) && child.head_branch && child.event && child.path;
+          const readChild = id => {
+            let reason = 'the run does not report its identity fields yet';
+            for (let attempt = 1; attempt <= CHILD_READ_ATTEMPTS; attempt += 1) {
+              try {
+                const child = JSON.parse(gh('api', `repos/${repo}/actions/runs/${id}`));
+                if (childIsIdentified(child)) return child;
+              } catch (error) { reason = String(error?.stderr || error?.message || error).trim().split('\n').at(-1); }
+              if (attempt < CHILD_READ_ATTEMPTS) sleep(CHILD_READ_DELAY_MS);
+            }
+            const failure = new Error(`Native acknowledged child run ${id} is not readable yet: ${reason}`);
+            failure.unreadableChild = true;
+            throw failure;
+          };
           let failed = 0;
           for (const entry of entries) {
             const { workflow, paths = [], inputs: authoredInputs = {}, source_input } = entry;
@@ -349,22 +370,33 @@ jobs:
             const intent = { key, head: HEAD, original_run_id: Number(process.env.GITHUB_RUN_ID), expect_source: Boolean(source_input), retried, reason: 'unacknowledged-native-intent' };
             state.held[workflow] = intent; delete state.covered[workflow];
             write({ type: 'intent', workflow, ...intent });
+            let acknowledgedRun = null;
             try {
               const flags = Object.entries(inputs).flatMap(([name, value]) => ['-f', `inputs[${name}]=${value}`]);
               const ack = JSON.parse(gh('api', `repos/${repo}/actions/workflows/${workflow}/dispatches`, '--method', 'POST', '-f', 'ref=main', ...flags, '-F', 'return_run_details=true'));
               if (!Number.isSafeInteger(ack.workflow_run_id) || ack.workflow_run_id < 1) throw new Error('Native acknowledgement missing');
+              acknowledgedRun = ack.workflow_run_id;
               // Persist the exact native ACK before any follow-up API read can fail.
               state.held[workflow] = { ...intent, child_run_id: ack.workflow_run_id, reason: 'ack-native-readback-pending' };
               write({ type: 'ack-received', workflow, ...state.held[workflow] });
-              const child = JSON.parse(gh('api', `repos/${repo}/actions/runs/${ack.workflow_run_id}`));
+              const child = readChild(ack.workflow_run_id);
               if (child.id !== ack.workflow_run_id || child.head_branch !== 'main' || child.event !== 'workflow_dispatch' || child.path !== `.github/workflows/${workflow}` ||
                   child.repository?.full_name !== repo || child.head_repository?.full_name !== repo || source_input && !onMain(child.head_sha)) throw new Error('Native acknowledged child source mismatch');
               const covered = { key, head: HEAD, expect_source: Boolean(source_input), child_run_id: child.id, retried };
               state.covered[workflow] = covered; delete state.held[workflow]; delete state.failed[workflow];
               write({ type: 'ack', workflow, ...covered }); note(`dispatched ${workflow} run=${child.id} source=${HEAD}`);
-            } catch {
-              failed++; console.error(`::error::dispatch of ${workflow} is not confirmed; the next lane settles its ACK or dispatches it again`);
-              note(`dispatch of ${workflow} is not confirmed; the next lane settles its ACK or dispatches it again`);
+            } catch (error) {
+              // The native ACK already proves that this dispatch happened. Only its readback is missing, so
+              // the entry stays held and the next lane settles that ACK; the lane itself is not red.
+              if (error?.unreadableChild && acknowledgedRun) {
+                console.error(`::warning::dispatch of ${workflow} is confirmed by native ACK run ${acknowledgedRun}; the run is not readable yet and the next lane settles its ACK`);
+                note(`dispatch of ${workflow} is confirmed by native ACK run ${acknowledgedRun}; the run is not readable yet and the next lane settles its ACK`);
+                continue;
+              }
+              failed++;
+              const reason = String(error?.message || error).trim();
+              console.error(`::error::dispatch of ${workflow} is not confirmed; the next lane settles its ACK or dispatches it again (${reason})`);
+              note(`dispatch of ${workflow} is not confirmed; the next lane settles its ACK or dispatches it again (${reason})`);
             }
           }
           write({ type: 'end', failed, state });
