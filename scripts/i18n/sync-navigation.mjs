@@ -2,7 +2,7 @@
 // Rebuilds the non-English language branches of docs.json from the English
 // tree, so every locale keeps the same structure. English paths never change.
 //
-//   node scripts/i18n/sync-navigation.mjs            sync every configured locale
+//   node scripts/i18n/sync-navigation.mjs            sync every published locale
 //   node scripts/i18n/sync-navigation.mjs de         sync one locale
 //
 // A locale is configured by scripts/i18n/labels/<code>.json (translated tab and
@@ -52,6 +52,12 @@ function localize(node, code, labels) {
   return out;
 }
 
+// Public Beta publishes en and de only (D-2026-11-21-03). The other configured
+// locales stay in the translation pipeline and stay unpublished until verified;
+// promoting one adds it here, to allowedNavigationLanguages of
+// public-safety-policy.json and drops it from excludedDirectories and .mintignore.
+export const PUBLISHED_LOCALES = ["de"];
+
 export function sync(docs, codes) {
   const nav = docs.navigation;
   if (!nav.languages) throw new Error("docs.json has no navigation.languages; run the initial migration first");
@@ -73,7 +79,7 @@ export function sync(docs, codes) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const docs = JSON.parse(readFileSync(docsPath, "utf8"));
   const requested = process.argv.slice(2);
-  const codes = requested.length ? requested : Object.keys(LOCALES);
+  const codes = requested.length ? requested : PUBLISHED_LOCALES;
   writeFileSync(docsPath, JSON.stringify(sync(docs, codes), null, 2) + "\n");
   console.log(`synced ${codes.join(", ")}`);
 }
