@@ -82,12 +82,31 @@ jobs:
           };
           const note = line => fs.appendFileSync(summary, line + '\n');
           const state = integrationJournal.empty(); let last = '', latest = '';
-          const runs = pages(`repos/${repo}/actions/workflows/integrate.yml/runs?branch=main&per_page=100`, 'workflow_runs');
-          // The own run is a candidate too: its current attempt has not started its dispatch step yet,
-          // and an earlier attempt of a rerun supplies its ACKs.
-          const candidates = runs.filter(run => run.head_branch === 'main' && run.path === '.github/workflows/integrate.yml' && run.repository?.full_name === repo);
+          // Only the newest readable journal decides; stop reading history once it is found.
+          const historyPage = endpoint => {
+            for (let attempt = 0; ; attempt++) {
+              try { return api(endpoint); } catch (error) {
+                if (attempt >= 2 || !/^gh:(?: .*\(HTTP (502|503|504)\)\r?$| HTTP (502|503|504)(?:\r?$|:| \())/m.test(String(error.stderr ?? ''))) {
+                  throw new Error('Native integration inventory unavailable; nothing dispatched.');
+                }
+                // Retry only this read-only inventory GET; journal and dispatch effects are never replayed.
+                Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000 * (attempt + 1));
+              }
+            }
+          };
+          function* candidates() {
+            const size = 20;
+            for (let page = 1; ; page++) {
+              const runs = historyPage(`repos/${repo}/actions/workflows/integrate.yml/runs?branch=main&per_page=${size}&page=${page}`)?.workflow_runs;
+              if (!Array.isArray(runs)) throw new Error('Native integration inventory unavailable; nothing dispatched.');
+              // The own run is a candidate too: its current attempt has not started its dispatch step yet,
+              // and an earlier attempt of a rerun supplies its ACKs.
+              yield* runs.filter(run => run.head_branch === 'main' && run.path === '.github/workflows/integrate.yml' && run.repository?.full_name === repo);
+              if (runs.length < size) return;
+            }
+          }
           let found = false;
-          for (const run of candidates) {
+          for (const run of candidates()) {
             if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) throw new Error('Native integration attempt unavailable; nothing dispatched.');
             // An attempt without a started dispatch step or a readable journal falls back to the earlier
             // attempts of the same run, then to older runs.
