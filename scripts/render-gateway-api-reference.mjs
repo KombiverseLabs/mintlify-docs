@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openApiPaths, withoutAliasPaths } from './render-api-surface-reference.mjs'
-import { LOCALES, sync as syncNavigation } from './i18n/sync-navigation.mjs'
+import { PUBLISHED_LOCALES, sync as syncNavigation } from './i18n/sync-navigation.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const source = 'identity/reference/api/openapi.yaml'
@@ -84,7 +84,7 @@ export function syncGatewayReference({ repoRoot = root, openapi, release, source
   const navigationChanged = existing < 0 || JSON.stringify(tab.groups[existing]) !== JSON.stringify(group)
   if (existing < 0) tab.groups.push(group)
   else tab.groups[existing] = group
-  const nextDocs = navigationChanged ? `${JSON.stringify(syncNavigation(docs, Object.keys(LOCALES)), null, 2)}\n` : original
+  const nextDocs = navigationChanged ? `${JSON.stringify(syncNavigation(docs, PUBLISHED_LOCALES), null, 2)}\n` : original
   const drift = []
   if (!existsSync(specPath) || readFileSync(specPath, 'utf8') !== rendered.content) drift.push(source)
   if (original !== nextDocs) drift.push('docs.json')
@@ -93,7 +93,7 @@ export function syncGatewayReference({ repoRoot = root, openapi, release, source
     writeFileSync(specPath, rendered.content)
     writeFileSync(docsPath, nextDocs)
   }
-  return { release, sourceSha, contentHash: rendered.contentHash, paths: rendered.paths, locales: 1 + Object.keys(LOCALES).length, drift: mode === 'check' ? drift : [] }
+  return { release, sourceSha, contentHash: rendered.contentHash, paths: rendered.paths, locales: 1 + PUBLISHED_LOCALES.length, drift: mode === 'check' ? drift : [] }
 }
 
 function main() {

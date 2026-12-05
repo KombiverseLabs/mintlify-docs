@@ -118,7 +118,11 @@ How the pieces fit:
   English tree and leaves out pages that have no translated file yet.
 - Published locales are listed in `allowedNavigationLanguages` of
   `public-safety-policy.json`, with the localized tab names in
-  `allowedNavigationTabs` and `<code>/` in `allowedPagePrefixes`.
+  `allowedNavigationTabs` and `<code>/` in `allowedPagePrefixes`. Public Beta
+  publishes `en` and `de` only (D-2026-11-21-03): `es`, `zh-Hans`, `hi` and
+  `ar` stay in the generation pipeline and in `mise run check`, but out of
+  `docs.json`, `PUBLISHED_LOCALES` in `scripts/i18n/sync-navigation.mjs`,
+  `.mintignore` and the `excludedDirectories` of the policy until verified.
 - `node scripts/i18n/check.mjs <code>` (part of `mise run check`) validates
   existing translations: required frontmatter, visibility and routing values,
   provenance restrictions, and internal links and anchors. Optional metadata,
