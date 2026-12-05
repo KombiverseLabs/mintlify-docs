@@ -534,15 +534,21 @@ function validateWindowCoverage(value, authority) {
   string(value.generatedAt, 'coverage time', /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/)
   const results = ['passed', 'pending', 'failed', 'blocked', 'not-run']
   if (!results.includes(value.result) || !Array.isArray(value.obligations) || !value.obligations.length) throw new Error('invalid coverage')
+  const osIds = (authority.compatibility?.compatibility.os ?? []).map(os => os.id)
+  const knownSuites = [
+    'stackkits-standalone-core-restore',
+    ...osIds.map(id => `stackkits-standalone-core-restore-${id}`),
+    'stackkits-beta-public-package', 'stackkits-beta-stranger-browser', 'stackkits-beta-trio-trace', 'stackkits-beta-trio-upgrade',
+    ...(authority.catalog?.catalog.useCases.flatMap(useCase => {
+      const prefix = `stackkits-standalone-${useCase.id}-restore`
+      return [prefix, ...osIds.map(id => `${prefix}-${id}`),
+        ...(['files', 'photos'].includes(useCase.id) ? OBSERVATION_PLATFORMS.map(platform => `stackkits-${platform}-${useCase.id}-restore`) : [])]
+    }) ?? []),
+  ]
+  if (authority.catalog?.catalog.useCases.some(useCase => useCase.id === 'files')) knownSuites.push('stackkits-retained-marketplace')
   const suites = new Set()
   for (const row of value.obligations) {
     keys(row, ['suite', 'result'], 'coverage obligation')
-    const knownSuites = authority.catalog?.catalog.useCases.flatMap(useCase => {
-      const prefix = `stackkits-standalone-${useCase.id}-restore`
-      return [prefix, ...(authority.compatibility?.compatibility.os ?? []).map(os => `${prefix}-${os.id}`),
-        ...(['files', 'photos'].includes(useCase.id) ? OBSERVATION_PLATFORMS.map(platform => `stackkits-${platform}-${useCase.id}-restore`) : [])]
-    }) ?? []
-    if (authority.catalog?.catalog.useCases.some(useCase => useCase.id === 'files')) knownSuites.push('stackkits-retained-marketplace')
     if (!knownSuites.includes(row.suite)) throw new Error('coverage suite not in released catalog')
     if (!results.includes(row.result) || suites.has(row.suite)) throw new Error('invalid coverage obligation')
     suites.add(row.suite)
@@ -555,7 +561,7 @@ function validateWindowCoverage(value, authority) {
 const OBSERVATION_FIELDS = ['schemaVersion', 'id', 'subject', 'operationScope', 'originalOutcome', 'receiptSha256', 'operations', 'testedRelease', 'sourceCommit', 'producerCommit', 'controllerSourceCommit', 'artifactSha256', 'producerArtifactSha256', 'indexSha256', 'evidenceIndexSha256', 'catalogSha256', 'scenarioDefinitionsDigest', 'candidateDigest', 'consumerSha', 'suiteBindingSha256', 'suiteCandidateDigest', 'githubNativeArchiveSha256', 'githubSuiteArchiveSha256', 'githubMetadataSha256', 'windowReportSha256', 'suiteBindingState', 'observedAt', 'runtimeIdentity', 'capacity', 'executionState', 'applicability', 'currentResult', 'reasonCodes']
 const BINDING_FIELDS = ['scope', 'operationScope', 'platform', 'requestedRelease', 'sourceCommit', 'producerCommit', 'artifactSha256', 'indexSha256', 'catalogSha256', 'scenarioDefinitionsDigest', 'candidateDigest', 'consumerSha', 'runtimeIdentity', 'requiredPhases']
 const OBSERVATION_PLATFORMS = ['coolify']
-const OBSERVATION_PHASES = ['install', 'init', 'generate', 'apply', 'verify', 'backup', 'restore', 'owner-setup', 'enrollment', 'connected', 'independent-readback', 'cleanup']
+const OBSERVATION_PHASES = ['install', 'init', 'generate', 'apply', 'verify', 'backup', 'restore', 'owner-activation', 'vault-email-verification', 'owner-setup', 'enrollment', 'connected', 'independent-readback', 'cleanup']
 // Additive StackKits runtime-observation codec; this is no OS-support grade.
 const RETAINED_FILES_SCOPE = 'retained-selective-files-removal'
 const RETAINED_FILES_PHASES = ['verify', 'remove', 'retain-data', 'cleanup']
