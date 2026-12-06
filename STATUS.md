@@ -53,7 +53,7 @@ Cloud, AI Guide and Workbench, and Companion are published as the Apps tab
 
 | Dependency | State |
 | --- | --- |
-| StackKits | Docs snapshot `v0.62.8` (`data/stackkits/latest.json`); published tag `v0.62.16` is newer. Newer snapshots arrive through the generated-only sync PR. |
+| StackKits | Docs snapshot `v0.62.16` (`data/stackkits/latest.json`), the recommended release on `stackkits/reference/os-compatibility`. Newer snapshots arrive through the generated-only sync PR. |
 | Homelab | Public unsigned Windows Beta; API and CLI reference synced from release `v0.53.10` (source `fed70a819313`); `homelab/availability` states the current public boundary. |
 | SpeechKit | Docs snapshot `v0.81.12` (`data/speechkit/latest.json`). |
 | Mintlify CLI / Node | `mint@4.2.684` / Node 24 through `mise`. |
