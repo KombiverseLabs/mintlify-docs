@@ -776,7 +776,7 @@ function boundReleaseNote(release, latestTag) {
 
 function renderOperatingSystems(release, compatibility, evidence, recommended = null, latestTag = null) {
   if (!evidence || evidence.stackkitsVersion !== release.tag) {
-    let page = provenance('OS compatibility', `Lifecycle evidence for StackKits ${release.tag}`, 'server', compatibility.contentDigest, release.publicSourceSha)
+    let page = provenance('OS compatibility', `Operating systems declared as targets of StackKits ${release.tag}, with the status of the lifecycle evidence for each.`, 'server', compatibility.contentDigest, release.publicSourceSha)
     page += `These operating systems are declared targets of ${releaseLink(release.tag)}. Lifecycle evidence for this release has not been projected yet, so every row is \`unverified\` and no system is advertised as supported.\n\n`
     page += recommendedReleaseMarkdown(recommended)
     page += boundReleaseNote(release, latestTag)
@@ -789,7 +789,7 @@ function renderOperatingSystems(release, compatibility, evidence, recommended = 
     if (evidence) page += runtimeObservationsMarkdown(release, evidence)
     return page
   }
-  let page = provenance('OS compatibility', `Lifecycle evidence for StackKits ${evidence.stackkitsVersion}`, 'server', canonicalDigest(evidence), release.publicSourceSha)
+  let page = provenance('OS compatibility', `Operating system support for StackKits ${evidence.stackkitsVersion}: the status and lifecycle evidence of each system tested on this release.`, 'server', canonicalDigest(evidence), release.publicSourceSha)
   page += pendingProjection(release, evidence)
   page += recommendedReleaseMarkdown(recommended)
   page += boundReleaseNote(release, latestTag)

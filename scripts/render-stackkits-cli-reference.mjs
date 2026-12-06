@@ -193,6 +193,30 @@ function commandLink(commandPath, pageRoot) {
   return `[${code(commandPath)}](${commandPath === topLevel ? page : `${page}#${anchor(commandPath)}`})`
 }
 
+// The SEO description keeps the CLI's own one-line summary first and names only
+// the sections the page renders: usage always, flags and examples when the
+// command or one of its listed subcommands has them. A summary that already
+// leaves no room under the limit stays as it is (platform-lmmqb9).
+const DESCRIPTION_MAX = 160
+
+function pageSections(command, byPath) {
+  const found = { flags: command.flags.length > 0, examples: command.examples.length > 0 }
+  for (const child of command.subcommands.map((path) => byPath.get(path)).filter((child) => child && !child.legacy && !child.deprecated)) {
+    const nested = pageSections(child, byPath)
+    found.flags ||= nested.flags
+    found.examples ||= nested.examples
+  }
+  return found
+}
+
+export function commandDescription(command, byPath) {
+  const summary = String(command.short ?? '').trim().replace(/[.\s]+$/, '') || command.path
+  const sections = ['usage', ...(pageSections(command, byPath).flags ? ['flags'] : []), ...(pageSections(command, byPath).examples ? ['examples'] : [])]
+  const list = sections.length > 1 ? `${sections.slice(0, -1).join(', ')} and ${sections.at(-1)}` : sections[0]
+  const full = `${summary}. Reference for the ${command.path} command: ${list}.`
+  return full.length <= DESCRIPTION_MAX ? full : `${summary}.`
+}
+
 function frontmatter({ title, description: summary, sidebarTitle, icon, contentHash, sourceSha }) {
   return [
     '---',
@@ -218,6 +242,7 @@ export function renderCliReference(reference, { sourceSha, contentHash }) {
   const topLevel = reference.commands.filter((command) => command.parent === 'stackkit')
   const pages = new Map()
   const groupPages = []
+  const descriptions = new Map()
   const corePages = CORE_COMMANDS.map((name) => topLevel.find((command) => pageName(command.path) === name && current(command)))
     .filter((command) => command)
     .map((command) => `${CLI_PAGE_DIR}/${pageName(command.path)}`)
@@ -246,14 +271,17 @@ export function renderCliReference(reference, { sourceSha, contentHash }) {
     if (navigationPages.length) groupPages.push({ group: group.title, pages: navigationPages })
     for (const command of members) {
       const name = pageName(command.path)
-      const body = frontmatter({ title: command.path, description: command.short || command.path, sidebarTitle: name, contentHash, sourceSha }) + renderCommand(command, byPath, -1, command.path).replace(/^#+ .*\n\n/, '') + '\n'
+      const body = frontmatter({ title: command.path, description: commandDescription(command, byPath), sidebarTitle: name, contentHash, sourceSha }) + renderCommand(command, byPath, -1, command.path).replace(/^#+ .*\n\n/, '') + '\n'
       pages.set(`${CLI_PAGE_DIR}/${name}.mdx`, body)
+      const summary = commandDescription(command, byPath)
+      assert(!descriptions.has(summary), `commands ${descriptions.get(summary)} and ${command.path} share one page description`)
+      descriptions.set(summary, command.path)
     }
   }
 
   const retired = reference.commands.filter((command) => !current(command))
   if (retired.length) {
-    let legacy = frontmatter({ title: 'Legacy and deprecated commands', description: 'Commands current releases refuse or replace', sidebarTitle: 'Legacy and deprecated', contentHash, sourceSha })
+    let legacy = frontmatter({ title: 'Legacy and deprecated commands', description: 'Legacy and deprecated stackkit commands: the ones current releases refuse or replace, with the usage of each.', sidebarTitle: 'Legacy and deprecated', contentHash, sourceSha })
     legacy += 'These commands exist in the command tree but are not part of the current workflow. Legacy commands are refused on current releases; deprecated commands still run and name their replacement.\n\n'
     for (const command of retired) legacy += renderCommand({ ...command, subcommands: [] }, byPath, 0, null) + '\n'
     pages.set(`${CLI_PAGE_DIR}/legacy.mdx`, legacy)
