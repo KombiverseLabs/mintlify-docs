@@ -1,5 +1,9 @@
 import { failureText } from './failure-report.mjs';
 
+// One structured producer record: a fixed class, a JSON step and a JSON message.
+// It names the cause that the runner's generic exit notice does not carry.
+const KOMBIFY_FAILURE = /^KOMBIFY_FAILURE class=[a-z_]+ step=("(?:[^"\\]|\\.)*") message=("(?:[^"\\]|\\.)*")$/;
+
 // Bounded reads with the operation's existing GitHub token; no retry is executed.
 // Never inspect job logs or forward request/response errors or credential values.
 export function runnerStartFailure(job, annotations) {
@@ -61,6 +65,11 @@ export async function childFailureDiagnostic(error, { token, request, onFailure 
         annotation ??= data.find(item => item.annotation_level === 'failure');
         if (data.length < 100) break;
       }
+      // The runner's generic exit notice is the first failure annotation of a
+      // failed step and the structured producer record that names the cause
+      // follows it. Prefer that record, so a transient read failure keeps its
+      // cause instead of the runner's exit notice.
+      annotation = annotations.find(item => item.annotation_level === 'failure' && KOMBIFY_FAILURE.test(item.message ?? '')) ?? annotation;
       if (!annotation) availability = 'no_error_annotation';
     }
   } catch { /* Diagnostic permission/read failures never change the operation. */ }
@@ -74,7 +83,7 @@ export async function childFailureDiagnostic(error, { token, request, onFailure 
   const step = job?.steps?.find(item => bad.has(item.conclusion));
   // Structured producers have already masked credentials. Decode their JSON message
   // before the older annotation sanitizer would replace its entire quoted cause.
-  const record = /^KOMBIFY_FAILURE class=[a-z_]+ step=("(?:[^"\\]|\\.)*") message=("(?:[^"\\]|\\.)*")$/.exec(annotation?.message ?? '');
+  const record = KOMBIFY_FAILURE.exec(annotation?.message ?? '');
   let detail = annotation ? safe(annotation.message) : availability;
   if (record) {
     try {

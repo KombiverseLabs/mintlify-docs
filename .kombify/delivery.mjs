@@ -11,6 +11,44 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const OPERATIONS = new Set(["build", "validate", "publish", "promote", "smoke", "async"]);
+// Delivery v2 wait modes (platform-lps87h). `inline` is the original behavior:
+// each operation job observes the children it dispatched, as its config says.
+// `ignition` dispatches every workflow step ignition-only — the acknowledged run
+// is confirmed as ignited, its finalized dispatch binding stays the evidence —
+// so one Delivery-level waiter can observe every acknowledged child of the whole
+// Delivery in a single hosted job instead of holding a runner per child.
+// `ignition-or-inline` is the heterogeneous-lane mode of a `publish` fan-out: a
+// lane whose own config needs the inline observation (`trailing`, `complete_at`)
+// keeps it and composes its own receipt, every other lane is ignition-only and
+// hands its child to the waiter. `resolveDeliveryWaitMode` is the one place that
+// decides, so the runtime, the operation action and the waiter never disagree.
+export const DELIVERY_WAIT_MODES = Object.freeze(["inline", "ignition", "ignition-or-inline"]);
+export function deliveryWaitMode(value) {
+  const mode = String(value ?? "").trim().toLowerCase() || "inline";
+  if (!DELIVERY_WAIT_MODES.includes(mode)) {
+    fail(`wait mode must be ${DELIVERY_WAIT_MODES.join(" or ")}, received ${JSON.stringify(value)}`);
+  }
+  return mode;
+}
+
+// The lanes that must keep the inline observation: `trailing` follows an
+// activation an earlier step of the same operation read back, and `complete_at`
+// ends its observation at the child's activation readback. Neither exists in the
+// ignition form, so a lane that declares one is never dispatched ignition-only.
+export function deliveryLaneNeedsInlineObservation(steps) {
+  return (Array.isArray(steps) ? steps : []).some((step) =>
+    step?.trailing === true || step?.complete_at !== undefined);
+}
+
+// The effective mode of one lane's operation. `inline` and `ignition` are
+// selected by the caller and never inferred; `ignition-or-inline` degrades to
+// `inline` exactly for the lanes above, and stays `ignition` for the rest.
+export function resolveDeliveryWaitMode(value, steps) {
+  const mode = deliveryWaitMode(value);
+  if (mode !== "ignition-or-inline") return mode;
+  return deliveryLaneNeedsInlineObservation(steps) ? "inline" : "ignition";
+}
+
 const PLAN_POINTER_PATTERNS = {
   DELIVERY_PLAN_RUN_ID: /^[1-9][0-9]*$/,
   DELIVERY_PLAN_REPOSITORY: /^[A-Za-z0-9][A-Za-z0-9_-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/,
@@ -109,6 +147,21 @@ const settledWorkflow = (run) =>
 // and stops the steps after it exactly like an unsettled observed child.
 const ACTIVE_WORKFLOW_STATUSES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 const WORKFLOW_RUN_STATUSES = new Set([...ACTIVE_WORKFLOW_STATUSES, "completed"]);
+// The positive ignition evidence, shared with the Delivery-level batch waiter
+// (scripts/lib/delivery-batch-settlement.mjs) so both apply one vocabulary.
+export const ACTIVE_WORKFLOW_STATUS_VALUES = Object.freeze([...ACTIVE_WORKFLOW_STATUSES]);
+
+// A step whose effect belongs to the caller's own gates — a test, lint, contract
+// or readiness proof, or an HTTP/structural probe — never runs inside a release.
+// Both the operation runtime and the batch waiter (scripts/wait-delivery-operations.mjs)
+// classify with this one rule, so their lane results cannot disagree.
+export function deliveryStepIsVerificationOutsideRelease(step) {
+  const command = step?.task ?? (step?.command ?? []).join(" ");
+  const proof = /(?:^|[\s:/_.-])(?:test|typecheck|lint|check|verify|admission|contract)(?:$|[\s:/_.-])/i.test(command);
+  const proofWorkflow = step?.inputs?.database_readiness === "true" ||
+    /(?:^|[-_.])(?:test|e2e|smoke|verify|readback)(?:[-_.]|$)/i.test(step?.workflow ?? "");
+  return Boolean(step) && ("http" in step || "assert_files" in step || proof || proofWorkflow);
+}
 
 // This is an operation observation, not publication authority. The shared
 // workflow binds it to its already validated plan before composing a receipt.
@@ -791,7 +844,7 @@ async function runHttpSmoke(step, variables) {
   );
 }
 
-async function executeStep(step, variables, cwd, workflowDispatcher) {
+async function executeStep(step, variables, cwd, workflowDispatcher, waitMode = "inline") {
   if (!step || typeof step !== "object" || Array.isArray(step)) {
     fail("every operation step must be an object");
   }
@@ -826,13 +879,14 @@ async function executeStep(step, variables, cwd, workflowDispatcher) {
   }
 
   if ("workflow" in step) {
-    const run = await workflowDispatcher(
-      {
-        ...step,
-        workflow: step.workflow,
-      },
-      variables,
-    );
+    // `ignition` hands the observation of this child to the Delivery-level
+    // waiter: dispatch, confirm ignition, finalize the binding, and return. A
+    // `complete_at` step is refused before this point (runDeliveryOperation), so
+    // this only normalizes a declaration no ignition lane may carry.
+    const dispatched = waitMode === "ignition"
+      ? { ...step, wait_for_completion: false, complete_at: undefined }
+      : { ...step, workflow: step.workflow };
+    const run = await workflowDispatcher(dispatched, variables);
     return {
       workflow: {
         repository: `${substitute(step.owner ?? "KombiverseLabs", variables)}/${substitute(step.repository ?? variables.SOURCE_REPOSITORY, variables)}`,
@@ -879,11 +933,12 @@ async function executeStep(step, variables, cwd, workflowDispatcher) {
   return { deferred: by };
 }
 
-export async function runDeliveryOperation({ operation: selectedOperation, workflowDispatcher = dispatchWorkflow } = {}) {
+export async function runDeliveryOperation({ operation: selectedOperation, workflowDispatcher = dispatchWorkflow, waitMode: requestedWaitMode } = {}) {
   const operation = selectedOperation ?? process.argv[2] ?? process.env.DELIVERY_OPERATION ?? "";
   if (!OPERATIONS.has(operation)) {
     fail(`operation must be one of ${[...OPERATIONS].join(", ")}`);
   }
+  const declaredWaitMode = deliveryWaitMode(requestedWaitMode ?? process.env.DELIVERY_WAIT_MODE);
   const cwd = process.cwd();
   if (["validate", "smoke", "async"].includes(operation)) {
     process.stdout.write(`${operation}: not run inside release; verification belongs before merge or after activation.\n`);
@@ -949,6 +1004,37 @@ export async function runDeliveryOperation({ operation: selectedOperation, workf
   if (steps.length === 0) {
     fail(`group ${group.id} operation ${operation} may not be empty`);
   }
+  // `ignition-or-inline` resolves per lane, from the steps this operation
+  // declares. A lane that needs the inline observation keeps it and composes its
+  // own receipt, so nothing below (`executeStep`, the deferral, the result) has
+  // to know the difference: it sees the mode this lane resolves to.
+  const waitMode = resolveDeliveryWaitMode(declaredWaitMode, steps);
+  if (declaredWaitMode === "ignition-or-inline") {
+    process.stdout.write(
+      `Delivery wait mode ${declaredWaitMode}: ${group.id}/${operation} resolves to ${waitMode}${waitMode === "inline"
+        ? " because it declares a trailing or complete_at step, whose activation readback belongs to this job"
+        : "; its acknowledged child is finalized for the Delivery-level waiter"}.\\n`,
+    );
+  }
+  if (waitMode === "ignition") {
+    // A `trailing` step may only follow an activation an earlier step of the same
+    // operation read back. Ignition mode never performs that readback, so its
+    // dispatch could not be proven to follow a settled activation: refuse the
+    // lane instead of weakening the guard.
+    if (steps.some((step) => step?.trailing === true)) {
+      fail(`group ${group.id} operation ${operation} declares a trailing step; its dispatch needs the inline activation readback, so select wait mode inline for this lane`);
+    }
+    // `complete_at` ends an observation at the child's activation readback, which
+    // is the inline job's own evidence. Ignition never observes it, so a lane
+    // that declares one is refused rather than having the declaration dropped:
+    // silently forgetting it would claim less than the lane says it proves.
+    if (steps.some((step) => step?.complete_at !== undefined)) {
+      fail(`group ${group.id} operation ${operation} declares a complete_at step; its activation readback belongs to the inline observation, so select wait mode inline for this lane`);
+    }
+    process.stdout.write(
+      `Delivery wait mode ignition: every dispatched child of ${group.id}/${operation} is acknowledged and its dispatch binding finalized; one Delivery-level waiter observes its settlement.\n`,
+    );
+  }
   const workflows = [];
   const deferred = [];
   const uploads = [];
@@ -958,15 +1044,12 @@ export async function runDeliveryOperation({ operation: selectedOperation, workf
       fail(`group ${group.id} operation ${operation} step ${index} trails no activation an earlier step read back`);
     }
     const command = step.task ?? (step.command ?? []).join(" ");
-    const proof = /(?:^|[\s:/_.-])(?:test|typecheck|lint|check|verify|admission|contract)(?:$|[\s:/_.-])/i.test(command);
-    const proofWorkflow = step.inputs?.database_readiness === "true" ||
-      /(?:^|[-_.])(?:test|e2e|smoke|verify|readback)(?:[-_.]|$)/i.test(step.workflow ?? "");
-    if ("http" in step || "assert_files" in step || proof || proofWorkflow) {
+    if (deliveryStepIsVerificationOutsideRelease(step)) {
       process.stdout.write(`Step ${index}: verification runs outside release (${command || "HTTP/structural proof"}).\n`);
       continue;
     }
     let result;
-    try { result = await executeStep(step, variables, cwd, workflowDispatcher); }
+    try { result = await executeStep(step, variables, cwd, workflowDispatcher, waitMode); }
     catch (error) {
       if (!error.workflowRun && ("task" in step || "command" in step)) error.producingFailure = true;
       throw error;
@@ -981,7 +1064,8 @@ export async function runDeliveryOperation({ operation: selectedOperation, workf
     // and the image build waits for the signed release (#3396). The operation
     // stays pending until that child settles. Ignition needs positive
     // confirmation (an active run status), never a merely non-terminal one.
-    const ignitedAsynchronously = step.wait_for_completion === false && ACTIVE_WORKFLOW_STATUSES.has(result?.workflow?.status);
+    const ignitedAsynchronously = (waitMode === "ignition" || step.wait_for_completion === false) &&
+      ACTIVE_WORKFLOW_STATUSES.has(result?.workflow?.status);
     if (result?.workflow && !settledWorkflow(result.workflow) && !ignitedAsynchronously) break;
   }
   const result = {
