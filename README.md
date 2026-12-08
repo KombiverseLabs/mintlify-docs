@@ -125,7 +125,11 @@ How the pieces fit:
   examples and components may differ. Missing counterparts are reported as
   `pending_translation`; presence enforcement via `--strict` is no longer
   supported, and the obsolete `I18N_STRICT` environment variable is ignored
-  with a diagnostic.
+  with a diagnostic. `stale_translation` counts generated reference pages
+  whose English source names a newer release or code identifiers the
+  translation lacks, and `--list-stale` lists them.
+  `node scripts/i18n/gaps.mjs <code>` prints the same queue as Markdown for a
+  job summary. Release workflows report it after regenerating their reference.
 - Translations retain product names (kombify, StackKits, Homelab, Companion,
   SpeechKit, Paperwork, kombify Cloud, kombify Sites, Simulate, CUE) and point
   internal links to `/<code>/...`.

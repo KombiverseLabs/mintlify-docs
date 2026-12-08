@@ -1,0 +1,105 @@
+---
+title: "homelab api wizard"
+description: "Generierte Referenz für die Befehle unter homelab api wizard"
+sidebarTitle: "wizard"
+release: "v0.55.5"
+---
+<Note>Generiert aus dem Homelab-Release v0.55.5 (Quelle `ffbc9e780830`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
+
+## homelab api wizard preview
+
+Die StackKit-Spec als Vorschau erzeugen, die eine Wizard-Absicht ergeben würde.
+
+Projiziert eine Wizard-Absicht auf das gepinnte Kit-Seed und validiert das Ergebnis mit der gepinnten StackKits-CLI. Sicher und idempotent: nichts wird persistiert. Eine ungültige Projektion antwortet 200 mit `valid: false` und `validate_error`; Join-Vorschauen brauchen `base_spec`. Nicht unterstützter Zugriff pro Anwendungsfall gibt 409 `wizard_desired_projection_blocked` mit blocked_capabilities zurück; nichts wird gespeichert.
+
+```bash
+homelab api wizard preview [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/preview` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `preview_wizard` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--base-spec` | object | Aktuelle Spec des Deployments, dem beigetreten wird; erforderlich für Join-Vorschauen. |
+| `--intent` | object | **Erforderlich.** Geschlossene Wizard-Absicht (homelab.wizard-intent/v1). Das Backend projiziert sie auf das gepinnte StackKits-Kit-Seed; die Owner-Identität reist nie hierher. |
+| `--smart-home-context` | object | — |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api wizard remote test-ssh
+
+Eine SSH-Verbindung zu einer Maschine testen, bevor sie verbunden wird.
+
+Öffnet eine SSH-Verbindung zum genannten Host mit Zugangsdaten aus dem kombify-Vault und meldet, ob sie erfolgreich war; nichts wird gespeichert. Die Zugangsdaten sind ein kombify-Vault-Node-Zugriffseintrag (`ssh_wallet_item_id`, an den Host gebunden) oder, auf Deployments, die den eingebauten kombify-Vault lesen, das Label eines gespeicherten SSH-Schlüssels. Dieser Vertrag akzeptiert kein Passwort und keinen privaten Schlüssel. Eine fehlgeschlagene Verbindung antwortet 200 mit `success: false` und dem Fehler.
+
+```bash
+homelab api wizard remote test-ssh [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/remote/test-ssh` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `test_remote_ssh` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--auth-method` | string | Mögliche Werte: `ssh-key`, `password`. Standard `"ssh-key"`. |
+| `--host` | string | **Erforderlich.** |
+| `--port` | integer | Standard `22`. |
+| `--ssh-key-label` | string | Label eines gespeicherten SSH-Schlüssels; nur auf Deployments, die den eingebauten kombify-Vault lesen. |
+| `--ssh-wallet-item-id` | string | kombify-Vault-Node-Zugriffseintrag mit dem SSH-Schlüssel oder Passwort. |
+| `--user` | string | **Erforderlich.** |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api wizard runs create
+
+Den Erstellungs-Wizard ausführen, um ein StackKit-Deployment zu gründen, ihm beizutreten oder es zu erweitern.
+
+Persistiert einen Wizard-Lauf für den authentifizierten Owner. Ein found-Lauf erstellt das Deployment und seinen ersten Server, ein join-Lauf fügt einen Node hinzu und ein extend-Lauf fügt Anwendungsfälle hinzu; der erste Lauf in einer Homelab gründet sie und spätere First-Run-Anfragen werden zu Erweiterungen umgewandelt. Der kombify-cloud-Transport bestellt einen abgerechneten verwalteten Server, der Hypervisor-Transport erstellt einen Gast auf dem Hypervisor des Owners und connect-remote schreibt per SSH ein. Join-, Extend-, Managed- und Hypervisor-Läufe erfordern `X-Idempotency-Key`; ein Replay mit demselben Key und derselben Anfrage gibt das ursprüngliche Ergebnis. Ein found-Basement-Lauf mit remote-private Zugriff, ohne `domain_base` und mit einem anderen Transport als kombify-cloud erhält seine kombify.me-Installationszone `&lt;base&gt;.kombify.me` als Domain: Vor der Projektion registriert der Handler die Basis, die kombify.me an den keyed Stack des Laufs bindet, sodass er ebenfalls `X-Idempotency-Key` erfordert, und ein erneuter Versuch mit demselben Key behält dieselbe Zone. Ist kombify.me nicht verfügbar, wird der Lauf mit 503 `wizard_install_zone_unavailable` gehalten (wiederholbar); kein Deployment, Homelab, Server oder Job wird persistiert, nur die keyed Lauf-Reservierung. Eine von kombify.me genannte Ablehnung antwortet 409 `wizard_install_zone_refused` mit `upstream_error_code`, einschließlich `quota_exceeded`, wenn das Basis-Limit des Owners erreicht ist (nicht wiederholbar).
+
+```bash
+homelab api wizard runs create [flags]
+```
+
+<Warning>Erfordert Bestätigung: Diese Operation startet einen Wizard-Lauf, der das StackKit-Deployment erstellt oder erweitert und beim kombify-cloud-Transport einen abgerechneten verwalteten Server bestellt. Übergib `--yes` oder beantworte die Rückfrage; ein nicht interaktiver Lauf ohne `--yes` stoppt vor jeder Anfrage mit Exit-Code 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/runs` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `create_wizard_run` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--x-idempotency-key` | string | **Erforderlich.** Stabiler Versuchs-Key, höchstens 256 Zeichen. Der Handler akzeptiert einen fehlenden Key nur für found-Läufe auf dem install-command- oder connect-remote-Transport, die keine kombify.me-Installationszone brauchen. |
+| `--intent` | object | **Erforderlich.** Geschlossene Wizard-Absicht (homelab.wizard-intent/v1). Das Backend projiziert sie auf das gepinnte StackKits-Kit-Seed; die Owner-Identität reist nie hierher. |
+| `--managed` | object | Auswahl des verwalteten Anbieters für den kombify-cloud-Transport. |
+| `--owner` | object | Owner-Bootstrap-Optionen für einen ersten Lauf; bei Erweiterungsläufen ignoriert. |
+| `--remote` | object | SSH-Ziel für den connect-remote-Transport. Die Zugangsdaten sind ein kombify-Vault-Node-Zugriffseintrag; dieser Vertrag akzeptiert kein Klartext-Passwort. |
+| `--services` | string\[\] | — |
+| `--substrate` | object | Gast-Platzierung auf dem verbundenen Hypervisor des Owners; erforderlich für den Hypervisor-Transport und nur mit ihm gültig. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api wizard runs dismiss
+
+Den Dashboard-Hinweis eines Wizard-Laufs ausblenden.
+
+Blendet den Dashboard-Hinweis eines Wizard-Laufs des authentifizierten Owners auf jedem Gerät aus. Der Job des Laufs wird nicht berührt; das Abbrechen ist eine separate Operation. Ein unbekannter oder fremder Lauf antwortet 404.
+
+```bash
+homelab api wizard runs dismiss <run-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/runs/{runId}/dismiss` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `dismiss_wizard_run` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<run-id>` | string | **Erforderlich.** Wizard-Lauf-ID, wie vom Wizard-Lauf zurückgegeben. |

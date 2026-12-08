@@ -1,0 +1,70 @@
+---
+title: "stackkit vpn"
+description: "Das optionale VPN-Add-on: mit WireGuard, Headscale, Tailscale oder Pangolin einschalten, seine Peers auflisten, ausschalten."
+sidebarTitle: "vpn"
+---
+Das optionale VPN-Add-on: mit WireGuard, Headscale, Tailscale oder Pangolin einschalten, seine Peers auflisten, ausschalten.
+
+Das VPN-Add-on ist in keinem Modus und keinem Kit ein Standard: Der Owner schaltet es an der Authority zusätzlich zu den üblichen Erreichbarkeitspfaden mit einem von vier Werkzeugen ein. Jedes eingeschriebene, nicht widerrufene Gerät erhält dann seinen Peer vom Peer-Dienst auf der Site-Adresse des Nodes (Port 9444) mit seinem Gerätenachweis, in derselben Einschreibung; das Widerrufen des Geräts oder das Entfernen seiner Person entfernt den Peer, und der Reconciler wendet ihn binnen Sekunden auf das laufende Interface oder den Koordinationsserver des Werkzeugs an. Ein Peer erreicht nur die Site-Adresse des Nodes, und jede Anfrage darüber trägt weiterhin die Anmeldung und den Gerätenachweis, die ihre Route verlangt.
+
+```bash
+stackkit vpn [flags]
+```
+
+Unterbefehle: [`stackkit vpn disable`](#stackkit-vpn-disable), [`stackkit vpn enable`](#stackkit-vpn-enable), [`stackkit vpn reconcile`](#stackkit-vpn-reconcile), [`stackkit vpn status`](#stackkit-vpn-status)
+
+## stackkit vpn disable
+
+Das VPN-Add-on ausschalten: jeden Peer, die Runtime des Werkzeugs und den Peer-Dienst entfernen (erfordert root).
+
+```bash
+stackkit vpn disable [flags]
+```
+
+## stackkit vpn enable
+
+Das VPN-Add-on mit einem Werkzeug einschalten (erfordert root an der Authority).
+
+Zeichnet das Opt-in des Owners auf, startet das Werkzeug (WireGuard auf den wireguard-tools des Hosts; Headscale, den Tailscale-Node und Newt als ihre gepinnten Upstream-Images), registriert die Authority als Node des Werkzeugs, der nur ihre Site-Adresse routet, und startet stackkit-vpn.service: den Peer-Dienst auf Port 9444 und den Reconciler. Werkzeug-Secrets werden aus Dateien in die Verwahrung des Add-ons gelesen und nie ausgegeben.
+
+```text
+  wireguard  --endpoint host:port (UDP, forwarded to 51820; the peer service is host:9444)
+  headscale  --endpoint host:port (TCP, forwarded to 9444: the peer service carries the control endpoint; UDP 3478 for STUN)
+  tailscale  --tailnet <name> --oauth-client-file <json with clientId, clientSecret>
+  pangolin   --pangolin-endpoint https://… --pangolin-api https://…/v1 --pangolin-org <id> --pangolin-site <n> --newt-id <id> --newt-secret-file f --api-key-file f [--ca-file pem]
+```
+
+```bash
+stackkit vpn enable [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--api-key-file` | string | — | Datei mit einem Organisations-API-Schlüssel, der Clients und Site-Ressourcen verwaltet (pangolin) |
+| `--ca-file` | string | — | PEM des CA eines selbst gehosteten Pangolin-Servers mit privatem Zertifikat (pangolin) |
+| `--endpoint` | string | — | Öffentlicher host:port, den Geräte von unterwegs wählen (wireguard, headscale) |
+| `--newt-id` | string | — | die Newt-ID der Site (pangolin) |
+| `--newt-secret-file` | string | — | Datei mit dem Newt-Secret der Site (pangolin) |
+| `--oauth-client-file` | string | — | JSON-Datei mit clientId und clientSecret des Tailnet-OAuth-Clients (tailscale) |
+| `--pangolin-api` | string | — | https-URL der Pangolin Integration API, endet auf /v1 (pangolin) |
+| `--pangolin-endpoint` | string | — | https-Origin des Pangolin-Servers des Owners (pangolin) |
+| `--pangolin-org` | string | — | Pangolin-Organisations-ID (pangolin) |
+| `--pangolin-site` | int | — | Numerische ID der Newt-Site dieser Authority (pangolin) |
+| `--tailnet` | string | — | der Tailnet-Name des Owners (tailscale) |
+| `--tool` | string | — | **Erforderlich.** wireguard, headscale, tailscale oder pangolin (kein Standard) |
+
+## stackkit vpn reconcile
+
+Die Geräteregistratur einmal auf das Werkzeug anwenden: die Peers widerrufener, abgelaufener und entfernter Geräte entfernen (erfordert root).
+
+```bash
+stackkit vpn reconcile [flags]
+```
+
+## stackkit vpn status
+
+Das gewählte Werkzeug, das Peer-Ledger und die laufenden Geräte-Nodes des Werkzeugs anzeigen.
+
+```bash
+stackkit vpn status [flags]
+```

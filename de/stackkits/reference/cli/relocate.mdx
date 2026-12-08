@@ -1,0 +1,167 @@
+---
+title: "stackkit relocate"
+description: "PaaS-Workloads auf einen anderen Server verschieben: planen, prüfen, drainen, senden, empfangen. Referenz zum Befehl stackkit relocate: Aufruf und Optionen."
+sidebarTitle: "relocate"
+---
+PaaS-Workloads auf einen anderen Server verschieben: planen, prüfen, drainen, senden, empfangen.
+
+```bash
+stackkit relocate [flags]
+```
+
+Unterbefehle: [`stackkit relocate abort`](#stackkit-relocate-abort), [`stackkit relocate check`](#stackkit-relocate-check), [`stackkit relocate drain`](#stackkit-relocate-drain), [`stackkit relocate plan`](#stackkit-relocate-plan), [`stackkit relocate receive`](#stackkit-relocate-receive), [`stackkit relocate send`](#stackkit-relocate-send), [`stackkit relocate status`](#stackkit-relocate-status)
+
+## stackkit relocate abort
+
+Einen Transfer dauerhaft ablehnen, nur wenn noch keine Wiederherstellungseffekte am Ziel beginnen konnten.
+
+```bash
+stackkit relocate abort [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--engine` | string | — | Pfad zur gepinnten Relocation-Engine (Standard: /usr/local/lib/stackkit/coolify-mirror, $STACKKIT_COOLIFY_MIRROR oder PATH) |
+| `--json` | bool | — | stackkit.command-result/v1-JSON ausgeben (Engine-Fortschritt geht nach stderr) |
+| `--owner-approve` | bool | — | Den vom Owner genehmigten Abbruch am Ziel bestätigen |
+| `--plan` | string | — | Exakter Quellplan oder - |
+| `--platform` | string | `coolify` | PaaS-Plattform, die verschoben wird (coolify) |
+| `--transfer-id` | string | — | Semantische Move-Identität |
+
+## stackkit relocate check
+
+Auf diesem Server prüfen, ob ein Relocation-Plan hier landen kann (nur lesend).
+
+Läuft auf dem Zielserver mit einem Plan aus `stackkit relocate plan`. Meldet Blocker (Coolify-Version, Speicherplatz, Host-Abhängigkeiten, ein nicht leeres Ziel für einen vollständigen Umzug) und Warnungen. Endet mit einem Nicht-Null-Code, solange ein Blocker bleibt.
+
+```bash
+stackkit relocate check [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--engine` | string | — | Pfad zur gepinnten Relocation-Engine (Standard: /usr/local/lib/stackkit/coolify-mirror, $STACKKIT_COOLIFY_MIRROR oder PATH) |
+| `--json` | bool | — | stackkit.command-result/v1-JSON ausgeben (Engine-Fortschritt geht nach stderr) |
+| `--plan` | string | — | Relocation-Plan-Datei vom Quellserver oder - für stdin |
+| `--platform` | string | `coolify` | PaaS-Plattform, die verschoben wird (coolify) |
+
+## stackkit relocate drain
+
+Die geplanten Anwendungen und Dienste auf diesem Server vor dem finalen Senden stoppen.
+
+Läuft auf dem Quellserver mit seinem Plan aus `stackkit relocate plan`. Stoppt die Anwendungen und Dienste des Plans über Coolify; Datenbanken laufen weiter, damit das folgende `relocate send` ein konsistentes Backup ohne verbleibenden Schreiber nimmt und das Ziel trotzdem alles startet. Nichts wird gelöscht. `--undo` startet genau das wieder, was der Drain gestoppt hat (das Rollback eines Umzugs).
+
+```bash
+stackkit relocate drain [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--engine` | string | — | Pfad zur gepinnten Relocation-Engine (Standard: /usr/local/lib/stackkit/coolify-mirror, $STACKKIT_COOLIFY_MIRROR oder PATH) |
+| `--json` | bool | — | stackkit.command-result/v1-JSON ausgeben (Engine-Fortschritt geht nach stderr) |
+| `--managed-resume` | string | — | Verwaltetes aktuelles Beobachtungs-Envelope des Zielabbruchs oder - für stdin |
+| `--owner-approve` | bool | — | Bestätigen, dass der Owner dem Stoppen dieser Workloads zugestimmt hat |
+| `--plan` | string | — | Auf diesem Server erstellter Relocation-Plan oder - für stdin |
+| `--platform` | string | `coolify` | PaaS-Plattform, die verschoben wird (coolify) |
+| `--transfer-id` | string | — | Semantische Move-Identität, gebunden an den Quell-Drain |
+| `--undo` | bool | — | Wieder starten, was der aktive Drain gestoppt hat |
+
+## stackkit relocate plan
+
+Inventarisieren, was ein Umzug von diesem Server mitnimmt (nur lesend, secret-freies JSON).
+
+Läuft auf dem Quellserver. Schreibt den Relocation-Plan: Ressourcen, Volumes, Host-Pfade, Images, Datenbank-Dumps und Größen, ohne Zugangsdaten. Übergib ihn auf dem Ziel an `stackkit relocate check`.
+
+```bash
+stackkit relocate plan [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--all` | bool | — | Jede Ressource auf diesem Server |
+| `--domain` | strings | — | Ressourcen, die diese Domains bedienen |
+| `--engine` | string | — | Pfad zur gepinnten Relocation-Engine (Standard: /usr/local/lib/stackkit/coolify-mirror, $STACKKIT_COOLIFY_MIRROR oder PATH) |
+| `--full` | bool | — | Ganzes Coolify (das Ziel muss ein leeres Coolify sein) |
+| `--images` | string | — | Mitgenommene Docker-Images: apps, all oder none (Engine-Standard apps) |
+| `--json` | bool | — | stackkit.command-result/v1-JSON ausgeben (Engine-Fortschritt geht nach stderr) |
+| `--no-deps` | bool | — | Keine Datenbanken hinzufügen, von denen die gewählten Ressourcen abhängen |
+| `--output, -o` | string | — | Den Plan in eine Datei statt nach stdout schreiben |
+| `--platform` | string | `coolify` | PaaS-Plattform, die verschoben wird (coolify) |
+| `--project` | strings | — | Ganze Projekte (Name, Name/Umgebung oder eine Domain) |
+| `--uuid` | strings | — | Ressourcen nach Coolify-uuid |
+
+## stackkit relocate receive
+
+Das geteilte Backup vom Quellserver herunterladen und hier wiederherstellen.
+
+Läuft auf dem Zielserver, während `stackkit relocate send` teilt. Lädt über gepinntes HTTPS herunter, verifiziert und stellt in dieses Coolify wieder her. Ein Fehler, nachdem der Import festgeschrieben wurde, hinterlässt ein unsicheres Zielergebnis; nutze relocation status, bevor du die Wiederherstellung wählst. Führe zuerst `stackkit relocate check` mit dem Plan aus.
+
+```bash
+stackkit relocate receive [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--engine` | string | — | Pfad zur gepinnten Relocation-Engine (Standard: /usr/local/lib/stackkit/coolify-mirror, $STACKKIT_COOLIFY_MIRROR oder PATH) |
+| `--from` | relocate send | — | Quellserver HOST\[:PORT\], wie relocate send ihn meldet |
+| `--json` | bool | — | stackkit.command-result/v1-JSON ausgeben (Engine-Fortschritt geht nach stderr) |
+| `--no-start` | bool | — | Wiederherstellen, ohne die Ressourcen zu starten |
+| `--on-conflict` | string | `copy` | Eine Ressource, die hier schon existiert: copy oder skip |
+| `--owner-approve` | bool | — | Bestätigen, dass der Owner diesem Umzug zugestimmt hat |
+| `--plan` | string | — | Geprüfter Relocation-Plan der Quelle oder - für stdin; bindet das Archiv und gibt verifizierte Ressourcenbeobachtungen aus |
+| `--platform` | string | `coolify` | PaaS-Plattform, die verschoben wird (coolify) |
+| `--secret-ref` | string | — | Wallet-Eintrag mit dem Transfer-Secret dieses Umzugs (an beide Server geliefert) |
+| `--set-domain` | stringArray | — | Eine wiederhergestellte Domain ersetzen, ALT=NEU (wiederholbar) |
+| `--tenant-ref` | string | — | Wallet-Tenant des Transfer-Secrets |
+| `--transfer-id` | string | — | Eine semantische Move-Identität; isoliert Transfer-Schlüssel auch bei Wiederverwendung eines Wallet-Eintrags |
+| `--wait` | duration | — | So lange auf das Sharing des Quellservers warten, bevor heruntergeladen wird |
+
+## stackkit relocate send
+
+Die Auswahl sichern und einmal mit dem Zielserver teilen.
+
+Läuft auf dem Quellserver. Sichert die gewählten Coolify-Ressourcen, verschlüsselt mit einem Schlüssel, der aus dem Wallet-Eintrag des Umzugs abgeleitet ist, und teilt die Datei über gepinntes HTTPS, bis das Ziel sie einmal heruntergeladen hat. Die Quelle läuft weiter; nichts wird hier gestoppt oder entfernt.
+
+```bash
+stackkit relocate send [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--all` | bool | — | Jede Ressource auf diesem Server |
+| `--domain` | strings | — | Ressourcen, die diese Domains bedienen |
+| `--engine` | string | — | Pfad zur gepinnten Relocation-Engine (Standard: /usr/local/lib/stackkit/coolify-mirror, $STACKKIT_COOLIFY_MIRROR oder PATH) |
+| `--file` | string | — | Ein bestehendes Backup teilen, das mit demselben Wallet-Eintrag erstellt wurde, statt einem neuen |
+| `--full` | bool | — | Ganzes Coolify (das Ziel muss ein leeres Coolify sein) |
+| `--host` | string | — | Adresse, unter der das Ziel diesen Server erreicht (Standard: erkannt) |
+| `--images` | string | — | Mitgenommene Docker-Images: apps, all oder none (Engine-Standard apps) |
+| `--json` | bool | — | stackkit.command-result/v1-JSON ausgeben (Engine-Fortschritt geht nach stderr) |
+| `--no-deps` | bool | — | Keine Datenbanken hinzufügen, von denen die gewählten Ressourcen abhängen |
+| `--open-firewall` | bool | — | Den Share-Port während des Teilens in ufw öffnen |
+| `--output, -o` | string | `/data/coolify-mirror/backups/kombify-relocate` | Verzeichnis für das neue Backup |
+| `--owner-approve` | bool | — | Bestätigen, dass der Owner diesem Umzug zugestimmt hat |
+| `--plan` | string | — | Geprüfter Quellplan oder - für stdin |
+| `--platform` | string | `coolify` | PaaS-Plattform, die verschoben wird (coolify) |
+| `--port` | int | `8123` | HTTPS-Port des Shares |
+| `--project` | strings | — | Ganze Projekte (Name, Name/Umgebung oder eine Domain) |
+| `--secret-ref` | string | — | Wallet-Eintrag mit dem Transfer-Secret dieses Umzugs (an beide Server geliefert) |
+| `--tenant-ref` | string | — | Wallet-Tenant des Transfer-Secrets |
+| `--transfer-id` | string | — | Eine semantische Move-Identität; isoliert Transfer-Schlüssel auch bei Wiederverwendung eines Wallet-Eintrags |
+| `--ttl` | string | `2h` | Teilen nach dieser Zeit ohne vollständigen Download stoppen |
+| `--uuid` | strings | — | Ressourcen nach Coolify-uuid |
+
+## stackkit relocate status
+
+Einen signierten Move-Beleg lesen und seine aktuelle lokale Runtime verifizieren, ohne erneut wiederherzustellen.
+
+```bash
+stackkit relocate status [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--engine` | string | — | Pfad zur gepinnten Relocation-Engine (Standard: /usr/local/lib/stackkit/coolify-mirror, $STACKKIT_COOLIFY_MIRROR oder PATH) |
+| `--json` | bool | — | stackkit.command-result/v1-JSON ausgeben (Engine-Fortschritt geht nach stderr) |
+| `--plan` | string | — | Exakter geprüfter Quellplan oder - für stdin |
+| `--platform` | string | `coolify` | PaaS-Plattform, die verschoben wird (coolify) |
+| `--transfer-id` | string | — | Semantische Move-Identität |

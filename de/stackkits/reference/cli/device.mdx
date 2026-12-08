@@ -1,0 +1,129 @@
+---
+title: "stackkit device"
+description: "Enrollment-Bootstrap, Geräte, Hinweise und Widerruf an der Authority (der lokalen Konsole des Owners). Referenz zum Befehl stackkit device: Aufruf und Optionen."
+sidebarTitle: "device"
+---
+Enrollment-Bootstrap, Geräte, Hinweise und Widerruf an der Authority (der lokalen Konsole des Owners).
+
+Jede Person schreibt ihre eigenen Geräte ein: Der Geräte-Client meldet sie mit ihrem eigenen Passkey an und schreibt seinen eigenen Schlüssel ein - zu Hause automatisch über den LAN-Enrollment-Listener, unterwegs bestätigt durch ihr eigenes eingeschriebenes Gerät oder den Owner. Diese Befehle sind die Konsole des Owners an der Authority: den Enrollment-Bootstrap anzeigen, das Home-Vertrauen binden, Geräte und Hinweise auflisten, eine Einschreibung rückgängig machen und jedes Gerät widerrufen.
+
+```bash
+stackkit device [flags]
+```
+
+Unterbefehle: [`stackkit device bootstrap`](#stackkit-device-bootstrap), [`stackkit device list`](#stackkit-device-list), [`stackkit device notices`](#stackkit-device-notices), [`stackkit device overlay`](#stackkit-device-overlay), [`stackkit device revoke`](#stackkit-device-revoke), [`stackkit device signer`](#stackkit-device-signer), [`stackkit device trust`](#stackkit-device-trust), [`stackkit device undo`](#stackkit-device-undo)
+
+## stackkit device bootstrap
+
+Den LAN-Enrollment-Bootstrap ausgeben, den ein Geräte-Client scannt (Listener-URL, TLS-Name, Root-Fingerprint).
+
+Wo der LAN-Enrollment-Listener läuft, welchen Servernamen sein Zertifikat trägt und welchen step-ca-Root-Fingerprint ein Gerät pinnt, als JSON und als stackkit-enroll-URI ausgeben, dazu die Companion-Enrollment-Adresse: die Hub-Origin mit dem Owner-Key-Fingerprint (#okf=), die eine Person im Companion eingibt, damit er dem vom Owner signierten Listener und Root vertraut, auch wenn der Hub über eine Edge erreicht wird. Sie enthält kein Secret: Ein Gerät schreibt sich nur mit dem Passkey-Login seiner Person ein.
+
+```bash
+stackkit device bootstrap [flags]
+```
+
+## stackkit device list
+
+Jedes Gerät jedes Homelab-Kontos auflisten: eingeschrieben, ausstehend und widerrufen.
+
+```bash
+stackkit device list [flags]
+```
+
+## stackkit device notices
+
+Enrollment-Hinweise auflisten: Einschreibungen zu Hause mit ihrer 24-Stunden-Rücknahme und ausstehende Einschreibungen unterwegs.
+
+```bash
+stackkit device notices [flags]
+```
+
+## stackkit device overlay
+
+Eingeschriebene Geräte mit dem optionalen WireGuard-VPN-Add-on verbinden.
+
+Das VPN-Add-on ist nie der Standard: Der Owner schaltet es zusätzlich zu den üblichen Erreichbarkeitspfaden ein, und jede Anfrage darüber trägt weiterhin die Anmeldung und den Gerätenachweis, die ihre Route verlangt. Der Node erzeugt seinen privaten WireGuard-Schlüssel in die lokale Verwahrung; er wird nie ausgegeben oder gerendert. Jedes Gerät erzeugt sein eigenes Schlüsselpaar und registriert nur seinen öffentlichen Schlüssel. Widerrufene oder abgelaufene Geräte fallen aus der gerenderten Interface-Konfiguration. Es ist kein kombify-Konto beteiligt.
+
+```bash
+stackkit device overlay [flags]
+```
+
+Unterbefehle: [`stackkit device overlay bind`](#stackkit-device-overlay-bind), [`stackkit device overlay render`](#stackkit-device-overlay-render), [`stackkit device overlay up`](#stackkit-device-overlay-up)
+
+### stackkit device overlay bind
+
+Den WireGuard-Public-Key eines eingeschriebenen Geräts registrieren und seine Overlay-Adresse zuweisen.
+
+```bash
+stackkit device overlay bind <device-id> [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--public-key` | string | — | **Erforderlich.** der base64-WireGuard-Public-Key des Geräts (auf dem Gerät erzeugt) |
+
+### stackkit device overlay render
+
+Die wg-quick-Konfiguration des Nodes rendern (nur öffentliche Schlüssel; der private Schlüssel wird aus der Verwahrung geladen).
+
+```bash
+stackkit device overlay render [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--out` | string | — | die Konfiguration in diese Datei statt nach stdout schreiben |
+
+### stackkit device overlay up
+
+Das WireGuard-Overlay-Interface des Nodes anlegen oder neu synchronisieren und beim Boot aktivieren (erfordert root).
+
+Installiert die gerenderte Konfiguration als /etc/wireguard/wg-stackkit.conf, startet und aktiviert wg-quick@wg-stackkit, damit das Interface nach einem Neustart zurückkommt, oder synchronisiert die Peers eines laufenden Interfaces direkt neu. Schlägt geschlossen fehl, wenn das Kernelmodul, wireguard-tools oder systemd fehlen. Gefahrlos wiederholbar.
+
+```bash
+stackkit device overlay up [flags]
+```
+
+## stackkit device revoke
+
+Jeden Geräteschlüssel und alles, was er hält, dauerhaft widerrufen.
+
+Einen Geräteschlüssel als Owner widerrufen: Seine Erneuerungen stoppen sofort, Verifizierer lehnen seine Nachweise innerhalb des Widerrufs-Refresh ab, sein VPN-Add-on-Peer wird entfernt (und ein laufendes Overlay neu synchronisiert) und die Ausgabe listet jedes Artefakt der Widerrufsregistratur. Der Schlüssel kann sich nie wieder einschreiben.
+
+```bash
+stackkit device revoke <device-id> [flags]
+```
+
+## stackkit device signer
+
+Den host-seitigen Identity-Signer der Authority für den Basement-Core ausführen (Apply installiert ihn als systemd-Dienst).
+
+Der Identity-Workspace des Basement-Core hält nur Verifikations-Verwahrung. Dieser Prozess hält die Owner-Verwahrung, den step-ca-Root und den Pocket-ID-Admin-Schlüssel auf dem Host: Er hält das vom Owner signierte Home-Vertrauen, den öffentlichen Authority-Datensatz, die Haushaltsgruppen und die Wiederherstellungshinweise aktuell und beantwortet den Core über einen Unix-Socket, den nur das Konto des Core-Servers nutzen darf: ein Zertifikat für die eigenen Namen des LAN-Enrollment-Listeners und die Wiederherstellungsrouten der Owner-Geräte. stackkit apply installiert und startet ihn als stackkit-identity-signer.service.
+
+```bash
+stackkit device signer [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--peer-uid` | int | `-1` | Das einzige Konto außer root, das den Signer aufrufen darf (Standard: die uid des Core-stackkit-server) |
+| `--socket` | string | — | Unix-Socket-Pfad (Standard: .stackkit/identity-signer/signer.sock im Workspace) |
+
+## stackkit device trust
+
+Das vom Owner signierte Home-Vertrauen an das laufende PocketID binden und den Geräte-Anmelde-Client registrieren.
+
+Den PocketID-Client stackkit-home-device bei der ersten Nutzung registrieren (ein öffentlicher PKCE-Client für die Homelab-Gruppen, der bei jeder Anmeldung einen Passkey verlangt), den laufenden Issuer, die Signaturschlüssel und das Owner-Subject lesen und sie für 24 Stunden als vom Owner signiertes Home-Vertrauen binden, wobei jedes widerrufene und entfernte Konto widerrufen bleibt. Der LAN-Enrollment-Listener erneuert es stündlich; führe dies einmal nach dem Setup oder zur Reparatur aus.
+
+```bash
+stackkit device trust [flags]
+```
+
+## stackkit device undo
+
+Eine Einschreibung zu Hause innerhalb von 24 Stunden rückgängig machen oder eine ausstehende ablehnen, indem ihr Gerät widerrufen wird.
+
+```bash
+stackkit device undo <notice-id> [flags]
+```

@@ -1,0 +1,117 @@
+---
+title: "homelab api ril"
+description: "Generierte Referenz für die Befehle unter homelab api ril"
+sidebarTitle: "ril"
+release: "v0.55.5"
+---
+<Note>Generiert aus dem Homelab-Release v0.55.5 (Quelle `ffbc9e780830`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
+
+## homelab api ril action-cards create
+
+Eine gesteuerte Action Card für einen eigenen Server erstellen.
+
+Speichert für den authentifizierten Owner eine Card, die ein genehmigtes Aktions-Primitive, sein Ziel und seine Evidenz-Senke beschreibt. Die Card startet als `awaiting_grant` (kein `grant` angegeben) oder `awaiting_approval` und führt nichts aus, bis sie genehmigt und ausgeführt ist. Ein executor-gebundenes Primitive (`check-backup`, `run-backup`, `start-service`, `stop-service`, `restart-service`, `update-service`, `verify-stackkit-state`) nimmt seinen Vertrags-Hash aus dem gepinnten StackKits-Release des Stacks. Der Aufrufer nennt nur seinen Zielbereich und die Eingabe, die das Ziel wählt (der `runtime-instance-ref`-Service-Key bei start, stop, restart oder update); Homelab leitet jede Zielreferenz (Server, StackKits-Node, aktueller Worker) und die abgeleiteten Eingaben (der exakte Container `application-ref` einer adoptierten Anwendung, das Ziel-Release des Updates, der Backup-Vertrag) aus frischem Inventar ab und lehnt eine gelieferte Referenz ab, die abweicht. Erfordert die Connector-Bindung der Card, die den Grant-Bereich des Primitive tragen muss, wenn die Card ausgeführt wird; sie trägt keinen Grant, wartet in `awaiting_approval` und kann nicht von einer Person genehmigt werden: ihre eine Gateway-Entscheidung beantwortet die Ausstattung des handelnden Agents bei der Ausführung. Der Body wird strikt dekodiert und muss unter 64 KiB bleiben.
+
+```bash
+homelab api ril action-cards create [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /v1/ril/action-cards` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `create_action_card` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--action` | object | **Erforderlich.** |
+| `--id` | string | Optionale Card-ID; wird generiert, wenn sie fehlt. |
+| `--server-id` | string | **Erforderlich.** |
+| `--severity` | string | Standard `"info"`. |
+| `--title` | string | **Erforderlich.** |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api ril action-cards execute
+
+Eine genehmigte gesteuerte Action Card auf ihrem Server ausführen.
+
+Startet den dauerhaften Workflow einer Card, die der Owner genehmigt hat und die einen aktiven Grant hält, nachdem geprüft wurde, dass der Aufrufer den Server der Card bedienen darf. Eine executor-gebundene Card reicht zuerst ihre eine Gateway-Entscheidung ein, die die Ausstattung des handelnden Agents sofort beantwortet (ein Deny oder eine bestehende Sperre des Owners lehnt sie ab), und wird gegen frisches Inventar und die Lifecycle-Authority des Servers zugelassen (seine VM-Lease oder der eigene zugelassene Server des Owners). `execution_id`, `trace_id` und `idempotency_key` binden eine Ausführung; ihre Wiederholung gibt das gespeicherte Ergebnis zurück. Eine Card der Operationsklasse `drift-correction` braucht zusätzlich `compensation_card_id`, jede andere Card darf sie nicht senden. Eine fehlende Genehmigung oder ein fehlender Grant, ein abgelaufener Grant und eine nicht passende Connector-Bindung antworten 403 oder 409 mit einem stabilen `reason_code`.
+
+```bash
+homelab api ril action-cards execute <card-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /v1/ril/action-cards/{cardId}/execute` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `execute_action_card` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<card-id>` | string | **Erforderlich.** |
+| `--compensation-card-id` | string | Erforderlich für drift-correction-Cards; für andere unzulässig. |
+| `--execution-id` | string | **Erforderlich.** |
+| `--execution-idempotency-key` | string | **Erforderlich.** |
+| `--trace-id` | string | **Erforderlich.** |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api ril action-cards get
+
+Eine gesteuerte Action Card des authentifizierten Owners abrufen.
+
+Gibt die Card mit ihrem Status, Genehmigungsbeleg, Ausführungsidentität und öffentlich sicheren Evidenzen zurück. Dies ist die Polling-Oberfläche einer Card, die über `execute_action_card` oder ein verwaltetes `start`, `stop`, `restart`, `update` oder `backup` gestartet wurde (`run_managed_service_action` gibt ihre ID als `action_card_id` zurück). Eine fehlgeschlagene `check-backup`-Card (dieselbe Prüfung für jedes Kit) trägt `user_guidance`: was auf dem Server fehlt (kein Backup eingerichtet, keine Backup-Quelle auf diesem Server, Repository nicht bereit, noch keine verifizierte Aufnahme) und wie man es einrichtet.
+
+```bash
+homelab api ril action-cards get <card-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /v1/ril/action-cards/{cardId}` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `get_action_card` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<card-id>` | string | **Erforderlich.** |
+
+## homelab api ril action-cards receipt
+
+Den persistierten Schrittbeleg einer gesteuerten Action Card lesen.
+
+Gibt den terminalen Card-Beleg des authentifizierten Owners zurück: Ausführungs- und Abschlusszähler aus dem append-only Übergangs-Audit, Verifikations-Rücklesewert, eingewickelte öffentlich sichere Evidenz und den Hash des Genehmigungsbelegs und die Gateway-Entscheidungs-ID. Eine fremde Card-ID antwortet wie eine unbekannte. Eine nicht terminale Card oder eine Card ohne persistierte Evidenz oder Genehmigung gibt 409 zurück; ältere Cards werden nicht nachträglich befüllt. Query-Parameter werden abgelehnt. Die Antwort ist privat und darf nicht gecacht werden.
+
+```bash
+homelab api ril action-cards receipt <card-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /v1/ril/action-cards/{cardId}/receipt` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `get_action_step_receipt` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<card-id>` | string | **Erforderlich.** |
+
+## homelab api ril workflow-runs get
+
+Das bereinigte Audit und den optionalen Aktionsbeleg eines eigenen Workflow-Laufs lesen.
+
+Gibt den Lauf, die Schritte und bis zu 500 Lifecycle-Audit-Events des authentifizierten Owners zurück. Eingaben, Ausgaben, Kontext, rohe Fehler und Connector-Material sind ausgeschlossen. Der optionale Beleg ist nur vorhanden, wenn die Card des Laufs terminal ist und persistierte Evidenz und Genehmigung hat. Fehlende Cards und Cards ohne Beleg lassen ihn weg; andere Lesefehler des Belegs geben 503 zurück. Eine fremde Lauf-ID antwortet wie eine unbekannte. Query-Parameter werden abgelehnt. Die Antwort ist privat und darf nicht gecacht werden.
+
+```bash
+homelab api ril workflow-runs get <run-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /v1/ril/workflow-runs/{runId}` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `get_ril_workflow_run` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<run-id>` | string | **Erforderlich.** |

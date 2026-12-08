@@ -3,9 +3,12 @@
 //
 //   node scripts/i18n/check.mjs de                 check every English page
 //   node scripts/i18n/check.mjs de path/a path/b   check only the given page paths (no .mdx)
+//   node scripts/i18n/check.mjs de --list-stale    list translations behind their English source
 //
 // Checks existing translations for safe frontmatter and resolved internal links.
 // Translations may use different prose, examples and components.
+// A generated reference page whose English source names a newer release or
+// code identifiers the translation lacks is reported as stale, never failed.
 // Exit code 1 on any finding.
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -18,16 +21,19 @@ if (!code) {
   process.exit(2);
 }
 // A missing counterpart is pending translation, not a publication failure.
-const only = process.argv.slice(3);
+const args = process.argv.slice(3);
+const listStale = args.includes("--list-stale");
+const only = args.filter((arg) => arg !== "--list-stale");
 const unknownOption = [code, ...only].find((arg) => arg.startsWith("-"));
 if (unknownOption) {
-  console.error(`unsupported option ${unknownOption}; usage: check.mjs <locale> [page paths]`);
+  console.error(`unsupported option ${unknownOption}; usage: check.mjs <locale> [--list-stale] [page paths]`);
   process.exit(2);
 }
 if (process.env.I18N_STRICT !== undefined) {
   console.error("I18N_STRICT is obsolete and ignored; missing translations are reported as pending.");
 }
 const pending = [];
+const stale = [];
 const skipDirs = new Set([".git", ".github", "node_modules", "openwiki", "standards", "data", "docs-guidelines", "scripts", ".beads", ".kombify", ".mintlify"]);
 const locales = new Set(["de", "es", "zh-Hans", "hi", "ar", "cn"]);
 
@@ -87,6 +93,19 @@ for (const page of pages) {
   for (const k of GENERATED_KEYS) if (fmValue(de.fm, k) !== undefined) add(page, `frontmatter ${k} must not be copied to a translation`);
   for (const k of ["mode", "hidden", "public"]) if (fmValue(en.fm, k) !== fmValue(de.fm, k)) add(page, `frontmatter ${k} changed`);
   for (const k of ["title", "description"]) if (!fmValue(de.fm, k)) add(page, `frontmatter ${k} empty`);
+  // Staleness is reported, never failed: a generated reference page keeps the
+  // English code identifiers exact, so one missing from the translation means
+  // it was rendered from an older English source. The release marker is the
+  // same signal where the generator writes one.
+  const reasons = [];
+  const enRelease = fmValue(en.fm, "release"), deRelease = fmValue(de.fm, "release");
+  if (enRelease && deRelease !== enRelease) reasons.push(`release ${deRelease || "missing"} is not ${enRelease}`);
+  if (fmValue(en.fm, "generated") === "true") {
+    const deTokens = new Set([...de.body.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]));
+    const missingTokens = [...new Set([...en.body.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]))].filter((t) => !deTokens.has(t));
+    if (missingTokens.length) reasons.push(`${missingTokens.length} English code identifier(s) missing: ${missingTokens.slice(0, 5).join(", ")}${missingTokens.length > 5 ? ", ..." : ""}`);
+  }
+  if (reasons.length) stale.push(`${page}: ${reasons.join("; ")}`);
   const ownAnchors = anchorsOf(de.body);
   for (const target of linkTargets(de.body)) {
     if (external(target)) continue;
@@ -108,6 +127,7 @@ for (const page of pages) {
   }
 }
 
-console.log(`locale=${code} pages_checked=${pages.length} pending_translation=${pending.length} internal_links_checked=${linkCount} problems=${problems.length}`);
+console.log(`locale=${code} pages_checked=${pages.length} pending_translation=${pending.length} stale_translation=${stale.length} internal_links_checked=${linkCount} problems=${problems.length}`);
 for (const p of problems) console.log(" - " + p);
+if (listStale) for (const s of stale) console.log(" ~ " + s);
 process.exit(problems.length ? 1 : 0);

@@ -1,0 +1,97 @@
+---
+title: "stackkit notify"
+description: "Owner-Benachrichtigungen, die in der StackSpec deklariert sind. Referenz zum Befehl stackkit notify: Aufruf, Optionen und Beispiele."
+sidebarTitle: "notify"
+---
+Owner-Benachrichtigungen, die in der StackSpec deklariert sind.
+
+```bash
+stackkit notify [flags]
+```
+
+Unterbefehle: [`stackkit notify backup-digest`](#stackkit-notify-backup-digest), [`stackkit notify event`](#stackkit-notify-event), [`stackkit notify test`](#stackkit-notify-test)
+
+## stackkit notify backup-digest
+
+Den Backup-Digest an die Benachrichtigungskanäle des Owners senden.
+
+Den lokalen Backup-Zustand lesen, ohne ihn zu ändern, und eine Owner-Nachricht senden: backup-failed, wenn Konfiguration, Zeitplan, Repository, die letzte Aufnahme oder ein Wiederherstellungsziel Aufmerksamkeit braucht; backup-restore-verification-overdue, wenn nur der gestagte Wiederherstellungsnachweis fehlt oder älter als restoreVerification.maxEvidenceAgeDays des Plans ist; sonst backup-digest.
+
+Die Nachricht wird nur gesendet, wenn ihr Event in spec.notifications.events steht (backup-digest ist Opt-in). Sie trägt nur Zustände und Alter, nie einen Repository-Ort oder Zugangsdaten. Führe sie aus einem Timer oder einer Automatisierung für einen regelmäßigen Digest aus.
+
+```bash
+stackkit notify backup-digest [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--channel` | string | — | Nur an diesen deklarierten Kanalnamen zustellen |
+| `--dry-run` | bool | — | Die zusammengestellte Nachricht ausgeben, ohne sie zu senden |
+| `--json` | bool | — | Die Nachricht und die Belege als JSON ausgeben |
+| `--resolved-plan` | string | — | Kanonischer ResolvedPlan der Architektur v2 (Standard: unterhalb von generation.outputRoot der StackSpec) |
+
+**Beispiele**
+
+```bash
+# Preview the message without sending it
+stackkit notify backup-digest --dry-run
+
+# Send it and print the receipts as JSON
+stackkit notify backup-digest --json
+```
+
+## stackkit notify event
+
+Ein Lifecycle-Event an die Benachrichtigungskanäle des Owners senden.
+
+Ein Lifecycle-Event an die Benachrichtigungskanäle des Owners senden. Nutze es aus einem Timer oder einer Automatisierung für Events, die StackKit nicht selbst beobachtet (upgrade-available, certificate-expiring); apply-failed und drift-detected senden 'stackkit apply' und 'stackkit drift detect' automatisch.
+
+Das Event wird nur gesendet, wenn es in spec.notifications.events steht. Fakten sind kurze Zustände oder Zähler; lege niemals einen Pfad, Repository-Ort oder Zugangsdaten hinein.
+
+```bash
+stackkit notify event <apply-failed|upgrade-available|drift-detected|certificate-expiring> [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--channel` | string | — | Nur an diesen deklarierten Kanalnamen zustellen |
+| `--fact` | stringArray | — | Eine kurze Zustands- oder Zählerzeile (wiederholbar) |
+| `--json` | bool | — | Die Belege als JSON ausgeben |
+| `--remedy` | string | — | Der Befehl, den der Owner als Nächstes ausführen kann |
+| `--resolved-plan` | string | — | Kanonischer ResolvedPlan der Architektur v2 (Standard: unterhalb von generation.outputRoot der StackSpec) |
+| `--subject` | string | — | Worum es beim Event geht (Dienst, Version oder Zertifikatsname) |
+
+**Beispiele**
+
+```bash
+stackkit notify event certificate-expiring --subject app.example.test --fact "expires in 9 days"
+stackkit notify event upgrade-available --fact "0.27.0 is available" --remedy "stackkit upgrade"
+```
+
+## stackkit notify test
+
+Eine Zustellprüfung an die Benachrichtigungskanäle des Owners senden.
+
+Eine Zustellprüfung an jeden Benachrichtigungskanal des Owners senden, den der verifizierte ResolvedPlan deklariert (spec.notifications), oder mit `--channel` an einen Kanal.
+
+Der Plan trägt nur eine secret-freie Projektion jedes Kanals. Die Prüfung liest das Ziel aus der StackSpec auf diesem Server, lehnt einen Kanal ab, dessen Ziel nicht mehr zum verifizierten Plan passt, löst Zugangsdaten aus der lokalen Verwahrung auf und zeichnet einen Beleg pro Kanal unter .stackkit/runs/owner-notifications auf. Belege enthalten nie das Topic, Empfänger, Zugangsdaten oder den Nachrichtentext.
+
+```bash
+stackkit notify test [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--channel` | string | — | Nur an diesen deklarierten Kanalnamen zustellen |
+| `--json` | bool | — | Belege als JSON ausgeben |
+| `--resolved-plan` | string | — | Kanonischer ResolvedPlan der Architektur v2 (Standard: unterhalb von generation.outputRoot der StackSpec) |
+
+**Beispiele**
+
+```bash
+# Prove every declared channel
+stackkit notify test
+
+# Prove one channel and print the receipts as JSON
+stackkit notify test --channel ntfy --json
+```

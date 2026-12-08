@@ -1,0 +1,173 @@
+---
+title: "homelab api home-assistant"
+description: "Generierte Referenz für die Befehle unter homelab api home-assistant"
+sidebarTitle: "home-assistant"
+release: "v0.55.5"
+---
+<Note>Generiert aus dem Homelab-Release v0.55.5 (Quelle `ffbc9e780830`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
+
+## homelab api home-assistant instances backup
+
+Ein verschlüsseltes Backup außerhalb der Instanz von einer eigenen Home Assistant-Instanz erstellen.
+
+Führt ein natives vollständiges Backup über die Instanzbindung aus, speichert es verschlüsselt außerhalb der Instanz und behält den Wiederherstellungsschlüssel in der Verwahrung. Erfordert eine eigene Instanzbindung mit der Backup-Berechtigung. `operation_id` ist eine stabile Identität: Wiederholung gibt das behaltene Ergebnis statt eines zweiten Backups. Eine ausstehende Operation antwortet 202.
+
+```bash
+homelab api home-assistant instances backup <binding-ref> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/instances/{binding}/backup` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `backup_home_assistant` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<binding-ref>` | string | **Erforderlich.** Referenz der Instanzbindung. |
+| `--operation-id` | string | **Erforderlich.** Stabile Operations-Identität. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api home-assistant instances restore
+
+Ein behaltenes Backup in die eigene isolierte Wiederherstellungsinstanz wiederherstellen.
+
+Stellt ein abgeschlossenes behaltenes Backup in die isolierte Wiederherstellungsbindung wieder her, die zur Instanz gehört, und verifiziert das Ergebnis; die laufende Instanz selbst wird nicht überschrieben. Erfordert die Wiederherstellungs-Berechtigung und eine eigene Wiederherstellungsbindung (sonst 403 `recovery_not_authorized`). `operation_id` ist eine stabile Identität. Eine ausstehende Operation antwortet 202.
+
+```bash
+homelab api home-assistant instances restore <binding-ref> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/instances/{binding}/restore` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `restore_home_assistant` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<binding-ref>` | string | **Erforderlich.** Referenz der Instanzbindung. |
+| `--backup-operation-id` | string | **Erforderlich.** Das abgeschlossene Backup, das wiederhergestellt wird. |
+| `--operation-id` | string | **Erforderlich.** Stabile Operations-Identität. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api home-assistant instances update
+
+Home Assistant Core oder OS nach einem verifizierten Backup auf eine gepinnte Version aktualisieren.
+
+Aktualisiert die Instanz auf die exakte `version`. Erfordert ein abgeschlossenes Backup (`backup_operation_id`), dessen Archiv eine isolierte Wiederherstellung bestanden hat, die Update-Berechtigung auf der Bindung und eine gepinnte Version (core `YYYY.M.P`, os `M.N` oder `M.N.P`). `operation_id` ist eine stabile Identität und eine unsichere Übermittlung wird nie wiederholt. Eine ausstehende Operation antwortet 202.
+
+```bash
+homelab api home-assistant instances update <binding-ref> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/instances/{binding}/update` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `update_home_assistant` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<binding-ref>` | string | **Erforderlich.** Referenz der Instanzbindung. |
+| `--backup-operation-id` | string | **Erforderlich.** Das verifizierte Backup, das vor dem Update erstellt wurde. |
+| `--operation-id` | string | **Erforderlich.** Stabile Operations-Identität. |
+| `--target` | string | Mögliche Werte: `core`, `os`. Standard `"core"`. |
+| `--version` | string | **Erforderlich.** Exakte Zielversion: core `YYYY.M.P`, os `M.N\[.P\]`. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api home-assistant migrations confirm
+
+Den Cutover einer verifizierten Home Assistant-Migration bestätigen.
+
+Übermittelt die ausdrückliche Cutover-Bestätigung an einen Migrationslauf, der darauf wartet. Der Lauf stoppt dann die Quelle, verschiebt die exklusiven Anhänge zum Ziel und startet es; das Original und sein Archiv bleiben erhalten und die Migration kann mit dem Rollback-Aufruf zurückgeholt werden. Antwortet 400, wenn der Lauf nicht auf die Bestätigung wartet, und 404 für einen Lauf, der dem Aufrufer nicht gehört.
+
+```bash
+homelab api home-assistant migrations confirm <migration-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/migrations/{id}/confirm` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `confirm_home_assistant_cutover` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<migration-id>` | string | **Erforderlich.** ID des Migrationslaufs. |
+| `--confirmed` | boolean | **Erforderlich.** Muss true sein. Mögliche Werte: `true`. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api home-assistant migrations rollback
+
+Eine abgeschlossene oder fehlgeschlagene Home Assistant-Migration zur ursprünglichen Instanz zurückbringen.
+
+Startet den Rücklauflauf für eine eigene Migration, die abgeschlossen oder fehlgeschlagen ist und ihr Quellarchiv behalten hat: das Ziel archivieren, stoppen, die exklusiven Anhänge zurückgeben und das Original starten und verifizieren. Die ID des Rücklaufs ist die ID des Migrationslaufs mit `:rollback`, sodass eine Wiederholung ihn fortsetzt. Antwortet 400, wenn die Migration nicht in einem rückführbaren Zustand ist, und 404 für einen Lauf, der dem Aufrufer nicht gehört.
+
+```bash
+homelab api home-assistant migrations rollback <migration-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/migrations/{id}/rollback` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `roll_back_home_assistant_migration` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<migration-id>` | string | **Erforderlich.** ID des Migrationslaufs. |
+
+## homelab api home-assistant migrations start
+
+Eine native Home Assistant-Migration zu einem isolierten Ziel starten.
+
+Startet (oder setzt fort) den dauerhaften Migrationslauf für eine autorisierte lokale Bindung: die Quelle archivieren, ein isoliertes Ziel auf dem eigenen Substrate des Owners bereitstellen, wiederherstellen und verifizieren, dann auf die Cutover-Bestätigung warten. Die Lauf-ID leitet sich aus Tenant, Owner und Ziel ab, sodass eine Wiederholung denselben Lauf fortsetzt. Die Anfrage muss dem Quelldienst und der Autorisierungsreferenz der Bindung exakt entsprechen (sonst 403). Nur Self-hosted-Installationen mit konfigurierter lokaler Bindung (sonst 503 `migration_executor_unavailable`).
+
+```bash
+homelab api home-assistant migrations start [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/migrations` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `start_home_assistant_migration` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--authorization-ref` | string | **Erforderlich.** Opake Referenz der Autorisierung der Bindung; kein Secret. |
+| `--source-service-id` | string | **Erforderlich.** |
+| `--target-binding-ref` | string | **Erforderlich.** |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api home-assistant owners attach
+
+Eine eigene Home Assistant-Instanz an ein ausstehendes Owner-Enrollment anhängen.
+
+Bindet den Endpoint der Instanz und das langlebige Zugriffstoken im kombify-Vault-Eintrag `token_wallet_item_id` (ein der Homelab zugewiesener kombify-Vault-Eintrag oder ein eingebauter kombify-Vault-API-Key- oder OAuth-Token-Eintrag, dessen URL diese Instanz nennt; innerhalb von Homelab aufgelöst, nie beantwortet; dieser Vertrag akzeptiert kein Token) an ein ausstehendes Owner-Enrollment eines eigenen Stacks, mit den Lifecycle-Berechtigungen und Baseline-Einstellungen, die der Owner wählt. Das Token wird verschlüsselt gespeichert und eine bestehende Anbindung wird nie überschrieben (409 `attachment_rejected`). Nur Self-hosted-Installationen (sonst 503).
+
+```bash
+homelab api home-assistant owners attach [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/owners/attach` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `attach_home_assistant_owner` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--binding-ref` | string | **Erforderlich.** |
+| `--configure-granted` | boolean | — |
+| `--dependency-assessment-ref` | string | — |
+| `--lease-id` | string | Verwaltete Gast-Lease; erforderlich für eine neue Instanz. |
+| `--lifecycle-grants` | object | — |
+| `--recovery-backup-operation-id` | string | — |
+| `--recovery-binding-ref` | string | — |
+| `--settings` | object | — |
+| `--stack-id` | string | **Erforderlich.** |
+| `--token-wallet-item-id` | string | **Erforderlich.** kombify-Vault-Eintrag mit dem langlebigen Zugriffstoken von Home Assistant. |
+| `--url` | string | **Erforderlich.** |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
