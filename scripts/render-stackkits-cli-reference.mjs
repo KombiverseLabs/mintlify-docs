@@ -14,9 +14,9 @@ export const CLI_PAGE_DIR = 'stackkits/reference/cli'
 const SCHEMA = 'stackkits-cli-reference/v1'
 
 // The six commands a reader needs first sit at the top level of the CLI group;
-// every other command stays inside its lifecycle group, so the sidebar shows
-// the everyday path first and the specialized commands one click away
-// (platform-m09kf.4.2, D-2026-11-21-03).
+// every other command stays inside its lifecycle group under one Advanced
+// Reference group, so the sidebar shows the everyday path first and the
+// specialized commands one click away (platform-m09kf.4.2, D-2026-11-21-03).
 const CORE_COMMANDS = ['init', 'apply', 'status', 'verify', 'backup', 'connect']
 
 // The published install path comes from the StackKits release (stackkit docs
@@ -289,11 +289,12 @@ export function renderCliReference(reference, { sourceSha, contentHash }) {
   }
   pages.set(`${CLI_PAGE_DIR}/overview.mdx`, overview)
 
+  const advancedPages = [...groupPages, ...(retired.length ? [`${CLI_PAGE_DIR}/legacy`] : [])]
   const navigation = {
     group: 'CLI',
     icon: 'square-terminal',
     root: `${CLI_PAGE_DIR}/overview`,
-    pages: [...corePages, ...groupPages, ...(retired.length ? [`${CLI_PAGE_DIR}/legacy`] : [])],
+    pages: [...corePages, ...(advancedPages.length ? [{ group: 'Advanced Reference', pages: advancedPages }] : [])],
   }
   return { pages, navigation, publicPath }
 }
