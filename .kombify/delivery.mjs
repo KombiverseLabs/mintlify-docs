@@ -35,9 +35,13 @@ export function deliveryWaitMode(value) {
 // activation an earlier step of the same operation read back, and `complete_at`
 // ends its observation at the child's activation readback. Neither exists in the
 // ignition form, so a lane that declares one is never dispatched ignition-only.
+// A step that is not the lane's last and waits for its child also needs it: the next step depends on that
+// child having finished. Ignition dispatched Box's firmware build and ran its public publish a minute later
+// against an unfinished Firmware Gate (2026-12-09 18:45 slot, run 48379408276).
 export function deliveryLaneNeedsInlineObservation(steps) {
-  return (Array.isArray(steps) ? steps : []).some((step) =>
-    step?.trailing === true || step?.complete_at !== undefined);
+  const list = Array.isArray(steps) ? steps : [];
+  return list.some((step, index) => step?.trailing === true || step?.complete_at !== undefined ||
+    (index < list.length - 1 && step?.wait_for_completion !== false));
 }
 
 // The effective mode of one lane's operation. `inline` and `ignition` are
@@ -1012,7 +1016,7 @@ export async function runDeliveryOperation({ operation: selectedOperation, workf
   if (declaredWaitMode === "ignition-or-inline") {
     process.stdout.write(
       `Delivery wait mode ${declaredWaitMode}: ${group.id}/${operation} resolves to ${waitMode}${waitMode === "inline"
-        ? " because it declares a trailing or complete_at step, whose activation readback belongs to this job"
+        ? " because it declares a trailing or complete_at step, or an earlier step waits for its child, and that observation belongs to this job"
         : "; its acknowledged child is finalized for the Delivery-level waiter"}.\\n`,
     );
   }

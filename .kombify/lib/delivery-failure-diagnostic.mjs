@@ -31,6 +31,21 @@ export function redactDeliveryAnnotation(value, token = '') {
     .slice(0, 500);
 }
 
+// A diagnostic read failure names which read failed; it never carries the
+// token, a request body or the URL. An unclassifiable error keeps one bounded
+// token, so this never throws and never changes the operation's outcome.
+function annotationReadToken(error) {
+  try {
+    const name = String(error?.name ?? '');
+    const message = String(error?.message ?? '');
+    if (name === 'TimeoutError' || name === 'AbortError' || /timeout/i.test(`${name} ${message}`))
+      return 'annotation_read_timeout';
+    const status = [error?.status, error?.http_status, error?.response?.status]
+      .map(value => Number(value)).find(value => Number.isInteger(value) && value >= 100 && value <= 599);
+    return status ? `annotation_read_refused (http=${status})` : 'annotation_read_failed';
+  } catch { return 'annotation_read_failed'; }
+}
+
 export async function childFailureDiagnostic(error, { token, request, onFailure } = {}) {
   const run = error?.workflowRun;
   const match = /^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9_.-]+)\/actions\/runs\/([1-9]\d*)$/.exec(run?.html_url ?? '');
@@ -41,12 +56,13 @@ export async function childFailureDiagnostic(error, { token, request, onFailure 
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
       redirect: 'error', signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) throw new Error('diagnostic_read_unavailable');
+    if (!response.ok) throw Object.assign(new Error('diagnostic_read_unavailable'), { status: response.status });
     return response.json();
   });
   const bad = new Set(['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure']);
-  let job, annotation, availability = 'jobs_unavailable';
+  let job, annotation, availability;
   const annotations = [];
+  let jobInventoryRead = false;
   try {
     for (let page = 1; page <= 10 && !job; page++) {
       const data = await read(`actions/runs/${run.id}/jobs?filter=latest&per_page=100&page=${page}`);
@@ -54,25 +70,39 @@ export async function childFailureDiagnostic(error, { token, request, onFailure 
       job = jobs.find(item => item.run_id === run.id && bad.has(item.conclusion));
       if (jobs.length < 100) break;
     }
-    availability = job ? 'annotation_unavailable' : 'failed_job_unavailable';
+    jobInventoryRead = true;
+  } catch { /* A refused or timed-out job read never changes the operation. */ }
+  // The reported token names which read failed, so an operator can tell a
+  // missing grant from a URL that did not parse from an empty annotation list.
+  if (!jobInventoryRead) {
+    availability = 'jobs_unavailable';
+  } else if (!job) {
+    availability = 'failed_job_unavailable';
+  } else {
     // Derive the check id; never follow an API-provided URL to another host/repo.
-    const check = new RegExp(`^https://api\\.github\\.com/repos/${repository.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/check-runs/([1-9]\\d*)$`).exec(job?.check_run_url ?? '');
-    if (check) {
-      for (let page = 1; page <= 10; page++) {
-        const data = await read(`check-runs/${check[1]}/annotations?per_page=100&page=${page}`);
-        if (!Array.isArray(data)) break;
-        annotations.push(...data);
-        annotation ??= data.find(item => item.annotation_level === 'failure');
-        if (data.length < 100) break;
+    const check = new RegExp(`^https://api\\.github\\.com/repos/${repository.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/check-runs/([1-9]\\d*)$`).exec(job.check_run_url ?? '');
+    if (!check) {
+      availability = 'annotation_url_unparsed';
+    } else {
+      availability = 'no_error_annotation';
+      try {
+        for (let page = 1; page <= 10; page++) {
+          const data = await read(`check-runs/${check[1]}/annotations?per_page=100&page=${page}`);
+          if (!Array.isArray(data)) break;
+          annotations.push(...data);
+          annotation ??= data.find(item => item.annotation_level === 'failure');
+          if (data.length < 100) break;
+        }
+        // The runner's generic exit notice is the first failure annotation of a
+        // failed step and the structured producer record that names the cause
+        // follows it. Prefer that record, so a transient read failure keeps its
+        // cause instead of the runner's exit notice.
+        annotation = annotations.find(item => item.annotation_level === 'failure' && KOMBIFY_FAILURE.test(item.message ?? '')) ?? annotation;
+      } catch (error) {
+        availability = annotationReadToken(error);
       }
-      // The runner's generic exit notice is the first failure annotation of a
-      // failed step and the structured producer record that names the cause
-      // follows it. Prefer that record, so a transient read failure keeps its
-      // cause instead of the runner's exit notice.
-      annotation = annotations.find(item => item.annotation_level === 'failure' && KOMBIFY_FAILURE.test(item.message ?? '')) ?? annotation;
-      if (!annotation) availability = 'no_error_annotation';
     }
-  } catch { /* Diagnostic permission/read failures never change the operation. */ }
+  }
   const safe = value => redactDeliveryAnnotation(value, token);
   const runnerFailure = runnerStartFailure(job, annotations);
   if (runnerFailure) {
