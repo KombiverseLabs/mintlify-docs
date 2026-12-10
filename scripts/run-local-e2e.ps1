@@ -9,7 +9,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$mintSpec = "mint@4.2.684"
+$mintCli = Join-Path $PSScriptRoot "../node_modules/mint/index.js"
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location -LiteralPath $repoRoot
@@ -152,11 +152,9 @@ if (-not $SkipExternalLinks) {
 }
 
 if (-not $SkipPreview) {
-    $npxVersion = (& npx --version 2>&1)
-    if ($LASTEXITCODE -ne 0) {
-        throw "npx is not available for Mintlify validation: $npxVersion"
+    if (-not (Test-Path -LiteralPath $mintCli -PathType Leaf)) {
+        throw "Locked Mint CLI is missing; run mise run ci:bootstrap"
     }
-    Write-Host "npx: $($npxVersion.Trim())"
     # `mint validate` rather than `mint broken-links`.
     #
     # broken-links does not resolve root-relative targets against this
@@ -176,14 +174,14 @@ if (-not $SkipPreview) {
     # five conflict markers that had been committed into cloud-kit.mdx and
     # shipped live. Verified both directions - injecting a conflict marker
     # makes `mint validate` exit 1, and removing it exits 0.
-    & npx -y $mintSpec validate
+    & node $mintCli validate
     if ($LASTEXITCODE -ne 0) {
         throw "Mintlify build validation failed"
     }
 }
 
 if (-not $SkipPreview) {
-    & (Join-Path $PSScriptRoot "run-local-preview-smoke.ps1") -RepoRoot $repoRoot -MintSpec $mintSpec
+    & (Join-Path $PSScriptRoot "run-local-preview-smoke.ps1") -RepoRoot $repoRoot
 } else {
     Write-Host "mint_preview: skipped"
     Write-Host "local_http_smoke: skipped"

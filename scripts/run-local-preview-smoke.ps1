@@ -2,7 +2,6 @@
 param(
     [string]$RepoRoot,
     [string]$PolicyPath,
-    [string]$MintSpec = "mint@4.2.684",
     [ValidateRange(30, 300)][int]$StartupTimeoutSeconds = 180
 )
 
@@ -82,16 +81,19 @@ function Get-HttpResponse {
 
 $port = Get-FreeTcpPort
 $baseUrl = "http://127.0.0.1:$port"
-$npxName = if ($runningOnWindows) { "npx.cmd" } else { "npx" }
-$npx = (Get-Command $npxName -ErrorAction Stop).Source
+$node = (Get-Command "node" -ErrorAction Stop).Source
+$mintCli = Join-Path $RepoRoot "node_modules/mint/index.js"
+if (-not (Test-Path -LiteralPath $mintCli -PathType Leaf)) {
+    throw "Locked Mint CLI is missing; run mise run ci:bootstrap"
+}
 $stdoutLog = Join-Path ([System.IO.Path]::GetTempPath()) ("mint-preview-stdout-" + [guid]::NewGuid().ToString("N") + ".log")
 $stderrLog = Join-Path ([System.IO.Path]::GetTempPath()) ("mint-preview-stderr-" + [guid]::NewGuid().ToString("N") + ".log")
 $process = $null
 
 try {
     $startParameters = @{
-        FilePath = $npx
-        ArgumentList = @("-y", $MintSpec, "dev", "--port", [string]$port)
+        FilePath = $node
+        ArgumentList = @("`"$mintCli`"", "dev", "--no-open", "--port", [string]$port)
         WorkingDirectory = $RepoRoot
         RedirectStandardOutput = $stdoutLog
         RedirectStandardError = $stderrLog

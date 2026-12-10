@@ -145,7 +145,7 @@ Locale semantics are in `KOMBIFY-DESIGN-SYSTEM-STANDARD.md` §11.
 | Concern | Choice |
 | --- | --- |
 | Site | Mintlify (`docs.json`), hosted at `docs.kombify.io` |
-| Toolchain | `mise`, Node 24, pinned `mint@4.2.684` |
+| Toolchain | `mise`, Node 24 for Mint, `mint@4.2.684` in committed `package-lock.json` |
 | Validation | PowerShell gates plus `public-safety-policy.json` |
 | Analytics | Repository configuration disables Mintlify telemetry; PostHog and PostHog session recording are not configured |
 
@@ -164,7 +164,8 @@ mise run local:e2e
 
 | Command | Purpose |
 | --- | --- |
-| `mise run dev` | Pinned local Mintlify preview. |
+| `mise run ci:bootstrap` | Frozen npm install of the committed CLI closure, without lifecycle hooks. |
+| `mise run dev` | Install the locked CLI and start the local Mintlify preview. |
 | `mise run check` | Locale checks, positive scope, navigation, content and local links. |
 | `mise run local:e2e` | `mint validate` plus allowed and forbidden routes over real local HTTP for scoped acceptance. |
 | `mise run remote:public-safety` | Deployed route and projection matrix. |
