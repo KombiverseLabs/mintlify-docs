@@ -6,7 +6,27 @@ icon: "network-wired"
 ---
 
 The customer MCP address is `https://api.kombify.io/mcp`. Access requires
-hosted sign-in and the permissions enabled for your account.
+hosted sign-in and the permissions enabled for your account. This page covers
+the hosted connector only; the [local StackKits MCP
+connector](/stackkits/reference/mcp-connector) is configured separately.
+
+The connector's server name is `kombify-mcp` (display name Kombify). It
+speaks Streamable HTTP, the remote MCP transport.
+
+## Route class: Preview
+
+The `/mcp` route is **active and public** — it answers requests and returns a
+401 sign-in challenge, as described under [Access and
+errors](#access-and-errors) — but its route class is **Preview**: the catalog
+behind it is not yet committed or advertised as generally available, and
+sign-in uses approved client registrations rather than any MCP app. A Preview
+route can change or be removed with a release-note entry and has no
+deprecation window; see [API stability and
+deprecation](/trust/api-stability). The class becomes Protocol when the
+connector reaches general availability.
+
+Use the canonical address above. Older addresses for this connector are
+deprecated aliases and are not advertised for new connections.
 
 ## Connection information
 
@@ -30,17 +50,152 @@ are enabled for an account. Use the catalog returned to your client after
 authorization to check its available tools and permissions.
 </Note>
 
+## What you sign in to
+
+Signing in connects the app to your kombify account at the sign-in service
+`https://login.kombify.io/`. The only OAuth scope the hosted connector
+requests is `mcp:connect`; the consent screen shows exactly what the app
+asks for. That scope opens the connector — it does not by itself grant any
+individual tool. Each tool is still checked against your plan, your
+permissions and the restrictions you set (see [What your assistant can
+use](#what-your-assistant-can-use)).
+
+Use the app's own sign-in flow. Do not paste passwords or access tokens into
+chat messages, configuration files or request headers for this connector.
+
+## Connect an app
+
+The hosted connector has approved registrations for these clients: Claude,
+Claude Code, ChatGPT, Codex, Cursor and VS Code. In each case you add the
+same address — `https://api.kombify.io/mcp` — as a remote MCP server or
+custom connector, then complete the kombify sign-in your app opens. Account
+and workspace policies of the app itself can apply; on a team plan, an
+administrator or owner may need to add the connector.
+
+### Claude Code
+
+```bash
+claude mcp add --transport http kombify https://api.kombify.io/mcp
+claude mcp list
+```
+
+Inside Claude Code, `/mcp` shows the server status. If it shows that sign-in
+is needed, authenticate there and check again. Source: [Claude Code MCP
+documentation](https://code.claude.com/docs/en/mcp).
+
+### Codex
+
+```bash
+codex mcp add kombify --url https://api.kombify.io/mcp
+codex mcp login kombify
+codex mcp list
+```
+
+`codex mcp login` starts the OAuth sign-in. Or add the same server in
+`~/.codex/config.toml`:
+
+```toml
+[mcp_servers.kombify]
+url = "https://api.kombify.io/mcp"
+```
+
+Source: [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp).
+
+### Claude (claude.ai)
+
+1. Open the [Connectors directory](https://claude.ai/customize/connectors)
+   and select **Add**, then **Add custom connector**.
+2. Enter `https://api.kombify.io/mcp` as the server URL and continue.
+3. Keep the sign-in settings Claude detected (OAuth) and select **Add**.
+4. If the connector shows **Connect**, select it and sign in to kombify.
+
+On Team and Enterprise plans an Owner adds the connector for the
+organization; members then connect it with their own kombify account. Source:
+[Add a connector that isn't in the directory](https://claude.com/docs/connectors/custom/add-unlisted).
+
+### ChatGPT
+
+1. Go to [ChatGPT Plugins](https://chatgpt.com/plugins) and select the plus
+   button, then **Add custom MCP server**.
+2. Enter a name and description, and under **Connection** choose the public
+   endpoint option with the URL `https://api.kombify.io/mcp`.
+3. Configure authentication, review the risk warning, and select
+   **I understand and want to continue**, then **Create as a plugin**.
+4. Review the tools discovered from the server, install the plugin, and
+   complete the kombify sign-in it asks for.
+
+Account and workspace policies apply to adding custom MCP servers. Source:
+[Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt).
+
+### Cursor
+
+Add this remote server to `.cursor/mcp.json` in the project, or to
+`~/.cursor/mcp.json` for every project:
+
+```json
+{
+  "mcpServers": {
+    "kombify": {
+      "url": "https://api.kombify.io/mcp"
+    }
+  }
+}
+```
+
+Then reload Cursor and complete the sign-in it offers for the server. If the
+server does not start, open the Output panel and choose MCP Logs. Source:
+[Cursor MCP documentation](https://cursor.com/docs/context/mcp).
+
+### VS Code
+
+With Copilot selected as the session target, run **Chat: Open
+Customizations**, select **MCP Servers**, and choose **Add Server**. Pick
+**HTTP**, enter `https://api.kombify.io/mcp`, give it a unique server ID such
+as `kombify`, and confirm the destination (for your own use, the user
+configuration). Then complete the sign-in VS Code offers for the server.
+Source: [Add and use MCP servers in VS
+Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers).
+
+### Check the connection
+
+After sign-in, your app discovers the tools available to your account. Check
+that list in the app — for example the `/mcp` panel in Claude Code or Codex,
+the connector's tool list in Claude or ChatGPT, or the server's tools in
+Cursor or VS Code — and ask for one low-impact, read-only task. A plausible
+answer without a tool call does not prove the connection.
+
 ## Access and errors
 
 A request without authorization receives HTTP 401 and a challenge pointing to
-the protected resource metadata. Connecting needs a signed-in kombify account;
-the access guidance names `mcp.customer.connect` as the required feature. A
-signed-in account is still subject to permission and entitlement checks for each
-tool.
+the protected resource metadata. Opening the address in a browser therefore
+shows a sign-in challenge rather than a page — that is expected, not an
+outage. Connecting needs a signed-in kombify account; the access guidance
+names `mcp.customer.connect` as the required feature. A signed-in account is
+still subject to permission and entitlement checks for each tool.
+
+- **Sign-in asks for a different account than you meant.** Signing in to the
+  app vendor's account is not signing in to kombify. Complete the flow at
+  `https://login.kombify.io/` with the kombify account that should be
+  connected, and check that the consent screen names the `mcp:connect`
+  scope for `https://api.kombify.io/mcp`.
+- **The server answers 403 with `insufficient_scope`.** Your token does not
+  carry the `mcp:connect` scope the challenge names. Remove the connector in
+  your app and add it again so it starts a fresh sign-in; changed permissions
+  do not alter a token that was already issued.
+- **The connector connects but shows no tools.** Check first that sign-in
+  actually finished — in Claude, for example, a connector that still shows
+  **Connect** or **Reconnect** is not signed in. Then check that your account
+  has the connect feature and that external agents are not paused or
+  restricted for the tools you expected (see [What your assistant can
+  use](#what-your-assistant-can-use)). An empty catalog alone does not
+  identify the cause.
+- **A call waits for your decision.** Some high-stakes actions wait for your
+  decision in the Companion inbox before they run. Approve or decline there;
+  the app then continues with that decision.
 
 If authorization fails or your client has no usable tools, keep the returned
-error code and contact [support@kombify.io](mailto:support@kombify.io). An empty catalog
-alone does not identify the cause. Do not send passwords or tokens to support.
+error code and contact [support@kombify.io](mailto:support@kombify.io). Do
+not send passwords or tokens to support.
 
 ## Permission boundaries
 
@@ -87,4 +242,5 @@ Your local owner identity remains authoritative for the local stack.
 
 - [Identity and Access](/identity/overview)
 - [AI Guide and Workbench](/apps/ai/overview)
+- [API stability and deprecation](/trust/api-stability)
 - [Security and privacy](/apps/security-and-privacy)

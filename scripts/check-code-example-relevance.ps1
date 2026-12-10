@@ -17,6 +17,7 @@ $executableExamplePages = [System.Collections.Generic.HashSet[string]]::new(
     [System.StringComparer]::OrdinalIgnoreCase
 )
 @(
+    "apps/ai/mcp.mdx",
     "guides/stackkits/application-delivery.mdx",
     "guides/stackkits/back-up-and-restore.mdx",
     "guides/stackkits/choosing-a-kit.mdx",
@@ -178,6 +179,7 @@ $structuredExamplePages = [System.Collections.Generic.HashSet[string]]::new(
     [System.StringComparer]::OrdinalIgnoreCase
 )
 @(
+    "apps/ai/mcp.mdx",
     "guides/stackkits/application-delivery.mdx",
     "guides/stackkits/configure-stack-spec.mdx",
     "guides/stackkits/connect-your-ai-agent.mdx",
