@@ -18,8 +18,8 @@ const OPERATIONS = new Set(["build", "validate", "publish", "promote", "smoke", 
 // so one Delivery-level waiter can observe every acknowledged child of the whole
 // Delivery in a single hosted job instead of holding a runner per child.
 // `ignition-or-inline` is the heterogeneous-lane mode of a `publish` fan-out: a
-// lane whose own config needs the inline observation (`trailing`, `complete_at`)
-// keeps it and composes its own receipt, every other lane is ignition-only and
+// lane with a trailing step or later steps depending on an earlier child's
+// completion keeps inline observation and its receipt; every other lane is ignition-only and
 // hands its child to the waiter. `resolveDeliveryWaitMode` is the one place that
 // decides, so the runtime, the operation action and the waiter never disagree.
 export const DELIVERY_WAIT_MODES = Object.freeze(["inline", "ignition", "ignition-or-inline"]);
@@ -31,16 +31,14 @@ export function deliveryWaitMode(value) {
   return mode;
 }
 
-// The lanes that must keep the inline observation: `trailing` follows an
-// activation an earlier step of the same operation read back, and `complete_at`
-// ends its observation at the child's activation readback. Neither exists in the
-// ignition form, so a lane that declares one is never dispatched ignition-only.
-// A step that is not the lane's last and waits for its child also needs it: the next step depends on that
-// child having finished. Ignition dispatched Box's firmware build and ran its public publish a minute later
+// Ordered steps and trailing anchors need an inline observer: a later effect
+// must not start before an earlier child finishes, and a trailing step needs
+// an earlier child's activation. Activation readback (`complete_at`) alone
+// belongs to the waiter. Ignition dispatched Box's firmware build and ran its public publish a minute later
 // against an unfinished Firmware Gate (2026-12-09 18:45 slot, run 48379408276).
 export function deliveryLaneNeedsInlineObservation(steps) {
   const list = Array.isArray(steps) ? steps : [];
-  return list.some((step, index) => step?.trailing === true || step?.complete_at !== undefined ||
+  return list.some((step, index) => step?.trailing === true ||
     (index < list.length - 1 && step?.wait_for_completion !== false));
 }
 
@@ -143,6 +141,24 @@ export function validateSidePublicationGroup(group, artifacts) {
 // follows such a child and never decides the operation.
 const settledWorkflow = (run) =>
   (run.status === "completed" && run.conclusion === "success") || Boolean(run.activation) || run.production_complete === true;
+
+// Only an exact, unique successful job/step in a complete listing proves the
+// acknowledged child's activation. Inline and batch observers use this rule.
+export function deliveryWorkflowActivation(data, runId, completeAt) {
+  const listed = Array.isArray(data?.jobs) ? data.jobs : [];
+  if (!Number.isSafeInteger(data?.total_count) || data.total_count !== listed.length) return null;
+  const jobs = listed.filter((job) => job?.name === completeAt.job);
+  if (jobs.length !== 1) return null;
+  const [job] = jobs;
+  if (job.run_id !== runId || !Number.isSafeInteger(job.id) || job.id <= 0) return null;
+  if (completeAt.step === undefined) {
+    if (job.status !== "completed" || job.conclusion !== "success") return null;
+  } else {
+    const steps = (Array.isArray(job.steps) ? job.steps : []).filter((entry) => entry?.name === completeAt.step);
+    if (steps.length !== 1 || steps[0].status !== "completed" || steps[0].conclusion !== "success") return null;
+  }
+  return { job_id: job.id, job: completeAt.job, ...(completeAt.step === undefined ? {} : { step: completeAt.step }) };
+}
 
 // The GitHub Actions run statuses that mean the acknowledged child is still
 // running (not yet terminal). An ignition-only step (`wait_for_completion:
@@ -466,7 +482,7 @@ async function githubRequest(token, url, options = {}, notFoundDeadline = 0, win
 // `tokenWindow` is passed only when GH_TOKEN is a GitHub App installation token
 // (one hour). Dispatch needs a usable credential, independently of how much
 // observation fits later. An acknowledged child is never dispatched again.
-export async function dispatchWorkflow(step, variables, { onAcknowledged, acknowledgedRunId, tokenWindow = null } = {}) {
+export async function dispatchWorkflow(step, variables, { onAcknowledged, acknowledgedRunId, tokenWindow = null, waitMode = "inline" } = {}) {
   if (!onAcknowledged && acknowledgedRunId === undefined) {
     fail("workflow dispatch requires the shared exact-child binding uploader");
   }
@@ -520,13 +536,14 @@ export async function dispatchWorkflow(step, variables, { onAcknowledged, acknow
     }
   }
   const waitsForCompletion = step.wait_for_completion !== false;
+  const ignitionOnly = deliveryWaitMode(waitMode) === "ignition" || !waitsForCompletion;
   const timeoutSeconds = Number(
-    waitsForCompletion ? (step.timeout_seconds ?? 2700) : (step.ignition_timeout_seconds ?? 90),
+    ignitionOnly ? (step.ignition_timeout_seconds ?? 90) : (step.timeout_seconds ?? 2700),
   );
   if (
     !Number.isInteger(timeoutSeconds) ||
     timeoutSeconds < 1 ||
-    (!waitsForCompletion && timeoutSeconds > 300)
+    (ignitionOnly && timeoutSeconds > 300)
   ) {
     fail(
       "workflow observation timeout must be a positive integer; ignition is limited to 300 seconds",
@@ -670,21 +687,7 @@ export async function dispatchWorkflow(step, variables, { onAcknowledged, acknow
   // one stays with the run's own terminal state below.
   async function readActivation() {
     const data = await request(`${runUrl}/jobs?filter=latest&per_page=100`);
-    const listed = Array.isArray(data?.jobs) ? data.jobs : [];
-    // The name must be unique among all jobs of the run: a run with more jobs
-    // than this one page shows cannot prove that, so it is observed to its end.
-    if (!Number.isSafeInteger(data?.total_count) || data.total_count !== listed.length) return null;
-    const jobs = listed.filter((job) => job?.name === completeAt.job);
-    if (jobs.length !== 1) return null;
-    const [job] = jobs;
-    if (job.run_id !== runId || !Number.isSafeInteger(job.id) || job.id <= 0) return null;
-    if (completeAt.step === undefined) {
-      if (job.status !== "completed" || job.conclusion !== "success") return null;
-    } else {
-      const steps = (Array.isArray(job.steps) ? job.steps : []).filter((entry) => entry?.name === completeAt.step);
-      if (steps.length !== 1 || steps[0].status !== "completed" || steps[0].conclusion !== "success") return null;
-    }
-    return { job_id: job.id, job: completeAt.job, ...(completeAt.step === undefined ? {} : { step: completeAt.step }) };
+    return deliveryWorkflowActivation(data, runId, completeAt);
   }
 
   try {
@@ -702,7 +705,7 @@ export async function dispatchWorkflow(step, variables, { onAcknowledged, acknow
      * dispatch cannot rule out, it is decided within seconds, and it costs the
      * fast profile a few seconds rather than the minutes that waiting would.
      */
-    if (step.wait_for_completion === false) {
+    if (ignitionOnly) {
       const ignitionSeconds = timeoutSeconds;
       const ignitionDeadline = deadline;
       let run = null;
@@ -719,6 +722,14 @@ export async function dispatchWorkflow(step, variables, { onAcknowledged, acknow
             `Workflow ${workflow} completed as ${run.conclusion}: ${runEvidence(run)}\n`,
           );
           if (run.conclusion !== "success") {
+            // Even a fast child can fail trailing work before ignition is read.
+            // Preserve the same activation boundary as the inline observer.
+            if (completeAt) {
+              let activation;
+              try { activation = await readActivation(); }
+              catch (error) { if (error?.tokenWindow) throw error; }
+              if (activation) return acknowledgedRun(run, activation);
+            }
             const disposition = await childReleaseDisposition(run, { token });
             for (const finding of disposition.findings) reportDeliveryFinding({ ...finding, child: run.html_url });
             if (disposition.producingFailed) throw Object.assign(new Error(`workflow ${owner}/${repository}/${workflow} failed in a producing step`), { producingFailure: true });
@@ -884,13 +895,10 @@ async function executeStep(step, variables, cwd, workflowDispatcher, waitMode = 
 
   if ("workflow" in step) {
     // `ignition` hands the observation of this child to the Delivery-level
-    // waiter: dispatch, confirm ignition, finalize the binding, and return. A
-    // `complete_at` step is refused before this point (runDeliveryOperation), so
-    // this only normalizes a declaration no ignition lane may carry.
-    const dispatched = waitMode === "ignition"
-      ? { ...step, wait_for_completion: false, complete_at: undefined }
-      : { ...step, workflow: step.workflow };
-    const run = await workflowDispatcher(dispatched, variables);
+    // waiter: dispatch, confirm ignition, finalize the binding, and return.
+    // Keep the declaration intact so even a child already terminal at ignition
+    // retains its activation readback boundary.
+    const run = await workflowDispatcher({ ...step }, variables, { waitMode });
     return {
       workflow: {
         repository: `${substitute(step.owner ?? "KombiverseLabs", variables)}/${substitute(step.repository ?? variables.SOURCE_REPOSITORY, variables)}`,
@@ -1016,24 +1024,13 @@ export async function runDeliveryOperation({ operation: selectedOperation, workf
   if (declaredWaitMode === "ignition-or-inline") {
     process.stdout.write(
       `Delivery wait mode ${declaredWaitMode}: ${group.id}/${operation} resolves to ${waitMode}${waitMode === "inline"
-        ? " because it declares a trailing or complete_at step, or an earlier step waits for its child, and that observation belongs to this job"
+        ? " because it declares a trailing step or a later step depends on an earlier child's completion, and that observation belongs to this job"
         : "; its acknowledged child is finalized for the Delivery-level waiter"}.\\n`,
     );
   }
   if (waitMode === "ignition") {
-    // A `trailing` step may only follow an activation an earlier step of the same
-    // operation read back. Ignition mode never performs that readback, so its
-    // dispatch could not be proven to follow a settled activation: refuse the
-    // lane instead of weakening the guard.
-    if (steps.some((step) => step?.trailing === true)) {
-      fail(`group ${group.id} operation ${operation} declares a trailing step; its dispatch needs the inline activation readback, so select wait mode inline for this lane`);
-    }
-    // `complete_at` ends an observation at the child's activation readback, which
-    // is the inline job's own evidence. Ignition never observes it, so a lane
-    // that declares one is refused rather than having the declaration dropped:
-    // silently forgetting it would claim less than the lane says it proves.
-    if (steps.some((step) => step?.complete_at !== undefined)) {
-      fail(`group ${group.id} operation ${operation} declares a complete_at step; its activation readback belongs to the inline observation, so select wait mode inline for this lane`);
+    if (deliveryLaneNeedsInlineObservation(steps)) {
+      fail(`group ${group.id} operation ${operation} requires inline observation for its ordered or trailing steps; select wait mode inline for this lane`);
     }
     process.stdout.write(
       `Delivery wait mode ignition: every dispatched child of ${group.id}/${operation} is acknowledged and its dispatch binding finalized; one Delivery-level waiter observes its settlement.\n`,
