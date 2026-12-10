@@ -35,7 +35,9 @@ foreach ($file in $speechKitFiles) {
     if ($content -match '(?i)releases/download/v\d') {
         $errors.Add("$relative pins a download URL to one release; use releases/latest/download/") | Out-Null
     }
-    if ($content -match '(?i)go get\s+github\.com/kombifyio/SpeechKit(?!@latest)') {
+    # A submodule import path carries its own module, so @latest follows the
+    # path rather than the root module name.
+    if ($content -match '(?i)go get\s+github\.com/kombifyio/SpeechKit(?![^\s]*@latest)') {
         $errors.Add("$relative installs the Go module without @latest") | Out-Null
     }
     if ($content -match '(?i)\bLinux\b.{0,24}\bdesktop\b.{0,24}\b(?:is|are)\s+(?:supported|available)') {

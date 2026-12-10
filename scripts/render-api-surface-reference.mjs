@@ -97,9 +97,16 @@ export function withoutAliasPaths(yaml) {
   return [...out, ...lines.slice(index)].join('\n')
 }
 
-// Published artifacts carry no internal operation and no x-kombify-*
-// annotation (API-FIRST-STANDARD.md §9.1); anything else is refused, never
-// filtered, because it means the release published the wrong artifact.
+// An internal issue-tracker id in a description reaches a public page verbatim,
+// so the render refuses it here instead of publishing it and failing the
+// content rule afterwards. The pattern is the one check-content-rules.ps1
+// enforces on the rendered pages.
+const TRACKER_ID = /\bplatform-[a-z0-9]*\d[a-z0-9]*(?:\.\d+)?\b/i
+
+// Published artifacts carry no internal operation, no x-kombify-*
+// annotation and no internal tracker id (API-FIRST-STANDARD.md §9.1); anything
+// else is refused, never filtered, because it means the release published the
+// wrong artifact.
 export function validateArtifacts({ surface, openapi, product }) {
   assert(PRODUCTS[product], `unknown product ${product}`)
   assert(surface?.schemaVersion === SCHEMA, `api-surface schemaVersion must be ${SCHEMA}`)
@@ -107,6 +114,10 @@ export function validateArtifacts({ surface, openapi, product }) {
   assert(Array.isArray(surface.operations) && surface.operations.length > 0, 'api-surface needs operations')
   assert(/^openapi:\s*['"]?3\.1\./m.test(openapi), 'public OpenAPI document must be OpenAPI 3.1')
   assert(!/^\s*(?:-\s+)?['"]?x-kombify-[a-z-]+['"]?\s*:/m.test(openapi), 'public OpenAPI document must not carry x-kombify-* annotations')
+  for (const [label, document] of [['api-surface', JSON.stringify(surface)], ['public OpenAPI document', openapi]]) {
+    const tracker = TRACKER_ID.exec(document)
+    assert(!tracker, `${label} carries the internal tracker id ${tracker?.[0]}`)
+  }
   const published = new Set(openApiPaths(openapi))
   for (const route of published) assert(!internalPath(route), `public OpenAPI document exposes internal path ${route}`)
   const ids = new Set()
