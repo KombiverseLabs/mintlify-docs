@@ -2,9 +2,9 @@
 title: "homelab api workers"
 description: "Generierte Referenz für die Befehle unter homelab api workers"
 sidebarTitle: "workers"
-release: "v0.41.15"
+release: "v0.55.5"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generiert aus dem Homelab-Release v0.55.5 (Quelle `ffbc9e780830`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
 
 ## homelab api workers approve
 
@@ -147,7 +147,7 @@ homelab api workers outcomes list <id> [flags]
 
 Ein ungeklärtes Operationsergebnis des kombify Guard freigeben.
 
-Speichert für eine Operation mit unbekanntem Ergebnis eine neue Operator-Auflösungsrevision, die die bisherigen Einträge nur ergänzt, und hebt die Sperre des Workers auf. `disposition` ist `verified_applied` (die Wirkung liegt vor), `verified_not_applied` (es ist nichts geschehen) oder `accept_unknown` (Freigabe ohne verifiziertes Ergebnis); `note` hält fest, was verifiziert wurde. Akteur ist das authentifizierte Subjekt; es wird mit der Revision aufgezeichnet. Ein Guard darf diese Festlegungen nicht speichern. Eine frische Multi-Faktor-Anmeldung (höchstens 300 Sekunden alt) ist erforderlich. `expected_revision` muss der von der Liste zurückgegebenen Revision entsprechen, andernfalls 409 `outcome_revision_stale`. Der Body wird strikt dekodiert: exakte Schlüssel, keine unbekannten Felder.
+Speichert für eine Operation mit unbekanntem Ergebnis eine neue Operator-Auflösungsrevision, die die bisherigen Einträge nur ergänzt, und hebt die Sperre des Workers auf. `disposition` ist `verified_applied` (die Wirkung liegt vor), `verified_not_applied` (es ist nichts geschehen) oder `accept_unknown` (Freigabe ohne verifiziertes Ergebnis); `note` hält fest, was verifiziert wurde. Akteur ist das authentifizierte Subjekt; es wird mit der Revision aufgezeichnet. Ein Guard darf diese Festlegungen nicht speichern. Die eigene Sitzung der Person braucht eine frische Multi-Faktor-Anmeldung (höchstens 300 Sekunden alt); ein für die Person handelnder Agent braucht keine. `expected_revision` muss der von der Liste zurückgegebenen Revision entsprechen, andernfalls 409 `outcome_revision_stale`. Der Body wird strikt dekodiert: exakte Schlüssel, keine unbekannten Felder.
 
 ```bash
 homelab api workers outcomes resolve <id> <command-id> [flags]
@@ -159,13 +159,119 @@ homelab api workers outcomes resolve <id> <command-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/workers/{id}/outcomes/{command_id}/resolve` |
 | Ändert Zustand | Ja |
-| MCP-Tool | Keine |
+| MCP-Tool | `resolve_guard_unresolved_outcome` |
 
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
 | `<id>` | string | **Erforderlich.** Ressourcen-ID. |
 | `<command-id>` | string | **Erforderlich.** |
-| `--disposition` | string | **Erforderlich.** Mögliche Werte: `verified_applied`, `verified_not_applied`, `accept_unknown`. |
+| `--disposition` | string | **Erforderlich.** Einer von `verified_applied`, `verified_not_applied`, `accept_unknown`. |
 | `--expected-revision` | integer | **Erforderlich.** |
 | `--note` | string | **Erforderlich.** |
 | `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api workers security-updates set
+
+Die Sicherheitsupdate-Berechtigung eines Servers setzen.
+
+Speichert die Override-Stufe des Servers für den Owner des Workers und zeichnet die Änderung mit ihrem Akteur im Audit-Log auf; `inherit` entfernt den Override, sodass der Server dem Mandantenstandard folgt. Umkehrbar. Das Speichern einer Stufe startet keine Aktion auf dem Server.
+
+```bash
+homelab api workers security-updates set <id> <tier> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/workers/{id}/security-update-policy` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `set_server_security_update_policy` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<id>` | string | **Erforderlich.** Ressourcen-ID. |
+| `<tier>` | string | **Erforderlich.** Einer von `off`, `advisory_only`, `automatic_checked_fixes`, `inherit`. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api workers security-updates show
+
+Die Sicherheitsupdate-Berechtigung eines Servers lesen.
+
+Für den Owner des Workers: den Mandantenstandard, den Override des Servers, die wirksame Stufe und das Urteil des Remote-Action-Guards für diesen Server (ein Server ohne frische Nachweise ist `unknown` und wird mit `node_unknown` abgewiesen). Die Stufen: `off` (Standard; auch was eine fehlende oder unlesbare Policy bedeutet: kombify ergreift keine Sicherheitsupdate-Aktion im Namen des Kunden), `advisory_only` (der geprüfte Fix wird mit einem Klick angeboten) und `automatic_checked_fixes` (geprüfte Fixes im Wartungsfenster, §4.5 Automatic). `opt_out_cvss7` und `break_glass` sind modelliert, werden aber nicht angeboten und lassen sich nicht speichern. Die Policy ist gestuft: Das Speichern einer Stufe startet nichts, und der Remote-Action-Guard weist jede Stufe ab, bis ihr Vertragstext eine aufgezeichnete rechtliche Freigabe hat (`remote_action`). Hinweise werden in jeder Stufe angezeigt und gemeldet.
+
+```bash
+homelab api workers security-updates show <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/security-update-policy` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `get_server_security_update_policy` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<id>` | string | **Erforderlich.** Ressourcen-ID. |
+
+## homelab api workers tenant-handoff confirm
+
+Die Übergabe der Kommando-Nachweise eines ausgemusterten Servers bestätigen.
+
+Der Owner bestätigt als Verwahrer eines getrennten oder ausgemusterten Servers, dass die Kommando-Nachweise, die sein Guard noch hält (Journal-Einträge, Ergebnisse und Identity-Zustand), den Server per `export` (ein Archiv, das der Betreiber vom Server nimmt) oder `quarantine` (ein Verzeichnis nur für root außerhalb des Guard-Zustands) verlassen dürfen. Die Antwort zeigt genau einmal eine einmalige `confirmation` und ist 72 Stunden gültig. Sie ist an den Host-Schlüssel gebunden, den der Worker genutzt hat. Der Betreiber übergibt sie an `homelab agent handoff `--server` --confirmation-file`, der die Control Plane sie für den Schlüssel dieses Servers verifizieren lässt, dann die Nachweise verschiebt und sicher entfernt und einen Beleg aufzeichnet. Das Pairing eines Servers, dessen Host-Schlüssel einem anderen Mandanten diente, oder der Nachweise eines anderen Mandanten deklariert, wird abgewiesen (409 `tenant_handoff_required`), bis ein Beleg dieses Mandanten verbraucht ist. Ein Beleg wird einmal verbraucht, durch das Pairing, das den bestätigten Schlüssel belegt, vor dem Ablauf; nur dieses Pairing darf ihn innerhalb von 15 Minuten wiederholen (andernfalls 409 `tenant_handoff_invalid`). Erfordert den Owner und eine frische Multi-Faktor-Anmeldung (höchstens 300 Sekunden alt). 409 `tenant_handoff_worker_active`, solange der Worker nicht widerrufen oder abgelehnt ist, 409 `tenant_handoff_unbindable` für einen Worker, der nie einen Host-Schlüssel gebunden hat. Ein Worker eines anderen Mandanten oder Owners ist 404.
+
+```bash
+homelab api workers tenant-handoff confirm <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/tenant-handoff` |
+| Ändert Zustand | Ja |
+| MCP-Tool | Keine |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<id>` | string | **Erforderlich.** Ressourcen-ID. |
+| `--disposition` | string | **Erforderlich.** Einer von `export`, `quarantine`. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api workers updates set
+
+Die Update-Einstellung eines Servers setzen.
+
+Speichert die Update-Einstellung des Servers (`ask`, `automatic` oder `with_stackkits_releases`) für den Owner des Workers und zeichnet die Änderung mit ihrem Akteur im Audit-Log auf. Umkehrbar.
+
+```bash
+homelab api workers updates set <id> <behavior> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/workers/{id}/stackkits-update/behavior` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `set_server_update_setting` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<id>` | string | **Erforderlich.** Ressourcen-ID. |
+| `<behavior>` | string | **Erforderlich.** Einer von `ask`, `automatic`, `with_stackkits_releases`. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api workers updates show
+
+Die Update-Einstellung eines Servers und das ausstehende StackKits-Release lesen.
+
+Für den Owner des Workers. `behavior` ist die eine Update-Einstellung des Servers für sein StackKits-Release und die Anwendungen, die es verwaltet (D-2026-11-12-06): `ask` (Standard; geprüfte Anwendungsversionen werden mit einem Klick angeboten), `automatic` (StackKits-Releases starten ohne Klick; geprüfte Anwendungsversionen werden im Wartungsfenster angewendet, sobald diese Aktion existiert) oder `with_stackkits_releases` (Anwendungen ändern sich nur mit einem StackKits-Release). Sicherheitsfixes werden in jeder Einstellung angeboten. Die Fakten je Anwendung stehen in der `version` des Dienstes.
+
+```bash
+homelab api workers updates show <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/stackkits-update` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `get_server_update_setting` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<id>` | string | **Erforderlich.** Ressourcen-ID. |

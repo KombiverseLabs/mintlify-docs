@@ -2,9 +2,96 @@
 title: "homelab api servers"
 description: "Generierte Referenz für die Befehle unter homelab api servers"
 sidebarTitle: "servers"
-release: "v0.41.15"
+release: "v0.55.5"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generiert aus dem Homelab-Release v0.55.5 (Quelle `ffbc9e780830`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
+
+## homelab api servers access authorize-key
+
+Einen SSH-Public-Key des kombify Vault auf einem verwalteten Server für direkten Owner-SSH installieren.
+
+Installiert den Public Key eines SSH-Eintrags des kombify Vault auf einem verbundenen verwalteten Server und zeichnet die SSH-Freigabe des Owners auf. Der Body nennt den kombify Vault-Eintrag (`wallet_item_id`, niemals Schlüsselmaterial) und muss `confirm: true` tragen. Eine frische erneute Authentifizierung für den Serverzugang ist erforderlich, geliefert von der angemeldeten Sitzung oder als `reauth_timestamp` und `reauth_signature`; ohne sie lautet die Antwort 403 `server_access_step_up_required`. Abgewiesen im Demo-Konto, wenn der Owner-SSH-Zugang für den Server deaktiviert ist (409) und wenn der kombify Vault nicht verfügbar ist (503).
+
+```bash
+homelab api servers access authorize-key <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/access/authorized-key` |
+| Ändert Zustand | Ja |
+| MCP-Tool | Keine |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
+| `--confirm` | boolean | **Erforderlich.** Einer von `true`. |
+| `--reauth-signature` | string | — |
+| `--reauth-timestamp` | string | — |
+| `--wallet-item-id` | string | **Erforderlich.** kombify Vault-Eintrag mit dem SSH-Schlüssel. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api servers applied-state
+
+Lesen, was das letzte verifizierte Apply auf einem Server installiert hat.
+
+Der angewandte Zustand eines eigenen Servers: das StackKits-Release, die Apply-Generation und, je Workload, sein Anwendungsfall, die gewählte Alternative und ihr Zustand, so wie das letzte verifizierte Apply des Nodes dieses Servers sie aufgezeichnet hat (ein abgeschlossener Rollout oder ein typisiertes Apply, dessen gepinntes StackKits-Ergebnis die verifizierte Apply-Zusammenfassung trägt, oder ein Online-Verify des für den Node aufgezeichneten Releases, einschließlich des Verify, das nach dem Konfigurieren oder Entfernen eines Anwendungsfalls dispatcht wurde), gebunden an den Server, der den Node damals hielt. Er liest nie die gespeicherte Spezifikation: Was verlangt wurde, zeigt die Konfigurationsansicht, nicht dieser Lesezugriff. Verlass ist nur auf `status` `current`. `changing` bedeutet, dass ein Lifecycle-Job des Deployments läuft; `stale` bedeutet, dass der neueste Nachweis (`evidence_at`, ein verifiziertes Apply oder eine saubere Drift-Prüfung danach) älter als 24 Stunden ist (`expires_at`); `unverified` bedeutet, dass eine Lifecycle-Änderung (Upgrade, Rollback, Konfigurieren oder Entfernen eines Anwendungsfalls, Drift-Reconciliation, Anwendungsaktualisierung, Start oder Stopp eines Dienstes, Restore-Aktivierung, ein Umzug in das Deployment, ein fehlgeschlagener oder degradierter Rollout) oder eine erkannte Drift nach dem letzten verifizierten Apply lief, oder dass ein solcher Job endete, ohne sein Ergebnis aufzuzeichnen (`lifecycle_change_unrecorded`, etwa ein nach dem Ende seines Prozesses ausgemusterter Job), und `workloads` ist leer, bis ein Apply oder Online-Verify dieses Nodes wieder verifiziert; `unavailable` bedeutet, dass für den Node dieses Servers nie ein verifiziertes Apply aufgezeichnet wurde, der Datensatz entstand, während ein anderer Server den Node hielt, der Server in keinem Kit-Deployment ist, oder sein Node nicht unterschieden werden kann. `apply_generation` steigt mit jeder Änderung des Datensatzes und wiederholt sich für einen Node nie: Ein Wert unter einer älteren Generation ist veraltet. Ein Workload nennt `use_case` und `alternative` nur, wenn der Anwendungsfall-Katalog desselben Releases seine angewendeten Module auflöst (`resolution` `catalog`); andernfalls sagt `resolution`, warum. `edition` ist `public` oder `private` mit `edition_status` `recorded` nur, wenn das exakt angewendete Release seine Edition aufzeichnet. Sonst ist `edition` null mit `edition_status` `not_recorded`; es wird nie abgeleitet. Die Antwort enthält keine Adresse, kein Zugangsdatum, kein Token und keine Daten eines anderen Servers und ist privat und ungecacht.
+
+```bash
+homelab api servers applied-state <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/applied-state` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `get_server_applied_state` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
+
+## homelab api servers availability get
+
+Wie verfügbar der Server ist, beobachtet und wie der Owner es bestätigt hat.
+
+Die Klasse, die der Layout-Planer für diese Maschine liest (`always-on`, `part-time` oder `unknown`), und woher sie stammt. Die beobachtete Klasse faltet die Verbindungswechsel des Servers über 14 Tage: `always-on` ab 97 % Betriebszeit, `part-time` unter 90 %, `unknown` dazwischen und immer, wenn weniger als drei Tage beobachtet wurden. Ist eine Bestätigung des Owners vorhanden, ist sie die Klasse; die beobachtete Klasse steht daneben. Nur für den Owner.
+
+```bash
+homelab api servers availability get <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/availability` |
+| Ändert Zustand | Nein |
+| MCP-Tool | Keine |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
+
+## homelab api servers availability set
+
+Bestätigen oder korrigieren, wie verfügbar der Server ist.
+
+Der Owner sagt, ob die Maschine ständig läuft (`always-on`) oder zeitweise ausgeschaltet ist (`part-time`). Die Aussage wird neben dem gespeichert, was der Guard beobachtet hat, und ersetzt für die Planung die beobachtete Klasse. `unknown` oder `null` nimmt sie zurück. Nur für den Owner; jeder andere Aufrufer erhält 404.
+
+```bash
+homelab api servers availability set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/servers/{serverId}/availability` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `set_server_availability` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
+| `--class` | string | **Erforderlich.** always-on oder part-time bestätigen; unknown oder null nehmen die Bestätigung zurück. Einer von `always-on`, `part-time`, `unknown`, `null`. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
 
 ## homelab api servers detach
 
@@ -48,6 +135,94 @@ homelab api servers get <server-id> [flags]
 | --- | --- | --- |
 | `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
 
+## homelab api servers host container-action
+
+Einen nicht verwalteten Container über den kombify Guard des Servers starten, stoppen oder neu starten.
+
+Erfordert das Edge-signierte Entitlement `homelab.servers.maintenance`, die Ownership des Servers im Mandanten, die Operate-Berechtigung des Inventory am Server und einen verbundenen, aktuellen Guard, der `stackkit.host-operate.v1` ausweist. Der Body wird strikt dekodiert: exakte Schlüssel in Kleinbuchstaben `container` (Containername oder -ID) und `action` (start, stop oder restart), keine Duplikate, keine unbekannten Felder, kein Freigabe-Flag. Die Aktion ist eine gesteuerte RIL-Action-Card, ihr einziger Schreibpfad: Das Primitiv `start-host-container`, `stop-host-container` oder `restart-host-container` bindet genau dieses Verb und diesen Container (`host-container-ref`) am Node des Servers, ihre eine Gateway-Entscheidung beantwortet die Ausstattung des handelnden Agents (D-2026-10-23-06), und sie läuft durch denselben Lease, Einmal-Anspruch, Node-Nachweis, Dispatcher und Nachweis wie `/v1/ril/action-cards`. Der Stack des Servers muss einen angewendeten Plan haben (409 `host_action_plan_unavailable`). Die Antwort nennt die Card in `action_card_id` und ihre Ausführung in `job_id`; lies sie mit `get_action_card` zurück: Der Nachweis trägt das Urteil des Guards. Der Guard löst den Container zu seiner vollen ID auf, weist einen von StackKits verwalteten Container ab, einen mit einem StackKits-Label (`container_managed`, nutze die verwalteten Dienstaktionen), einen Container, der beim Stoppen entfernt wird (`container_autoremove`, das wäre eine Löschung), und die eigenen Agenten der Plattform (`container_protected`), handelt auf dieser ID und liest den Zustand erneut; eine Aktion, die ihren Zielzustand nicht erreicht, schlägt mit `state_not_reached` fehl. Nichts wird gelöscht: Einen Container oder seine Daten zu entfernen, ist keine Aktion. Ein erneuter Versuch mit demselben Idempotency-Key konvergiert auf dieselbe Card, statt die Aktion zweimal auszuführen, und ein anderer Body unter demselben Key ist 409. Es gibt keinen freien Shell-Pfad. Abweisungen sind client-error-envelope/v1-Dokumente; ein 409 `reason_code` ist einer von node_protected, agent_not_connected, heartbeat_stale, agent_capability_missing, container_protected, host_action_stack_unavailable oder host_action_plan_unavailable an der Route, oder ein Grund einer gesteuerten Aktion (Entitlement, eine laufende Stack-Mutation, Wartung, ein veraltetes Ziel), wenn die Card erstellt wird oder beginnt. Die eigenen Abweisungen und Fehler des Guards (container_managed, container_autoremove, container_not_found, engine_unavailable, precheck_failed, action_failed, state_not_reached, readback_failed) sind die Nachweis-Codes `guard-refused-&lt;code&gt;` und `guard-failed-&lt;code&gt;` der Card (Code mit Bindestrichen). Eine Host-Aktion erscheint nicht mehr auf der Server-Zeitleiste: Die Card ist ihr Datensatz.
+
+```bash
+homelab api servers host container-action <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/host/container-actions` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `run_server_container_action` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
+| `--action` | string | **Erforderlich.** Einer von `start`, `stop`, `restart`. |
+| `--container` | string | **Erforderlich.** Containername oder -ID. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api servers host containers
+
+Jeden Container eines eigenen Servers, verwaltet oder nicht, über seinen kombify Guard lesen.
+
+Dieselbe Berechtigung und dieselben Abweisungen wie die Prozessliste. Der Guard führt ein festes `docker ps --all` aus und meldet ID, Name, Image, Zustand, Status, veröffentlichte Ports und Compose-Projekt jedes Containers. `managed` ist true für einen von StackKits verwalteten Container, den nur die verwalteten Dienstaktionen ändern dürfen; jeder andere Container, etwa eine von Hand bereitgestellte Anwendung, ist nicht verwaltet. Labels außer diesen beiden werden nicht gemeldet. Ein Node ohne erreichbare Docker-Engine antwortet mit 409 `engine_unavailable`. Antworten sind privat und dürfen nicht zwischengespeichert werden.
+
+```bash
+homelab api servers host containers <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/host/containers` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `list_server_containers` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
+| `--limit` | integer | — |
+
+## homelab api servers host processes
+
+Die Prozesstabelle eines eigenen Servers über seinen kombify Guard lesen.
+
+Erfordert das Edge-signierte Entitlement `homelab.servers.maintenance`, die Ownership des Servers im Mandanten und einen verbundenen, aktuellen Guard, der `stackkit.host-inspect.v1` ausweist. Der Guard führt ein festes `ps` aus und gibt die beschäftigten Prozesse zuerst zurück, mit Benutzer, CPU- und Speicheranteil, Alter, systemd-Unit und Namen der ausführbaren Datei. Die Kommandozeile wird nie gemeldet, weil Argumente regelmäßig Secrets tragen. Abweisungen sind client-error-envelope/v1-Dokumente, deren 409 `reason_code` einer von node_protected, agent_not_connected, heartbeat_stale oder agent_capability_missing ist. Antworten sind privat und dürfen nicht zwischengespeichert werden.
+
+```bash
+homelab api servers host processes <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/host/processes` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `list_server_processes` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
+| `--limit` | integer | — |
+
+## homelab api servers host systemd-action
+
+Eine Service-Unit über den kombify Guard des Servers starten, stoppen oder neu starten.
+
+Dieselbe Berechtigung und Zulassung wie die Container-Aktion. Der Body nimmt die exakten Schlüssel in Kleinbuchstaben `unit` (ein `.service`-Unit-Name) und `action` (start, stop oder restart), kein Freigabe-Flag. Die Aktion ist das gesteuerte Primitiv `start-host-unit`, `stop-host-unit` oder `restart-host-unit` (Unit in `host-unit-ref`), derselbe Card-Pfad wie die Container-Aktion. Units des Verwaltungspfads (der Guard, kombify- und StackKits-Dienste, sshd, Docker, containerd, systemd selbst, D-Bus, das Netzwerk, Firewall-, VPN- und Zeitsynchronisations-Stacks und ähnliche) werden hier und erneut vom Guard abgewiesen (`unit_protected`), auch wenn ein Alias der Unit oder eine Unit, die sie benötigt, geschützt ist; eine unbekannte Unit antwortet mit `unit_not_found` und eine Template-Instanz, die nicht läuft, mit `unit_instance_unknown`. Der Guard liest den Unit-Zustand nach der Aktion; der Nachweis der Card trägt sein Urteil. Wiederholungs- und Abweisungsverhalten sind die der Container-Aktion.
+
+```bash
+homelab api servers host systemd-action <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/host/systemd-actions` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `run_server_systemd_action` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
+| `--action` | string | **Erforderlich.** Einer von `start`, `stop`, `restart`. |
+| `--unit` | string | **Erforderlich.** Ein Service-Unit-Name, etwa die Unit, die ein Prozess meldet. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
 ## homelab api servers list
 
 Kanonischen Node-Runtime-Zustand auflisten.
@@ -70,9 +245,9 @@ homelab api servers list [flags]
 
 ## homelab api servers maintenance cancel
 
-Cancel an owned maintenance job before execution starts.
+Einen eigenen Wartungs-Job abbrechen, bevor die Ausführung beginnt.
 
-Uses the same tenant, entitlement, server and requesting-owner scope as the job read. Cancellation and execution claim use the same queued-state compare-and-set. Repeating a successful cancellation returns its receipt; a claimed or finished job returns maintenance_not_cancellable. Cancelling never claims to stop a command that has already reached the server.
+Nutzt denselben Mandanten-, Entitlement-, Server- und Anfrage-Owner-Bereich wie der Job-Lesezugriff: Die Berechtigung, einen eingereihten Job zurückzuziehen, hat die Person, die den Server besitzt und den Job angefordert hat, und der Agent der Person handelt damit. Kein delegierter Wartungsursprung ist nötig, da ein Abbruch nur Arbeit zurückzieht, die den Server nicht erreicht hat. Abbruch und Ausführungsanspruch nutzen dasselbe Compare-and-Set auf dem eingereihten Zustand. Eine Wiederholung eines erfolgreichen Abbruchs liefert seinen Beleg; ein beanspruchter oder beendeter Job liefert maintenance_not_cancellable. Ein Abbruch behauptet nie, ein Kommando zu stoppen, das den Server bereits erreicht hat.
 
 ```bash
 homelab api servers maintenance cancel <server-id> <job-id> [flags]
@@ -81,19 +256,19 @@ homelab api servers maintenance cancel <server-id> <job-id> [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/servers/{serverId}/actions/{jobId}/cancel` |
-| Changes state | Yes |
-| MCP tool | None |
+| Ändert Zustand | Ja |
+| MCP-Tool | `cancel_server_maintenance_job` |
 
-| Argument | Type | Description |
+| Argument | Typ | Beschreibung |
 | --- | --- | --- |
-| `<server-id>` | string | **Required.** Canonical server runtime ID. |
-| `<job-id>` | string | **Required.** |
+| `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
+| `<job-id>` | string | **Erforderlich.** |
 
 ## homelab api servers maintenance get
 
 Einen Wartungs-Job eines eigenen Servers lesen.
 
-Gleich begrenzt wie der POST: das Edge-signierte Entitlement `homelab.servers.maintenance`, der Tenant, die Ownership des Servers und ein Job, der zu diesem Server gehört und vom Aufrufer angefordert wurde. Alles andere liefert 404. Wartungs-Jobs haben ein eigenes Ledger und werden nicht über `/api/v1/jobs/&#123;id&#125;` ausgeliefert. Es gibt keinen Log-Endpoint: Der Job trägt sein Ergebnis, und ein Fehlschlag trägt seinen stabilen Code mit Hinweisen für den Benutzer.
+Gleich begrenzt wie der POST: das Edge-signierte Entitlement `homelab.servers.maintenance`, der Tenant, die Ownership des Servers und ein Job, der zu diesem Server gehört und vom Aufrufer angefordert wurde. Alles andere liefert 404. Wartungs-Jobs haben ein eigenes Ledger und werden nicht über `/api/v1/jobs/&#123;id&#125;` (`get_job`) ausgeliefert: Lies die `job_id`, die `run_server_maintenance_action` hier antwortet. Ein abgeschlossener os_update_plan trägt `plan_digest` und den Plan in `result` (Pakete, Zählungen, zurückgehaltene Namen); ein os_update trägt `result.outcome`; ein Neustart trägt `reboot.boot_id_changed`, den einzigen Beweis, dass der Server neu gestartet ist. Polle, bis `state` completed, failed oder cancelled ist (`waiting` und `awaiting_node_return` sind nicht terminal). Es gibt keinen Log-Endpoint: Der Job trägt sein Ergebnis, und ein Fehlschlag trägt seinen stabilen Code mit Hinweisen für den Benutzer.
 
 ```bash
 homelab api servers maintenance get <server-id> <job-id> [flags]
@@ -135,7 +310,7 @@ homelab api servers maintenance impact <server-id> [flags]
 
 Für einen eigenen Server einen OS-Update-Plan, ein OS-Update oder einen Neustart einreihen.
 
-Requires the Edge-signed `homelab.servers.maintenance` entitlement, ownership of the server in the tenant, and current server-bound standing authority for delegated native MCP calls. These three ordinary actions require no fresh MFA or separate owner_approved assertion. Reboot and os_update require expected_impact_digest from the preview the user confirmed. Impact is compared atomically at admission and again at execution claim; changed or incomplete evidence sends no command and requires a refreshed preview and renewed confirmation with a new request key. The body is decoded strictly: exact lowercase keys, no duplicates, no unknown fields. A replay with the same Idempotency-Key returns the stored receipt before target validation. One reboot or OS update and, separately, one update plan may be active per server; a job not finished by its deadline fails with `deadline_exceeded` and frees its slot. The action is offered in `allowed_actions` only when the server agent advertises `stackkit.host-maintenance.v1`, and `reboot` only when the server also reports `host_boot_id`. Refusals are client-error-envelope/v1 documents; 409 `reason_code` is one of control_plane_host, substrate_node, protected_demo_server, service_locked, maintenance_active, node_operation_active, plan_stale, agent_capability_missing, boot_id_unknown, agent_not_connected, heartbeat_stale, inventory_revision_stale, idempotency_key_reused, impact_confirmation_required, impact_changed or impact_unavailable; 403 carries entitlement_required or maintenance_origin_authority_denied.
+Erfordert das Edge-signierte Entitlement `homelab.servers.maintenance`, die Ownership des Servers im Mandanten und aktuelle, servergebundene dauerhafte Berechtigung für delegierte native MCP-Aufrufe. Diese drei gewöhnlichen Aktionen brauchen keine frische MFA, keine gesonderte owner_approved-Assertion und keine Freigabe einer Person: Ein Agent mit dieser Berechtigung führt sie direkt aus. Neustart und os_update erfordern expected_impact_digest, den snapshot_digest eines aktuellen `get_server_maintenance_impact`-Lesezugriffs für denselben Server und dieselbe Aktion; os_update erfordert außerdem expected_plan_digest, den `plan_digest` eines abgeschlossenen os_update_plan-Jobs, gelesen mit `get_server_maintenance_job`. Die Digests sind Vorbedingungen, die den Aufruf an die Auswirkung und den Plan binden, über die entschieden wurde, kein Freigabeschritt. Die Auswirkung wird beim Zulassen atomar verglichen und erneut beim Ausführungsanspruch; geänderte oder unvollständige Nachweise senden kein Kommando und verlangen einen frischen Auswirkungs-Lesezugriff und einen neuen Anfrage-Key. Die Antwort trägt `job_id`; folge ihr mit `get_server_maintenance_job`, bis der Job terminal ist. Der Body wird strikt dekodiert: exakte Schlüssel in Kleinbuchstaben, keine Duplikate, keine unbekannten Felder. Eine Wiederholung mit demselben Idempotency-Key liefert den gespeicherten Beleg vor der Zielvalidierung. Pro Server darf ein Neustart oder OS-Update und, getrennt davon, ein Update-Plan aktiv sein; ein Job, der seine Frist nicht beendet, schlägt mit `deadline_exceeded` fehl und gibt seinen Platz frei. Die Aktion wird nur dann in `allowed_actions` angeboten, wenn der Server-Agent `stackkit.host-maintenance.v1` ausweist, und `reboot` nur, wenn der Server zusätzlich `host_boot_id` meldet. Abweisungen sind client-error-envelope/v1-Dokumente; ein 409 `reason_code` ist einer von control_plane_host, substrate_node, protected_demo_server, service_locked, maintenance_active, node_operation_active, plan_stale, agent_capability_missing, boot_id_unknown, agent_not_connected, heartbeat_stale, inventory_revision_stale, idempotency_key_reused, impact_confirmation_required, impact_changed oder impact_unavailable; 403 trägt entitlement_required oder maintenance_origin_authority_denied.
 
 ```bash
 homelab api servers maintenance run <server-id> [flags]
@@ -150,8 +325,8 @@ homelab api servers maintenance run <server-id> [flags]
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
 | `<server-id>` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
-| `--action` | string | **Erforderlich.** Mögliche Werte: `os_update_plan`, `os_update`, `reboot`. |
-| `--expected-impact-digest` | string | Required for os_update and reboot, forbidden for os_update_plan. snapshot_digest of the current impact preview confirmed for this exact server and action. Changing it under an existing Idempotency-Key is a conflict; a renewed confirmation uses a new key. |
+| `--action` | string | **Erforderlich.** Einer von `os_update_plan`, `os_update`, `reboot`. |
+| `--expected-impact-digest` | string | Erforderlich für os_update und reboot, unzulässig für os_update_plan. snapshot_digest eines aktuellen `get_server_maintenance_impact`-Lesezugriffs für genau diesen Server und diese Aktion. Ihn unter einem bestehenden Idempotency-Key zu ändern, ist ein Konflikt; ein frischer Auswirkungs-Lesezugriff nutzt einen neuen Key. |
 | `--expected-inventory-revision` | integer | **Erforderlich.** |
 | `--expected-plan-digest` | string | Nur für os_update: der plan_digest eines abgeschlossenen os_update_plan für diesen Server, der höchstens 15 Minuten alt ist. |
 | `--owner-approved` | boolean | Optionales Legacy-Feld; es erteilt keine Wartungsautorität. |
@@ -223,7 +398,7 @@ homelab api servers ports <server-id> [flags]
 
 Den Server unter einer kombify.me-Adresse veröffentlichen oder die Veröffentlichung beenden.
 
-Standardmäßig wird nichts veröffentlicht: Ein gekoppelter Server hat keine öffentliche Route und das Relay überträgt keinen Verkehr. Der Owner aktiviert dies pro Server mit einem ausdrücklichen `service`-Namen und `target_port` (der Ursprung ist immer die Loopback-Adresse des Guard-Hosts, niemals eine andere Maschine) und kann es jederzeit zurücknehmen. Das Relay authentifiziert den Guard, nicht den Besucher; der Dienst auf diesem Port muss sich deshalb selbst schützen. Die Aktivierung erfordert den Owner, das Entitlement `homelab.servers.maintenance` und eine frische Multi-Faktor-Anmeldung (Grund `server_reach_step_up_required`); die Rücknahme wird niemals dadurch blockiert. Die Antwort enthält den reach-Abschnitt des Server-Lesemodells; der Reconciler erstellt oder entfernt anschließend die Route.
+Standardmäßig wird nichts veröffentlicht: Ein gekoppelter Server hat keine öffentliche Route und das Relay überträgt keinen Verkehr. Der Owner aktiviert dies pro Server mit einem ausdrücklichen `service`-Namen und `target_port` (der Ursprung ist immer die Loopback-Adresse des Guard-Hosts, niemals eine andere Maschine) und kann es jederzeit zurücknehmen. Das Relay authentifiziert den Guard, nicht den Besucher; der Dienst auf diesem Port muss sich deshalb selbst schützen. Die Aktivierung erfordert den Owner, das Entitlement `homelab.servers.maintenance` und, in der eigenen Sitzung der Person, eine frische Multi-Faktor-Anmeldung (Grund `server_reach_step_up_required`); ein für die Person handelnder Agent braucht keine Step-up. Die Rücknahme wird niemals dadurch blockiert. Die Antwort enthält den reach-Abschnitt des Server-Lesemodells; der Reconciler erstellt oder entfernt anschließend die Route.
 
 ```bash
 homelab api servers reach set <server-id> [flags]
@@ -235,7 +410,7 @@ homelab api servers reach set <server-id> [flags]
 | --- | --- |
 | HTTP | `PUT /api/v1/servers/{serverId}/reach` |
 | Ändert Zustand | Ja |
-| MCP-Tool | Keine |
+| MCP-Tool | `set_server_public_reach` |
 
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
@@ -243,14 +418,34 @@ homelab api servers reach set <server-id> [flags]
 | `--enabled` | boolean | **Erforderlich.** |
 | `--service` | string | Beim Aktivieren erforderlich. Routenbezeichnung; die kombify.me-Route lautet &lt;base&gt;-&lt;service&gt;-&lt;server suffix&gt;. |
 | `--target-port` | integer | Beim Aktivieren erforderlich. Der Port, an dem der Dienst auf der Loopback-Adresse des Guard-Hosts lauscht (der Host ist festgelegt). |
-| `--target-scheme` | string | Mögliche Werte: `http`, `https`. Standard `"http"`. |
+| `--target-scheme` | string | Einer von `http`, `https`. Standard `"http"`. |
 | `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api servers repair-server-binding
+
+Das Pairing-Kommando vorbereiten, das diesen Server neu koppelt.
+
+Stellt ein einmaliges Installationskommando für einen Server aus, dessen Guard keinen Bindungssignaturschlüssel angeheftet hat. Das Token wird einmal zurückgegeben. Verändernde Befehle bleiben abgewiesen, bis der Server erneut gekoppelt ist.
+
+```bash
+homelab api servers repair-server-binding [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/binding-repair` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `repair_server_binding` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--server-id` | string | **Erforderlich.** Kanonische Server-Runtime-ID. |
 
 ## homelab api servers security auto-repair get
 
 Die Freigabe des Owners für automatische Sicherheitsreparaturen lesen.
 
-Ein Server ohne Freigabe oder mit einer abgelaufenen Freigabe wird nur beobachtet.
+Ein Server ohne Freigabe oder mit einer abgelaufenen Freigabe wird nur beobachtet. `active` ist true, solange die Freigabe aktiviert und nicht abgelaufen ist; `controls` sind die Kontrollelemente, die sie abdeckt, `expires_at` ihr Ende, `allowed_controls` die sichere Auswahl, die eine Freigabe nennen darf, und `version` die Policy-Version, die eine lokale Reparatur eines Guards nennt. `expires_at`, `approved_at` und `approved_by` sind leer oder null, solange der Server nie eine Freigabe hatte. Antworten sind privat und dürfen nicht zwischengespeichert werden.
 
 ```bash
 homelab api servers security auto-repair get <server-id> [flags]
@@ -270,7 +465,7 @@ homelab api servers security auto-repair get <server-id> [flags]
 
 Automatische Reparaturen einer kleinen, sicheren Auswahl von Kontrollelementen freigeben oder zurücknehmen.
 
-Standardmäßig deaktiviert. Eine Freigabe benennt Kontrollelemente aus der sicheren Auswahl (`allowed_controls`: Brute-Force-Schutz, Firewall-Richtlinie, Kernel-Parameter und automatische Sicherheitsupdates; niemals die SSH-Kontrollelemente), läuft innerhalb von 90 Tagen ab und erneuert sich nicht selbst. Solange sie gilt, repariert die Steuerungsebene ein benanntes Kontrollelement, für das frische Nachweise eine Abweichung zeigen, innerhalb derselben Grenzen wie bei einer Operator-Reparatur. Erforderlich sind der Owner, das Entitlement `homelab.servers.maintenance` und eine frische Multi-Faktor-Anmeldung. `enabled: false` nimmt die Freigabe zurück.
+Standardmäßig deaktiviert. Eine Freigabe benennt Kontrollelemente aus der sicheren Auswahl (`allowed_controls`: Brute-Force-Schutz, Firewall-Richtlinie, Kernel-Parameter und automatische Sicherheitsupdates; niemals die SSH-Kontrollelemente), läuft innerhalb von 90 Tagen ab und erneuert sich nicht selbst. Solange sie gilt, repariert die Steuerungsebene ein benanntes Kontrollelement, für das frische Nachweise eine Abweichung zeigen, innerhalb derselben Grenzen wie bei einer Operator-Reparatur. Erforderlich sind der Owner, das Entitlement `homelab.servers.maintenance` und, in der eigenen Sitzung der Person, eine frische Multi-Faktor-Anmeldung; ein für die Person handelnder Agent braucht keine Step-up. `enabled: false` nimmt die Freigabe zurück.
 
 ```bash
 homelab api servers security auto-repair set <server-id> [flags]
@@ -282,7 +477,7 @@ homelab api servers security auto-repair set <server-id> [flags]
 | --- | --- |
 | HTTP | `PUT /api/v1/servers/{serverId}/security/auto-repair` |
 | Ändert Zustand | Ja |
-| MCP-Tool | Keine |
+| MCP-Tool | `set_server_security_auto_repair` |
 
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
@@ -296,7 +491,7 @@ homelab api servers security auto-repair set <server-id> [flags]
 
 Die offenen Befunde und die jüngste Befundhistorie eines Servers auflisten.
 
-Das Befund-Ledger hinter `security`, `recovery` und den Guard-Meldungen des Servers. Ein Befund ist eine Episode: Er wird geöffnet, wenn eine Tatsache erstmals als falsch beobachtet wird, und aufgelöst, wenn sie wieder als richtig beobachtet wird, mit höchstens einer Meldung (`alerted_at`) und einer Auflösung. Die Historie bleibt 90 Tage erhalten.
+Das Befund-Ledger hinter `security`, `recovery` und den Guard-Meldungen des Servers. Ein Befund ist eine Episode: Er wird geöffnet, wenn eine Tatsache erstmals als falsch beobachtet wird, und aufgelöst, wenn sie wieder als richtig beobachtet wird, mit höchstens einer Meldung (`alerted_at`) und einer Auflösung. Die Historie bleibt 90 Tage erhalten. Das Ledger liefert höchstens 200 Befunde, die in den letzten 90 Tagen geöffnet wurden, neueste zuerst, geteilt in `open` (ungelöst) und `history` (gelöst); ein früher geöffneter ungelöster Befund oder einer jenseits dieser Grenze wird nicht gelistet, die aktuell abweichenden Kontrollelemente liest du also aus `security.findings`. Ein Befund wird über seine `id` oder `key` aus dem Ledger gelesen. `key` benennt, wozu der Befund gehört: `control:&lt;control&gt;` für ein Host-Sicherheitskontrollelement (der Name, den `repair_server_security` in `controls` nimmt), `recovery:\*` für Backups und Wiederherstellungsübungen, `guard:\*` für den Guard selbst. Jeder Befund trägt `severity`, die `expected` und `observed` Tatsachen, `reason_code`, `remediation_capability` (nur `automatic` Kontrollelemente lassen sich über die Reparatur-Route reparieren), `opened_at` und `last_seen_at`, seinen neuesten Nachweis. `security` ist die aktuell bewertete Haltung des Servers aus der Projektion, die das Server-Lesemodell trägt: `state` (`unknown` ist nie konform), `reason_code`, `observed_at` und `expires_at` des Nachweises sowie jedes Kontrollelement, das jetzt nicht konform ist, unbekannte eingeschlossen; eine vom Owner genehmigte Ausnahme zeigt hier nur ihren Ablauf, nie ihren Owner oder Begründungstext. Es fehlt, wenn die Haltung nicht gelesen werden kann. Ein Ledger ohne offene Befunde beweist für sich genommen nichts: `security.state` und `security.observed_at` sagen, ob und wann der Host beobachtet wurde. Der kombify Guard beobachtet den Host; dieser Lesezugriff meldet nur, was er beobachtet hat. Antworten sind privat und dürfen nicht zwischengespeichert werden.
 
 ```bash
 homelab api servers security findings <server-id> [flags]
@@ -316,6 +511,8 @@ homelab api servers security findings <server-id> [flags]
 
 Die jüngsten Sicherheitsreparaturen eines Servers auflisten.
 
+Die 50 jüngsten Reparaturen des Servers, neueste zuerst, jede so, wie die Reparaturanfrage sie beantwortet hat: eine Operator-Reparatur, eine automatische unter der Freigabe des Owners oder eine, die der Guard unter einer lokalen Policy ausgeführt hat (`mode`). Eine Operator-Reparatur zeichnet den handelnden Agent auf, wenn das Gateway einen belegt hat. Eine Reparatur wird über ihre `id` hier verfolgt, bis `status` terminal ist: `queued` und `dispatched` sind es nicht; `succeeded`, `manual_required`, `blocked` (StackKits hat mindestens einen Schritt abgewiesen, bevor es dafür etwas änderte: einen, der den Verwaltungsweg kappen oder den Owner aussperren würde, mit dem `reason_code` des Schritts wie `no_authorized_key`; eine Host-Voraussetzung, die die Reparatur nicht installiert, etwa kein apt oder kein sshd; ein Kontrollelement, das die Reparatur dieser Site nicht wiederherstellt oder das nicht beobachtet wurde; andere Schritte können angewendet worden sein), `failed`, `expired` und `outcome_unknown` (kein Ergebnis kam an) sind es. `steps` gibt das Ergebnis je Kontrollelement und ist das, was zu melden ist. Nur eine spätere Beobachtung beweist eine Reparatur: Lies das Kontrollelement erneut mit list_server_security_findings und vergleiche sein `security.observed_at` mit dem `finished_at` der Reparatur. Antworten sind privat und dürfen nicht zwischengespeichert werden.
+
 ```bash
 homelab api servers security repairs list <server-id> [flags]
 ```
@@ -334,7 +531,7 @@ homelab api servers security repairs list <server-id> [flags]
 
 Benannte abweichende Host-Sicherheitskontrollelemente reparieren.
 
-Fordert eine begrenzte Reparatur von Kontrollelementen an, die frische Host-Sicherheitsnachweise als abweichend und automatisch reparierbar ausweisen. Erforderlich sind der Server-Owner, das Edge-signierte Entitlement `homelab.servers.maintenance` und eine frische Multi-Faktor-Anmeldung (höchstens 300 Sekunden alt). Die Reparatur wird als typisierter, journalisierter Guard-Befehl übertragen, der `stackkit host security repair --apply` für genau die benannten Kontrollelemente ausführt. StackKits lehnt vor jeder Änderung eine Änderung ab, die den Verwaltungsweg unterbrechen oder den Owner aussperren würde. Grenzen: jeweils eine Reparatur pro Server (409 `repair_in_progress`), eine Wartezeit pro Kontrollelement (429 `repair_cooldown`), ein tägliches Versuchslimit pro Kontrollelement (429 `repair_attempts_exhausted`) und eine Sicherung nach aufeinanderfolgenden Fehlern (429 `repair_circuit_open`); die 429-Antworten enthalten `retry_after`. Ein konformes Kontrollelement (409 `control_not_drifted`), eines mit genehmigter Ausnahme (`control_has_exception`), ein manuelles (`control_not_repairable`), eines ohne erforderlichen autorisierten SSH-Schlüssel (`needs_authorized_key`) oder ein nicht beobachtetes wird abgelehnt. Der Body wird strikt dekodiert.
+Fordert eine begrenzte Reparatur von Kontrollelementen an, die frische Host-Sicherheitsnachweise als abweichend und automatisch reparierbar ausweisen. Erforderlich sind der Server-Owner, das Edge-signierte Entitlement `homelab.servers.maintenance` und, in der eigenen Sitzung der Person, eine frische Multi-Faktor-Anmeldung (höchstens 300 Sekunden alt); ein für die Person handelnder Agent braucht keine Step-up. Die Reparatur wird als typisierter, journalisierter Guard-Befehl übertragen, der `stackkit host security repair --apply` für genau die benannten Kontrollelemente ausführt; StackKits lehnt vor jeder Änderung eine Änderung ab, die den Verwaltungsweg unterbrechen oder den Owner aussperren würde. Grenzen: jeweils eine Reparatur pro Server (409 `repair_in_progress`), eine Wartezeit pro Kontrollelement (429 `repair_cooldown`), ein tägliches Versuchslimit pro Kontrollelement (429 `repair_attempts_exhausted`) und eine Sicherung nach aufeinanderfolgenden Fehlern (429 `repair_circuit_open`); die 429-Antworten enthalten `retry_after`. Ein konformes Kontrollelement (409 `control_not_drifted`), eines mit genehmigter Ausnahme (`control_has_exception`), ein manuelles (`control_not_repairable`), eines, dem ein autorisierter SSH-Schlüssel fehlt (`needs_authorized_key`) oder ein nicht beobachtetes wird abgelehnt. Der Body wird strikt dekodiert. Die Antwort ist der Reparaturdatensatz: Folge seiner `id` mit `list_server_security_repairs`, bis sein `status` terminal ist, und lies dann den Befund des Kontrollelements erneut, weil nur die nächste Beobachtung die Reparatur beweist.
 
 ```bash
 homelab api servers security repairs request <server-id> [flags]
@@ -346,7 +543,7 @@ homelab api servers security repairs request <server-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/servers/{serverId}/security/repairs` |
 | Ändert Zustand | Ja |
-| MCP-Tool | Keine |
+| MCP-Tool | `repair_server_security` |
 
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |

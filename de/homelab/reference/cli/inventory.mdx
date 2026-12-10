@@ -2,9 +2,29 @@
 title: "homelab api inventory"
 description: "Generierte Referenz für die Befehle unter homelab api inventory"
 sidebarTitle: "inventory"
-release: "v0.32.8"
+release: "v0.55.5"
 ---
-<Note>Generiert aus dem Homelab-Release v0.32.8 (Quelle `4c7d219a5d56`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
+<Note>Generiert aus dem Homelab-Release v0.55.5 (Quelle `ffbc9e780830`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
+
+## homelab api inventory backups
+
+Die Backup-Gesundheit der Server des authentifizierten Owners lesen, mit der Ursache des letzten fehlgeschlagenen Backups.
+
+Beantwortet "warum schlägt mein Backup fehl". Je sichtbarem Server: die vom Guard beobachtete Frische des neuesten Snapshots (`state`, `reason_code`, `last_snapshot_at`), die Wiederherstellungsübung, der Backup-Zeitplan des Stacks und sein externer Speicher, das Ergebnis je Tag sowie der neueste abgeschlossene und der neueste fehlgeschlagene Backup-Job mit dem Schritt, in dem er stoppte, und dem Fehler, den er aufzeichnete (`last_failure`). Ein frischer Snapshot beweist nie, dass eine Wiederherstellung gelingt; das sagt die Wiederherstellungsübung. Jeder Server nennt das letzte verifizierte Apply, zu dem seine Beobachtung gehört (`verified_apply`: Job, Generation, Plan-Hash und Verifizierungszeit des Apply, gelesen wie der angewandte Zustand des Servers); nur `status` `current` ist verlässlich, und `snapshot_after_apply` sagt, ob der neueste Snapshot nach diesem Apply entstanden ist. Mit `server_id` antwortet die Auskunft für diesen einen Server. Für diese Auskunft läuft nichts auf dem Node.
+
+```bash
+homelab api inventory backups [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/inventory/backups` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `get_backup_status` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--server-id` | string | Optionaler exakter eigener Server; ein fremder Server wird als nicht gefunden zurückgegeben. |
 
 ## homelab api inventory servers access-context
 
@@ -126,3 +146,19 @@ homelab api inventory services list [flags]
 | `--server-id` | string | Optionaler exakter Filter auf einen eigenen Server; ein fremder Server wird als nicht gefunden zurückgegeben. |
 | `--limit` | integer | Standard `50`. |
 | `--cursor` | string | Opaker Cursor, gebunden an den authentifizierten Bereich und den exakten server_id-Filter. |
+
+## homelab api inventory updates
+
+Verfügbare Betriebssystem- und Dienst-Aktualisierungen der Server des authentifizierten Owners lesen.
+
+Je sichtbarem Server: die Betriebssystem-Aktualisierungsfakten, die der Guard meldet, und jeder Dienst mit einer neueren Version. Ein Dienst, dessen `update_mode` `stackkit_upgrade` ist, wird mit der Aktion `update` des Dienstes aktualisiert (`run_managed_service_action`): das gesteuerte Upgrade des StackKits-Release seines Stacks, das einen Wiederherstellungspunkt behält, das Ziel live verifiziert und bei fehlgeschlagener Verifizierung automatisch zum vorherigen Release zurückkehrt. Alle verwalteten Dienste eines Servers teilen dieses Release, sodass ein `update` eines von ihnen alle aktualisiert; `get_job` liest sein `update_outcome`. Dienste mit `adopt_required` müssen zuerst übernommen werden. Ein Dienst, dessen Version nicht verglichen wurde, zählt in `not_compared` und wird nie als aktuell gemeldet. Eine von StackKits verwaltete Anwendung trägt zusätzlich die verifizierten Fakten des Anwendungs-Release-Feeds: `application_update` (ein Sicherheitsfix in jeder Einstellung, sonst die neueste geprüfte Version; die Aktion `update` mit `version` und `digest` bewegt nur diese Anwendung, und `get_job` liest ihr `application_update_outcome`), `bundled` (kommt mit einem StackKits-Release), `advisories`, `security_fix`, `latest_digest` und `newer_versions` (jedes neuere Release derselben Spur, neueste zuerst, jeweils mit exakter `version`, `digest` und `tested`; das versionierte `update` nennt eines davon unverändert) sowie `not_verified` / `vulnerable` je Server. `installed` listet die gemessene installierte Version jedes Dienstes, auch wenn keine Aktualisierung aussteht, und die eigene Version einer Anwendung auch während ein StackKits-Upgrade aussteht (ihr `available`-Eintrag nennt dann die StackKits-Releases); ein Dienst ohne gemessene Version fehlt dort und gilt nie als aktuell.
+
+```bash
+homelab api inventory updates [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/inventory/updates` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `get_available_updates` |

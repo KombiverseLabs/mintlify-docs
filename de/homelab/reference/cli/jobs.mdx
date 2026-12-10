@@ -2,15 +2,15 @@
 title: "homelab api jobs"
 description: "Generierte Referenz für die Befehle unter homelab api jobs"
 sidebarTitle: "jobs"
-release: "v0.32.8"
+release: "v0.55.5"
 ---
-<Note>Generiert aus dem Homelab-Release v0.32.8 (Quelle `4c7d219a5d56`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
+<Note>Generiert aus dem Homelab-Release v0.55.5 (Quelle `ffbc9e780830`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
 
 ## homelab api jobs get
 
 Den aktuellen Zustand eines eigenen Jobs abrufen.
 
-Dies ist die kanonische Polling-Schnittstelle für die UI, API-Clients, MCP-Tools und Agents. `waiting_enrollment` zeigt eine nicht terminale Wartephase an; der Zugriff auf das Ziel bleibt nicht verfügbar, bis der Job fortgesetzt wird und einen terminalen Erfolgszustand erreicht.
+Dies ist die kanonische Polling-Schnittstelle für die UI, API-Clients, MCP-Tools und Agents. `waiting_enrollment` zeigt eine nicht terminale Wartephase an; der Zugriff auf das Ziel bleibt nicht verfügbar, bis der Job fortgesetzt wird und einen terminalen Erfolgszustand erreicht. Die versionierte Aktualisierung einer verwalteten Anwendung (`run_managed_service_action` `update` mit `version` und `digest`) ist ein Job: Seine Antwort trägt `job_id` und keine `action_card_id`; polle seinen `state` hier bis terminal; sein Ergebnis ist `result.application_update_outcome.result` (`updated`, `rolled_back`, `rollback_failed`, `refused` oder `unresolved`). Jede andere verändernde Aktion eines verwalteten Dienstes (`start`, `stop`, `restart`, `update` ohne `version`, `backup`) läuft als gesteuerte Action Card: Lies ihr Ergebnis mit `get_action_card` und ihrer `action_card_id` zurück. Ein Server-Wartungsjob wird mit `get_server_maintenance_job` gelesen.
 
 ```bash
 homelab api jobs get <id> [flags]
@@ -30,7 +30,7 @@ homelab api jobs get <id> [flags]
 
 Jobs des authentifizierten Benutzers auflisten.
 
-Gibt denselben Owner-bezogenen Job-Zustand zurück, den die Operator-UI und Automatisierungs-Clients verwenden. Ein Job mit `state: waiting` bleibt aktiv, und der aktuelle Orchestrator-Prozess plant seine nächste Prüfung; das ist keine fehlgeschlagene Anbieter-Aktion. Wird diese Planung nach einem Prozess-Neustart veraltet, verwende die zielgenaue Operation `resumeStackEnrollment`.
+Gibt denselben Owner-bezogenen Job-Zustand zurück, den die Operator-UI und Automatisierungs-Clients verwenden, neueste zuerst, jeden Eintrag so, wie `get_job` ihn zurückgibt. Ein Job mit `state: waiting` bleibt aktiv, und der aktuelle Orchestrator-Prozess plant seine nächste Prüfung; das ist keine fehlgeschlagene Anbieter-Aktion. Wird diese Planung nach einem Prozess-Neustart veraltet, verwende die zielgenaue Operation `resumeStackEnrollment`. Wenn die Antwort einer versionierten Anwendungsaktualisierung verloren ging, finde ihren Job hier: Übergib `service_id` (und `type` `stackkit_lifecycle`). Ein Job dieser Aktualisierung trägt `result.service_action_receipt` mit der `service_id`, der `action` `application_update` und dem Release, das er installiert (`version`, `digest`); ein Dienst führt höchstens eine Dienstaktion gleichzeitig aus, eine nicht terminale Übereinstimmung ist also die laufende, und ein abgeschlossener Job nennt sein Release auch in `result.application_update_outcome.target`. Mehrere abgeschlossene Übereinstimmungen sind verschiedene Aktualisierungen, nicht ein Aufruf. Nur ein Aufrufer, der den Idempotency-Key selbst setzt, erhält dieselbe `job_id` zurück, indem er den exakten Aufruf mit diesem Key wiederholt. Ein kombify-Agent wählt den Key nicht: Sein Host leitet ihn aus dem Lauf und dem Tool-Aufruf ab, sodass sein eigener neuer Aufruf einen neuen Key trägt und eine neue Anfrage ist. `search` gleicht nur den redigierten Text ab, den ein Job zeigt. Wartungsjobs eines Servers werden hier nicht aufgelistet (`get_server_maintenance_job`).
 
 ```bash
 homelab api jobs list [flags]
@@ -47,6 +47,7 @@ homelab api jobs list [flags]
 | `--page` | integer | Seitennummer (Standard 1). |
 | `--per-page` | integer | Standard `50`. |
 | `--stack-id` | string | — |
+| `--service-id` | string | Nur Jobs zurückgeben, deren aufgezeichnetes Dienstziel zu dieser ID passt. |
 | `--state` | string | Mögliche Werte: `pending`, `running`, `waiting`, `completed`, `failed`, `canceled`. |
 | `--type` | string | — |
 | `--search` | string | — |

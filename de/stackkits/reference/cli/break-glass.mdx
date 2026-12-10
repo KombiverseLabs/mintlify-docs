@@ -3,18 +3,13 @@ title: "stackkit break-glass"
 description: "Break-Glass-Wiederherstellungskonten und -Bundles verwalten"
 sidebarTitle: "break-glass"
 ---
-Break-Glass-Wiederherstellungskonten und -Bundles verwalten.
+Owner-Wiederherstellung: Wiederherstellungsset, Wiederherstellungsschlüssel und -code.
 
-Break-Glass-Wiederherstellungskonten pro Node und die verschlüsselten Bundles verwalten, die deren Zugangsdaten enthalten.
+Owner-Wiederherstellung an der Authority.
 
-Bundles werden von 'stackkit apply' (Phase 1) nach /var/lib/stackkit/recovery/ geschrieben. Sie sind mit der Wiederherstellungs-Passphrase verschlüsselt, die du bei init festgelegt hast.
+Das Wiederherstellungsset (das Break-Glass-Bundle) hält die Identity-Verwahrung der Authority: Owner-Schlüssel, CA-Schlüssel, Pocket-ID-Schlüssel und -Datenbank, step-ca-Datenbank, Geräteregistry und den Ausstellerschlüssel für Geräte-Zugangsdaten. Es ist auf den Wiederherstellungsschlüssel des Owners verschlüsselt, der beim Setup einmal angezeigt und hier nie gespeichert wird. Der separate Wiederherstellungscode registriert einmalig einen neuen Owner-Passkey: an dieser Konsole sofort (redeem), oder von einem eingeschriebenen Owner-Gerät nach 24 Stunden mit Hinweisen an jedes Owner-Gerät.
 
-```text
-To recover a node, decrypt the bundle:
-    age -d -o break-glass.txt break-glass-<node>.age
-```
-
-Folge danach dem Abschnitt RESTORE INSTRUCTIONS im entschlüsselten YAML.
+Wird das Set auf eine Ersatz-Authority zurückgespielt, bleibt der Identity-Ursprung gleich, sodass bestehende Passkeys weiter funktionieren.
 
 ```bash
 stackkit break-glass [flags]
@@ -24,7 +19,58 @@ stackkit break-glass [flags]
 | --- | --- | --- | --- |
 | `--dir` | string | — | Das Bundle-Verzeichnis überschreiben (Standard: /var/lib/stackkit/recovery) |
 
-Unterbefehle: [`stackkit break-glass list`](#stackkit-break-glass-list), [`stackkit break-glass show-bundle`](#stackkit-break-glass-show-bundle)
+Unterbefehle: [`stackkit break-glass cancel`](#stackkit-break-glass-cancel), [`stackkit break-glass code`](#stackkit-break-glass-code), [`stackkit break-glass list`](#stackkit-break-glass-list), [`stackkit break-glass notices`](#stackkit-break-glass-notices), [`stackkit break-glass redeem`](#stackkit-break-glass-redeem), [`stackkit break-glass restore`](#stackkit-break-glass-restore), [`stackkit break-glass setup`](#stackkit-break-glass-setup), [`stackkit break-glass show-bundle`](#stackkit-break-glass-show-bundle), [`stackkit break-glass status`](#stackkit-break-glass-status), [`stackkit break-glass write`](#stackkit-break-glass-write)
+
+## stackkit break-glass cancel
+
+Eine ausstehende Wiederherstellung eines Owner-Geräts abbrechen.
+
+```bash
+stackkit break-glass cancel [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--owner-approve` | bool | — | Das Abbrechen der ausstehenden Wiederherstellung freigeben |
+
+Geerbt von `stackkit break-glass`:
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--dir` | string | — | Das Bundle-Verzeichnis überschreiben (Standard: /var/lib/stackkit/recovery) |
+
+**Examples**
+
+```bash
+stackkit break-glass cancel --owner-approve
+```
+
+## stackkit break-glass code
+
+Den Wiederherstellungscode ersetzen und den neuen einmal anzeigen.
+
+Den Wiederherstellungscode ersetzen und den neuen einmal anzeigen. Eine Änderung der Verwahrung: Der Owner gibt sie mit einer Passkey-Step-up auf einem eingeschriebenen Owner-Gerät im Hub frei, bevor der Code wechselt.
+
+```bash
+stackkit break-glass code [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Ein JSON-Ergebnis ausgeben, das den neuen Code enthält |
+| `--owner-approve` | bool | — | Das Ersetzen des Wiederherstellungscodes freigeben |
+
+Geerbt von `stackkit break-glass`:
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--dir` | string | — | Das Bundle-Verzeichnis überschreiben (Standard: /var/lib/stackkit/recovery) |
+
+**Examples**
+
+```bash
+stackkit break-glass code --owner-approve
+```
 
 ## stackkit break-glass list
 
@@ -50,6 +96,125 @@ stackkit break-glass list
 stackkit break-glass list --dir ./recovery-copy
 ```
 
+## stackkit break-glass notices
+
+Die an die Owner-Geräte adressierten Wiederherstellungshinweise auflisten.
+
+```bash
+stackkit break-glass notices [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Ein JSON-Ergebnis ausgeben |
+
+Geerbt von `stackkit break-glass`:
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--dir` | string | — | Das Bundle-Verzeichnis überschreiben (Standard: /var/lib/stackkit/recovery) |
+
+**Examples**
+
+```bash
+stackkit break-glass notices --json
+```
+
+## stackkit break-glass redeem
+
+Den Wiederherstellungscode an dieser Konsole für einen neuen Owner-Passkey einlösen.
+
+Den Wiederherstellungscode an der Konsole der Authority einlösen. Er ergibt einen Pocket-ID-Link, 20 Minuten gültig, der einen neuen Passkey für das Owner-Konto registriert; der Code ist danach verbraucht (ersetze ihn mit 'stackkit break-glass code'). Eine ausstehende Wiederherstellung eines Owner-Geräts endet. Der Code wird aus `--code-file` oder der Standardeingabe gelesen, nie aus einem Argument.
+
+```bash
+stackkit break-glass redeem [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--code-file` | string | — | Den Wiederherstellungscode aus dieser Datei statt aus der Standardeingabe lesen |
+| `--json` | bool | — | Ein JSON-Ergebnis ausgeben |
+| `--owner-approve` | bool | — | Das Einlösen des Wiederherstellungscodes freigeben |
+
+Geerbt von `stackkit break-glass`:
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--dir` | string | — | Das Bundle-Verzeichnis überschreiben (Standard: /var/lib/stackkit/recovery) |
+
+**Examples**
+
+```bash
+stackkit break-glass redeem --owner-approve
+```
+
+## stackkit break-glass restore
+
+Ein Wiederherstellungsset auf eine Ersatz-Authority zurückspielen.
+
+Ein Wiederherstellungsset auf eine Ersatz-Authority zurückspielen. Führe ihn im Workspace-Verzeichnis des neuen Hosts vor generate und apply aus: Er verifiziert das ganze Set mit dem Wiederherstellungsschlüssel, füllt frische Docker-Volumes für die Pocket-ID- und step-ca-Datenbanken und installiert die Identity-Verwahrung. Der Identity-Ursprung bleibt gleich (der Pocket-ID-Host ist die Relying Party der Passkeys), sodass bestehende Passkeys weiter funktionieren. Der Schlüssel wird aus `--key-file` oder der Standardeingabe gelesen, nie aus einem Argument.
+
+```bash
+stackkit break-glass restore [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--from` | string | — | Pfad des Wiederherstellungssets (break-glass-&lt;node&gt;.age) |
+| `--json` | bool | — | Ein JSON-Ergebnis ausgeben |
+| `--key-file` | string | — | Den Wiederherstellungsschlüssel aus dieser Datei statt aus der Standardeingabe lesen |
+| `--owner-approve` | bool | — | Das Installieren der wiederhergestellten Identity-Verwahrung freigeben |
+
+Geerbt von `stackkit break-glass`:
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--dir` | string | — | Das Bundle-Verzeichnis überschreiben (Standard: /var/lib/stackkit/recovery) |
+
+**Examples**
+
+```bash
+# Restore, then roll the Authority out again from the same StackSpec
+stackkit break-glass restore --from break-glass-main.age --owner-approve
+stackkit generate && stackkit apply
+```
+
+## stackkit break-glass setup
+
+Wiederherstellungsschlüssel und -code erzeugen, beide einmal anzeigen und das erste Wiederherstellungsset schreiben.
+
+Den Wiederherstellungsschlüssel und -code des Owners an der Authority erzeugen, beide genau einmal ausgeben und das erste Wiederherstellungsset schreiben.
+
+Bewahre den Wiederherstellungsschlüssel offline und getrennt vom Wiederherstellungsset auf: Wer beides hält, hält die Identität der Authority. StackKits behält nur die öffentliche Hälfte des Schlüssels, kann also neue Sets schreiben, aber nie eines lesen. kombify erhält den Schlüssel nie. `--rotate` ersetzt einen bestehenden Schlüssel und Code; dafür wird zuerst die Passkey-Step-up des Owners auf einem eingeschriebenen Owner-Gerät im Hub verlangt.
+
+```bash
+stackkit break-glass setup [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--backup-target` | bool | — | Das Set zusätzlich an das mit 'stackkit backup target import' gebundene S3-Backup-Ziel hochladen |
+| `--json` | bool | — | Ein JSON-Ergebnis ausgeben, das den Wiederherstellungsschlüssel und -code enthält |
+| `--owner-approve` | bool | — | Das Erzeugen (oder mit `--rotate` das Ersetzen) von Wiederherstellungsschlüssel und -code freigeben |
+| `--rotate` | bool | — | Einen bestehenden Wiederherstellungsschlüssel und -code ersetzen |
+| `--target` | string | — | Das Set zusätzlich in dieses Verzeichnis des Backup-Ziels des Owners kopieren (eingehängte Platte, NAS) |
+
+Geerbt von `stackkit break-glass`:
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--dir` | string | — | Das Bundle-Verzeichnis überschreiben (Standard: /var/lib/stackkit/recovery) |
+
+**Examples**
+
+```bash
+# First setup, with a copy of the set on a mounted backup disk
+stackkit break-glass setup --owner-approve --target /mnt/backup
+
+# Machine-readable, for the setup flow that shows key and code once
+stackkit break-glass setup --owner-approve --backup-target --json
+```
+
 ## stackkit break-glass show-bundle
 
 Den Pfad zum verschlüsselten Bundle eines Nodes ausgeben.
@@ -69,4 +234,57 @@ Geerbt von `stackkit break-glass`:
 ```bash
 # Print the bundle path of a node that stackkit break-glass list showed
 stackkit break-glass show-bundle <node>
+```
+
+## stackkit break-glass status
+
+Den Wiederherstellungszustand ohne Secrets anzeigen.
+
+```bash
+stackkit break-glass status [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Ein JSON-Ergebnis ausgeben |
+
+Geerbt von `stackkit break-glass`:
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--dir` | string | — | Das Bundle-Verzeichnis überschreiben (Standard: /var/lib/stackkit/recovery) |
+
+**Examples**
+
+```bash
+stackkit break-glass status --json
+```
+
+## stackkit break-glass write
+
+Ein neues Wiederherstellungsset der Identity-Verwahrung der Authority schreiben.
+
+Ein neues Wiederherstellungsset schreiben: die lokale Kopie im Bundle-Verzeichnis und, wenn angegeben, eine Kopie in einem Backup-Zielverzeichnis und einen Upload an das gebundene S3-Backup-Ziel (Objekt StackKitsRecoverySet/&lt;site&gt;/&lt;node&gt;.age unter seinem Präfix). Pocket ID und step-ca werden für die wenigen Sekunden pausiert, in denen die Datenbanken gelesen werden, sodass das Set crash-konsistent ist. Schreibe nach Identitätsänderungen wie neuen Mitgliedern oder Geräten ein neues Set.
+
+```bash
+stackkit break-glass write [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--backup-target` | bool | — | Das Set zusätzlich an das mit 'stackkit backup target import' gebundene S3-Backup-Ziel hochladen |
+| `--json` | bool | — | Ein JSON-Ergebnis ausgeben |
+| `--target` | string | — | Das Set zusätzlich in dieses Verzeichnis des Backup-Ziels des Owners kopieren (eingehängte Platte, NAS) |
+
+Geerbt von `stackkit break-glass`:
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--dir` | string | — | Das Bundle-Verzeichnis überschreiben (Standard: /var/lib/stackkit/recovery) |
+
+**Examples**
+
+```bash
+# Write the set and upload it to the bound S3 backup target
+stackkit break-glass write --backup-target
 ```

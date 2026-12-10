@@ -98,7 +98,7 @@ Ein verifiziertes StackKit-Release auflösen und installieren.
 
 Löst einen öffentlichen StackKit-Release von GitHub auf, verifiziert Archiv, SPDX-SBOM, GitHub-OIDC/Sigstore-Attestierung und den zwischengespeicherten Trusted Root und installiert ihn dann atomar unter .stackkit/releases/.
 
-Mit `--dry-run` generiert er das verifizierte Ziel nur in einem begrenzten Shadow-Workspace und meldet einen kanonischen Plan-/Artefakt-Diff. Ohne `--dry-run` prüft er zuerst dieses Ziel, erstellt einen nativen Kopia-Snapshot plus einen vom Owner signierten Wiederherstellungs-Checkpoint des Executor-Zustands, stellt die Rollback-Daten bereit und verifiziert sie, ohne sie zu aktivieren, und installiert und führt erst dann die exakte Ziel-Transaktion aus generate/apply/verify aus. Eine fehlgeschlagene Ziel-Transaktion kann den vorherigen Executor nur wiederherstellen und verifizieren, bevor Ziel-Apply zugelassen wird. Nach Apply ist ein Neustart der vorherigen Runtime blockiert, bis eine verifizierte Aktivierung der vorherigen Daten existiert; isoliertes Kopia-Staging allein berechtigt dazu nicht. Ein abgeschlossener Ziel-Commit behält seinen Erfolgsnachweis für die explizite Finalisierung. Frische Upgrades erfordern Unterstützung in der eingebetteten CUE-Kit-Policy; die Wiederherstellung einer bestehenden Operation folgt ihrem signierten Journal und Checkpoint.
+Mit `--dry-run` generiert er das verifizierte Ziel nur in einem begrenzten Shadow-Workspace und meldet einen kanonischen Plan-/Artefakt-Diff. Ohne `--dry-run` prüft er zuerst dieses Ziel, erstellt einen nativen Kopia-Snapshot plus einen vom Owner signierten Wiederherstellungs-Checkpoint des Executor-Zustands, stellt die Rollback-Daten bereit und verifiziert sie, ohne sie zu aktivieren, und installiert und führt erst dann die exakte Ziel-Transaktion aus generate/apply/verify aus. Eine fehlgeschlagene Ziel-Transaktion kann den vorherigen Executor nur wiederherstellen und verifizieren, bevor Ziel-Apply zugelassen wird. Nach Apply ist ein Neustart der vorherigen Runtime blockiert, bis eine verifizierte Aktivierung der vorherigen Daten existiert; isoliertes Kopia-Staging allein berechtigt dazu nicht. `--recover` zusammen mit `--forward` ist die Freigabe des Owners, eine solche Operation vorwärts abzuschließen: Er führt das exakte signierte Ziel-Apply und -Verify erneut aus und schließt dann ab. Ergänze `--to` mit einem neueren Release, wenn das signierte Ziel nicht abschließen kann: Dieses verifizierte Release wird zum Ziel und generiert, appliziert und verifiziert neu. Ein abgeschlossener Ziel-Commit behält seinen Erfolgsnachweis für die explizite Finalisierung. Frische Upgrades erfordern Unterstützung in der eingebetteten CUE-Kit-Policy, und ein Kit, dessen Policy die Freigabe des Owners verlangt, lässt sich nur mit `--owner-approve` aktualisieren (`--dry-run` braucht keine); die Wiederherstellung einer bestehenden Operation folgt ihrem signierten Journal und Checkpoint.
 
 ```bash
 stackkit kit upgrade [flags]
@@ -107,9 +107,12 @@ stackkit kit upgrade [flags]
 | Flag | Typ | Standard | Beschreibung |
 | --- | --- | --- | --- |
 | `--dry-run` | bool | — | Die Zielgenerierung in einem begrenzten Shadow-Workspace verifizieren und prüfen, ohne sie anzuwenden. |
+| `--expected-ril-primitive-hash` | string | — | Den verifizierten eingebetteten Vertrags-Hash des Update-Service-RIL-Primitivs verlangen |
+| `--forward` | bool | — | Mit `--recover`: das Abschließen einer nach Ziel-Apply unterbrochenen Operation genehmigen, indem ihr exaktes Ziel-Apply und -Verify erneut ausgeführt werden. |
 | `--json` | bool | — | stackkit.command-result/v1-JSON ausgeben. |
+| `--owner-approve` | bool | — | Dieses frische Upgrade genehmigen; erforderlich, wenn die Upgrade-Policy des Kits die Freigabe des Owners verlangt. |
 | `--recover` | string | — | Eine exakte unterbrochene Lifecycle-Operations-ID explizit wiederherstellen. |
-| `--to` | string | `latest` | Ziel: latest, vX.Y.Z oder channel:stable\|beta\|edge. |
+| `--to` | string | `latest` | Ziel: latest, vX.Y.Z oder channel:stable\|beta\|edge. Mit `--recover` `--forward`: ein neueres Release, das die Operation abschließt. |
 
 **Examples**
 
@@ -118,13 +121,19 @@ stackkit kit upgrade [flags]
 stackkit upgrade --dry-run
 
 # Upgrade to the newest stable release
-stackkit upgrade
+stackkit upgrade --owner-approve
 
 # Upgrade to the newest beta prerelease
-stackkit upgrade --to channel:beta
+stackkit upgrade --to channel:beta --owner-approve
 
 # Recover an interrupted upgrade by its lifecycle operation ID
 stackkit upgrade --recover <operation-id>
+
+# Finish an upgrade interrupted after target Apply with its exact target release
+stackkit upgrade --recover <operation-id> --forward
+
+# Finish it with a newer verified release instead
+stackkit upgrade --recover <operation-id> --forward --to vX.Y.Z
 ```
 
 ## stackkit kit verify

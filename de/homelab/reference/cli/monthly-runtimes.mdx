@@ -2,9 +2,9 @@
 title: "homelab api monthly-runtimes"
 description: "Generierte Referenz für die Befehle unter homelab api monthly-runtimes"
 sidebarTitle: "monthly-runtimes"
-release: "v0.32.8"
+release: "v0.55.5"
 ---
-<Note>Generiert aus dem Homelab-Release v0.32.8 (Quelle `4c7d219a5d56`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
+<Note>Generiert aus dem Homelab-Release v0.55.5 (Quelle `ffbc9e780830`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
 
 ## homelab api monthly-runtimes cleanup-readback
 
@@ -25,6 +25,32 @@ homelab api monthly-runtimes cleanup-readback <lease-id> [flags]
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
 | `<lease-id>` | string | **Erforderlich.** ID der monatlichen Runtime-Lease. |
+
+## homelab api monthly-runtimes creation-pause
+
+Lesen, ob neue verwaltete Server pausiert sind.
+
+Gibt den Erstellungsschutz des angemeldeten Kontos für einen verwalteten
+Anbieter und eine Region zurück: bereit, pausiert nach wiederholten
+qualifizierenden Anbieterfehlern (mit Fehlerzahl, letzter Fehlerklasse und dem
+Zeitpunkt, zu dem die Erstellung fortgesetzt wird), oder angehalten, solange
+eine Erstellung noch läuft oder abgeglichen wird. Nur das Erstellen ist
+angehalten; Lesen, Stoppen und Löschen bestehender Server bleiben verfügbar.
+
+```bash
+homelab api monthly-runtimes creation-pause [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/runtime/creation-pauses` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `get_managed_creation_pause` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--provider-id` | string | **Erforderlich.** |
+| `--region` | string | Der angefragte Standort; entfällt bei einem Anbieter mit einem Pool. |
 
 ## homelab api monthly-runtimes decommission
 
@@ -50,6 +76,49 @@ homelab api monthly-runtimes decommission <lease-id> [flags]
 | `--force` | boolean | Standard `false`. |
 | `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
 
+## homelab api monthly-runtimes export
+
+Das Export-Bundle von Managed zu selbst gehostet innerhalb des Export-Fensters anfordern.
+
+Owner-bezogen, nur solange das Export-Fenster offen ist. Journalisiert die Anfrage und zeichnet ihre erste Zeit im Abrechnungs-Hold des Servers auf und gibt dann das Bundle-Manifest zurück: die Stack-Spezifikation (über die Export-Route des Stacks gelesen), die Festplatte des gestoppten Servers, die beim Anbieter zurückbehalten wird, und die Backup-Snapshots im verwalteten Objektspeicher des Stacks, jeweils zurückbehalten bis export_window_ends_at. Bundle-Bytes werden aus dem Objektspeicher geliefert, nie über diese API: Die Antwort trägt eine begrenzte Seite kurzlebiger (15 Minuten) vorsignierter GET-Links auf den Objektspeicher für die Backups des Stacks, geprägt mit dem eigenen Storage-Token des Stacks. Blättere mit continuation_token weiter, bis backup_truncated false ist. Eine wiederholte Anfrage behält die erste Anfragezeit und prägt frische Links.
+
+```bash
+homelab api monthly-runtimes export <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/export` |
+| Ändert Zustand | Ja |
+| MCP-Tool | Keine |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<lease-id>` | string | **Erforderlich.** ID des monatlichen Runtime-Lease. |
+| `--continuation-token` | string | Opaker Cursor aus backup_next_continuation_token der vorherigen Seite. |
+| `--max-keys` | integer | Links je Seite; 0 oder weggelassen bedeutet 100. |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api monthly-runtimes export-window
+
+Das Export-Fenster einer ausgesetzten oder beendeten verwalteten Runtime lesen.
+
+Owner-bezogen. Endet das Abonnement hinter einem verwalteten Server oder wird seine Zahlung bestritten, wird der Server an Ort und Stelle gestoppt und das 30-Tage-Export-Fenster nach Ziffer 17.2 öffnet sich (Zustand open, geschlossen nach export_window_ends_at). Ein Server ohne einen solchen Hold meldet den Zustand none. Erfordert keine Managed-Runtime-Berechtigung, die ein ausgesetztes Konto verloren hat. Gibt nie Archiv-Bytes zurück; die Komponenten nennen, wo jeder Teil des Export-Bundles liegt.
+
+```bash
+homelab api monthly-runtimes export-window <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monthly-runtimes/{lease_id}/export-window` |
+| Ändert Zustand | Nein |
+| MCP-Tool | `get_monthly_runtime_export_window` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `<lease-id>` | string | **Erforderlich.** ID des monatlichen Runtime-Lease. |
+
 ## homelab api monthly-runtimes get
 
 Status der monatlichen Runtime abrufen.
@@ -72,7 +141,7 @@ homelab api monthly-runtimes get <lease-id> [flags]
 
 Angebote für monatliche Runtimes auflisten.
 
-Gibt öffentliche, anbieterfreie Abo-Runtime-Angebote zurück.
+Gibt die Abo-Angebote mit dem Paket zurück, das jeder Anbieter bereitstellt. Premium und Large erfordern All You Need. Centron bietet nur Premium.
 
 ```bash
 homelab api monthly-runtimes offerings [flags]

@@ -3,17 +3,17 @@ title: "stackkit app"
 description: "Anwendungsbereitstellung in StackKits prüfen und v0.6-Handoffs verwalten"
 sidebarTitle: "app"
 ---
-Anwendungsbereitstellung in StackKits prüfen und v0.6-Handoffs verwalten.
+Anwendungsbereitstellung prüfen und eine eigene Anwendung des Homelabs ausführen.
 
 Die gesteuerte Architecture-v2-Matrix zur Anwendungsbereitstellung für Coolify, Komodo und Standalone-Compose prüfen.
 
-Optionale Handoff-Metadaten für Kunden-PaaS bleiben nur auf der expliziten v0.6-StackSpec-Kompatibilitätslinie verfügbar. Architecture v2 kennt keine beliebige Zuordnung von Kunden-Workloads; von StackKits verwaltete Anwendungen stammen aus dem CUE-Katalog, der gewünschte Zustand von Kunden-Workloads gehört zu Homelab.
+Optionale Handoff-Metadaten für Kunden-PaaS bleiben nur auf der expliziten v0.6-StackSpec-Kompatibilitätslinie verfügbar. Von StackKits verwaltete Anwendungen stammen aus dem CUE-Katalog. Der gewünschte Zustand von Kunden-Workloads gehört zu Homelab: `stackkit app own` nimmt sein versioniertes Ein-Container-Dokument auf einem installierten Direct-Compose-Home-Node entgegen.
 
 ```bash
 stackkit app [flags]
 ```
 
-Unterbefehle: [`stackkit app compatibility`](#stackkit-app-compatibility)
+Unterbefehle: [`stackkit app compatibility`](#stackkit-app-compatibility), [`stackkit app own`](#stackkit-app-own)
 
 ## stackkit app compatibility
 
@@ -37,4 +37,84 @@ stackkit app compatibility
 
 # The same matrix as JSON
 stackkit app compatibility --json
+```
+
+## stackkit app own
+
+Einen Homelab-eigenen Container oder ein Compose-Projekt auf diesem Node rendern oder betreiben, oder einen bestehenden Container übernehmen (`--from-container`).
+
+```bash
+stackkit app own [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--action` | string | `render` | create, update, rollback, start, stop, restart, remove, status, logs, render oder discard-checkpoint |
+| `--adopt-compose-project` | bool | — | Übernahme: alle Dienste (2..8) des Compose-Projekts des Containers als Projekt homelab.own-application/v3 übernehmen |
+| `--allow-major` | bool | — | Mit `--image-tag`: eine andere Hauptversion zulassen, oder ein laufendes Image, das keine Version nennt; niemals ein Downgrade oder eine andere Variante |
+| `--capability` | string | — | Verwalteter Node: Homelab-Capability (own-application.lifecycle) für ein ausgeführtes start, stop, restart, update oder rollback |
+| `--checkpoint` | string | — | Rollback: den Daten-Checkpoint wiederherstellen, den diese Tag-Update-Operation angelegt hat, und dann zu ihrem vorherigen Image zurückkehren; discard-checkpoint: seine zurückbehaltene Kopie entfernen |
+| `--cpus` | float | — | Übernahme: CPU-Limit (0.1..4; Standard ist das Limit des Originals oder 2) |
+| `--decision-principal` | string | — | Handelndes Principal, an das der Beleg gebunden ist, als &lt;person\|agent_instance&gt;:&lt;id&gt; |
+| `--decision-receipt` | string | — | Kompakter Entscheidungsbeleg (JWS), der die Bestätigung der Person für genau diese Operation trägt, oder @file zum Einlesen aus einer Datei |
+| `--delete-data` | bool | — | Beim Entfernen das benannte Volume löschen; standardmäßig bleibt es im Backup erhalten |
+| `--document` | string | — | Homelab-JSON-Dokument own-application/v1, v2 oder v3 (v2 nach außen erfordert eine verwaltete Host-Firewall) |
+| `--dry-run` | bool | — | Eingaben nur prüfen und rendern; keine Schreibvorgänge in Docker oder Verwahrung |
+| `--from-container` | string | — | Stapeln: diesen bestehenden Container (ID oder Name) übernehmen, den StackKits nicht installiert hat, und als eigene Anwendung neu aufbauen |
+| `--http-port` | int | — | Übernahme: der Web-Port des Containers, wenn er mehrere anbietet |
+| `--http-service` | string | — | Übernahme (`--adopt-compose-project`): der Compose-Dienst, der den gerouteten HTTP-Port bedient, wenn mehrere Kandidaten existieren |
+| `--image-identity-file` | string | — | Sigstore-Bundle für eine zustandslose Ein-Container-Image-Änderung; erforderlich bei installiertem Image-Vertrauen des Nodes oder zurückbehaltener Image-Zulassung |
+| `--image-tag` | string | — | Nur update: eine Ein-Container-Anwendung auf diesen neueren Versions-Tag ihres eigenen Images bewegen (vor dem Stoppen erneut aufgelöst, Daten-Checkpoint, Verifizierung, automatischer Rollback von Image und Daten) |
+| `--installation-file` | string | — | Kontext einer Offline-Installation; nur dry-run |
+| `--json` | bool | — | Das versionierte Ergebnis als JSON zurückgeben |
+| `--keep-secrets` | bool | — | Nur bei remove: Secrets zusammen mit dem zurückbehaltenen benannten Volume behalten |
+| `--memory-mib` | int | — | Übernahme: Speicherlimit (64..8192 MiB; Standard ist das Limit des Originals oder 2048) |
+| `--name` | string | — | DNS-Name der Anwendung, ohne das reservierte Präfix own- |
+| `--no-outbound` | bool | — | Ohne ausgehendes Internet übernehmen; veröffentlichte Host-Ports bleiben und beantworten nur Verbindungen zu ihnen |
+| `--operation-id` | string | — | Stabile Identität genau dieser geprüften Mutation |
+| `--owner-approve` | bool | — | Diese exakte lokale Operation genehmigen |
+| `--phase` | string | — | Übernahmephase: inspect, plan, adopt oder verify |
+| `--plan-digest` | string | — | Exakter Digest des Übernahmeplans aus `--phase` plan; erforderlich für `--phase` adopt |
+| `--release-original` | bool | — | Das gestoppte Original eines übernommenen Containers entfernen (erfordert `--owner-approve`); niemals automatisch |
+| `--resolved-image` | string | — | Exakter Digest aus der trockenen Prüfung; erforderlich zum Ausführen eines getaggten Images |
+| `--resolved-images-file` | string | — | JSON-Objekt aus Dienst- und Digest-Paaren der trockenen Prüfung; erforderlich zum Ausführen eines getaggten Projekt-Images |
+| `--restore-original` | bool | — | Innerhalb von 7 Tagen nach der Übernahme: die neu aufgebaute Anwendung entfernen und das Original wieder starten (erfordert `--owner-approve`) |
+| `--review-digest` | string | — | Exakter Prüf-Digest aus dem dry-run dieser Aktion |
+| `--secret-env` | stringArray | — | Übernahme: auch diese Umgebungsvariable als Zugangsdaten einstufen (wiederholbar); jeder Wert wird ohnehin verborgen |
+| `--secrets-file` | string | — | Private JSON-Eingabe aus Umgebungsschlüssel und -wert für anwendungsgebundene Verwahrung (ein Projekt nutzt &lt;service&gt;.&lt;KEY&gt;-Slots) |
+
+Unterbefehle: [`stackkit app own image-trust`](#stackkit-app-own-image-trust)
+
+### stackkit app own image-trust
+
+Die vom Owner verwahrte Policy für Image-Signer installieren oder verifizieren.
+
+Eine knotenweite Sigstore-Policy für Image-Signer unter bestehender Owner-Verwahrung installieren oder verifizieren. Ist sie einmal installiert, erfordern zustandslose Ein-Container-Image-Änderungen `--image-identity-file`. Updates von Anwendungen mit einer aktuellen oder früheren Image-Zulassung erfordern ebenfalls Nachweise, auch wenn Vertrauen fehlt; ausdrücklich übergebene Nachweise erfordern immer installiertes Vertrauen. Anwendungen ohne zurückbehaltene Zulassungen können weiterhin Nicht-Image-Updates und zustandsbehaftete oder Projekt-Image-Updates ohne Image-Nachweise ausführen. Guard C lässt derzeit nur zustandslose Ein-Container-Image-Änderungen zu. Das JSON-Feld trustedRoot enthält base64-kodierte Bytes des Sigstore-Trusted-Root.
+
+```bash
+stackkit app own image-trust [flags]
+```
+
+Unterbefehle: [`stackkit app own image-trust install`](#stackkit-app-own-image-trust-install), [`stackkit app own image-trust verify`](#stackkit-app-own-image-trust-verify)
+
+#### stackkit app own image-trust install
+
+Einen Sigstore-Root und eine exakte Signer-Allowlist unter lokaler Owner-Verwahrung installieren.
+
+```bash
+stackkit app own image-trust install [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--document` | string | — | **Erforderlich.** JSON-Policy mit schemaVersion, trustedRoot, trustedRootSha256 und signers |
+| `--expect-sha256` | string | — | **Erforderlich.** Unabhängiger Pin sha256:&lt;hex&gt; des exakten Policy-Dokuments |
+| `--owner-approve` | bool | — | Das Installieren dieser lokalen Image-Vertrauens-Policy des Nodes genehmigen |
+
+#### stackkit app own image-trust verify
+
+Die installierte Image-Vertrauens-Policy und ihre Owner-Signatur verifizieren.
+
+```bash
+stackkit app own image-trust verify [flags]
 ```

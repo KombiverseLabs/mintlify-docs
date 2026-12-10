@@ -16,6 +16,7 @@ stackkit setup <workload> [flags]
 | `--complete-onboarding` | bool | — | Das Onboarding von App-Benutzern und Administrator abschließen, nachdem der Owner-Login verifiziert wurde |
 | `--credentials-file` | string | — | Workspace-relative private Owner-Credential-JSON-Datei (Standard ist die Setup-Anleitung der ausgewählten Anwendung) |
 | `--json` | bool | — | Das secretfreie, verifizierte Setup-Ergebnis ausgeben |
+| `--media-file` | string | — | Eine vom Owner bereitgestellte Datei aus media-import/ in die angewendete benannte Jellyfin-Bibliothek importieren und dann scannen |
 | `--operation-id` | string | — | Eine ausstehende Setup-Operation fortsetzen; Standard ist das aktuell ausstehende Setup oder eine neue ID |
 | `--owner-approve` | bool | — | Dieses an den Plan gebundene Anwendungs-Setup freigeben |
 
@@ -32,7 +33,7 @@ stackkit setup photos --owner-approve --complete-onboarding
 stackkit setup files --owner-approve --credentials-file private/files-owner.json
 ```
 
-Unterbefehle: [`stackkit setup ai-connect`](#stackkit-setup-ai-connect), [`stackkit setup ai-provider`](#stackkit-setup-ai-provider), [`stackkit setup connector`](#stackkit-setup-connector)
+Unterbefehle: [`stackkit setup ai-connect`](#stackkit-setup-ai-connect), [`stackkit setup ai-provider`](#stackkit-setup-ai-provider), [`stackkit setup connector`](#stackkit-setup-connector), [`stackkit setup home-graph`](#stackkit-setup-home-graph), [`stackkit setup home-graph-adopt`](#stackkit-setup-home-graph-adopt), [`stackkit setup identity`](#stackkit-setup-identity), [`stackkit setup loxone-import`](#stackkit-setup-loxone-import), [`stackkit setup workbench-host-release`](#stackkit-setup-workbench-host-release)
 
 ## stackkit setup ai-connect
 
@@ -111,3 +112,101 @@ stackkit setup connector [flags]
 | `--request-file` | string | — | Workspace-relative private, nur Metadaten enthaltende Connector-Request-JSON; enthält nie Credentials |
 | `--verify-only` | bool | — | Einen aufbewahrten Receipt gegen die aktuelle lokale Bindung lesen und verifizieren, ohne etwas auszustellen oder zu widerrufen |
 | `--workload` | string | — | Exakter lokaler Workload; nur smart-home ist zugelassen |
+
+## stackkit setup home-graph
+
+Den Home-Graph des Haushalts auf die exakte lokale Home-Assistant-Instanz projizieren.
+
+```bash
+stackkit setup home-graph [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--graph-file` | string | — | Workspace-relatives privates JSON stackkit.home-graph-sync-request/v1 (höchstens 512 KiB) |
+| `--json` | bool | — | Das Ergebnis stackkit.home-graph-sync-result/v1 ausgeben |
+| `--operation-id` | string | — | Exakte stabile Identität der Connector-Setup-Operation |
+| `--request-file` | string | — | Workspace-relative private Connector-Ensure-Anfrage als JSON, nur Metadaten; enthält nie Zugangsdaten |
+| `--workload` | string | — | Exakter lokaler Workload; nur smart-home wird zugelassen |
+
+## stackkit setup home-graph-adopt
+
+Die Übernahme der exakten lokalen Home-Assistant-Instanz in den Home-Graph des Haushalts erfassen oder anwenden.
+
+```bash
+stackkit setup home-graph-adopt [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--adoption-file` | string | — | Workspace-relatives privates JSON stackkit.home-graph-adoption-request/v1 (höchstens 512 KiB) |
+| `--json` | bool | — | Das Ergebnis stackkit.home-graph-adoption-result/v1 ausgeben |
+| `--operation-id` | string | — | Exakte stabile Identität der Connector-Setup-Operation |
+| `--request-file` | string | — | Workspace-relative private Connector-Ensure-Anfrage als JSON, nur Metadaten; enthält nie Zugangsdaten |
+| `--workload` | string | — | Exakter lokaler Workload; nur smart-home wird zugelassen |
+
+## stackkit setup identity
+
+Den Identity-Bootstrap abschließen: Owner-Passkey, Wiederherstellungsschlüssel und -code, erstes Owner-Gerät.
+
+Den Identity-Bootstrap des Homelabs auf der angewendeten Authority der Reihe nach abschließen:
+
+```text
+  1. the Owner passkey on the identity origin init fixed (the activation link
+     is printed and the command waits for the passkey);
+  2. the Owner-signed Home trust that every passkey and device check uses;
+  3. the recovery key and recovery code, shown exactly once, and the first
+     recovery set (local copy, --target directory, --backup-target upload);
+  4. the Owner's first device: open the printed Hub address on a phone or
+     laptop at home and connect it with the passkey; it is enrolled at once.
+```
+
+Jeder bereits erledigte Schritt wird übersprungen, sodass der Befehl nach einer Unterbrechung erneut laufen kann. Wiederherstellungsschlüssel und -code werden nie wieder angezeigt.
+
+```bash
+stackkit setup identity [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--backup-target` | bool | — | Das Set zusätzlich an das mit 'stackkit backup target import' gebundene S3-Backup-Ziel hochladen |
+| `--json` | bool | — | Ein JSON-Ergebnis ausgeben (es enthält den Wiederherstellungsschlüssel und -code, sobald sie erzeugt sind) |
+| `--owner-approve` | bool | — | Den Identity-Bootstrap dieser Authority freigeben |
+| `--target` | string | — | Das Set zusätzlich in dieses Verzeichnis des Backup-Ziels des Owners kopieren (eingehängte Platte, NAS) |
+| `--wait` | duration | `15m0s` | Wie lange auf den Owner-Passkey und das erste Owner-Gerät gewartet wird |
+
+**Examples**
+
+```bash
+# After the first apply, with a copy of the recovery set on a backup disk
+stackkit setup identity --owner-approve --target /mnt/backup
+```
+
+## stackkit setup loxone-import
+
+Die Strukturdatei des Loxone Miniservers lesen und ihre Räume und Steuerungen in den Home-Graph zusammenführen (schreibgeschützt).
+
+```bash
+stackkit setup loxone-import [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--credential-file` | string | — | Workspace-relatives privates JSON stackkit.loxone-credential/v1 mit baseUrl, user, password und optionalem caPem; bleibt auf dem Node |
+| `--graph-file` | string | — | Workspace-relatives privates JSON kombify.home_graph.v1 (höchstens 512 KiB) |
+| `--json` | bool | — | Das Ergebnis stackkit.loxone-import-result/v1 ausgeben |
+
+## stackkit setup workbench-host-release
+
+Den privaten Desktop-Release-Zugang für den ausgewählten Workbench-Host importieren.
+
+Vor dem ersten Apply des Workbench-Hosts ein vom Owner verwahrtes GitHub-Zugangsdatum mit contents:read-Zugriff auf das private Workbench-Desktop-Repository (GitHub-Repository-ID 1347582990) importieren. Lies es aus einer privaten `--token-file`, oder nutze `--token-file` - für die Standardeingabe. Das Zugangsdatum wird in der bestehenden lokalen Owner-Verwahrung verschlüsselt und nie in die StackSpec oder das Befehlsergebnis geschrieben. Ein wiederholter Aufruf dieses ausdrücklichen Befehls rotiert es. Weder die Materialisierung von Secrets noch ein Advanced-Change-Set erfindet diesen Slot. Connect-Enrollment und die Authentifizierung des installierten Anbieters sind separate Setup-Schritte.
+
+```bash
+stackkit setup workbench-host-release [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Das secretfreie Setup-Ergebnis ausgeben |
+| `--token-file` | string | — | **Erforderlich.** Private Credential-Datei, oder - für die Standardeingabe |

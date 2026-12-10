@@ -9,7 +9,214 @@ Die lokale Standalone-Identity-Ebene verwalten.
 stackkit identity [flags]
 ```
 
-Subcommands: [`stackkit identity projection`](#stackkit-identity-projection), [`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
+Unterbefehle: [`stackkit identity agent-link`](#stackkit-identity-agent-link), [`stackkit identity join`](#stackkit-identity-join), [`stackkit identity projection`](#stackkit-identity-projection), [`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
+
+## stackkit identity agent-link
+
+Den Gateway-Schlüssel anheften, anzeigen oder entfernen, gegen den kombify-Agent-Envelopes verifiziert werden.
+
+Ein kombify-Agent erreicht das /mcp dieses Nodes mit einem vom Gateway signierten Envelope, den das Access Gate gegen den hier beim Verknüpfen angehefteten Schlüssel verifiziert und über die D10-Referenz auf ein Homelab-Konto abbildet. Homelab liefert die Verknüpfung über den Guard aus, wenn der Server als Connect-Node registriert ist, und immer, wenn sich der Schlüssel oder die verknüpften Mitglieder ändern. install heftet das Schlüsseldokument für die eigene Guard-Enrollment dieses Nodes an, bildet das kombify-Subjekt des Owners auf den Owner der Verwahrung dieses Nodes ab und jedes verknüpfte Mitglied auf sein Konto. Das Anheften eines Schlüssels, ein Re-Keying und ein Wechsel des Owners brauchen die Passkey-Step-up des Owners im Hub (die Anfrage wartet bis zu `--wait` und bleibt fünf Minuten offen; ein späterer Dispatch nimmt die Freigabe auf); eine Änderung der verknüpften Mitglieder unter dem angehefteten Schlüssel nicht. Eine höhere Bindungs-Generation oder eine neue Gateway-Schlüssel-ID ersetzt die Anheftung; eine unveränderte Anfrage ändert nichts. remove löscht die Anheftung, wenn der Node entkoppelt ist, status zeigt, was angeheftet ist.
+
+```bash
+stackkit identity agent-link [flags]
+```
+
+Unterbefehle: [`stackkit identity agent-link install`](#stackkit-identity-agent-link-install), [`stackkit identity agent-link remove`](#stackkit-identity-agent-link-remove), [`stackkit identity agent-link status`](#stackkit-identity-agent-link-status)
+
+### stackkit identity agent-link install
+
+Den Agent-Envelope-Schlüssel des Gateways und die D10-Referenzen dieses Nodes anheften.
+
+```bash
+stackkit identity agent-link install [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--expect-sha256` | string | — | Erforderlich: der sha256:&lt;hex&gt;-Digest der exakten Bytes der Datei (die Anfrage, die Homelab ausgeliefert hat) |
+| `--file` | string | — | Workspace-relatives JSON stackkit.home-agent-link-request/v1 (kein Secret: der öffentliche Schlüssel, das kombify-Subjekt des Owners und die kombify-Subjekte und Pocket-ID-Benutzernamen der verknüpften Mitglieder) |
+| `--json` | bool | — | Die angeheftete Verknüpfung als Befehlsergebnis ausgeben |
+| `--owner-approve` | bool | — | Das Anheften dieses Schlüssels für den Agent-Zugriff auf diesen Node freigeben (ein neuer Schlüssel oder Owner braucht zusätzlich die Passkey-Step-up des Owners) |
+| `--wait` | duration | `5m0s` | Wie lange auf die Passkey-Step-up des Owners gewartet wird, wenn eine nötig ist; die Anfrage bleibt nach einem kürzeren Warten offen |
+
+### stackkit identity agent-link remove
+
+Den angehefteten Gateway-Schlüssel löschen; danach wird jeder Agent-Envelope abgewiesen.
+
+```bash
+stackkit identity agent-link remove [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Das Ergebnis als Befehlsergebnis ausgeben |
+| `--owner-approve` | bool | — | Das Entfernen des Agent-Zugriffs auf diesen Node freigeben |
+
+### stackkit identity agent-link status
+
+Den angehefteten Node, Server, Schlüssel-Fingerabdruck, Generation und die zugeordneten Konten anzeigen.
+
+```bash
+stackkit identity agent-link status [flags]
+```
+
+## stackkit identity join
+
+Diesen Server mit der Authority des Homelabs verbinden oder beigetretene Server an der Authority freigeben und verwalten.
+
+Mehrere Server eines Homelabs teilen sich eine Authority, den Server, der Pocket ID betreibt. Ein weiterer Server bereitet eine Beitrittsanfrage vor, der Owner gibt sie mit einer Passkey-Step-up an der Authority frei, die ein Trust-Bundle und eine Intermediate-CA für die Hostnamen des Servers signiert, und der beitretende Server installiert das Bundle, nachdem der Owner dort seinen Root-Fingerabdruck bestätigt hat. Homelab befördert nur die Anfrage und das Bundle.
+
+```bash
+stackkit identity join [flags]
+```
+
+Unterbefehle: [`stackkit identity join approve`](#stackkit-identity-join-approve), [`stackkit identity join client`](#stackkit-identity-join-client), [`stackkit identity join install`](#stackkit-identity-join-install), [`stackkit identity join leave`](#stackkit-identity-join-leave), [`stackkit identity join remove`](#stackkit-identity-join-remove), [`stackkit identity join request`](#stackkit-identity-join-request), [`stackkit identity join status`](#stackkit-identity-join-status), [`stackkit identity join zone`](#stackkit-identity-join-zone)
+
+### stackkit identity join approve
+
+An der Authority: eine Beitrittsanfrage mit dem Passkey des Owners freigeben und das Trust-Bundle schreiben.
+
+Eine Owner-Step-up der Klasse join für genau diese Anfrage auslösen; der Hub zeigt den Server, jeden Hostnamen und den Anfragecode, den der beitretende Server ausgegeben hat, und der Owner gibt sie dort innerhalb von fünf Minuten mit einem Passkey auf einem eingeschriebenen Owner-Gerät frei. Dann signiert der Root die Intermediate-CA des Servers (nur seine Hostnamen, nur Serverauthentifizierung, jeder IP-Bereich und die Identity-Namen ausgeschlossen, Pfadlänge 0, 90 Tage) und der Owner-Schlüssel signiert das Trust-Bundle, das der beitretende Server installiert.
+
+```bash
+stackkit identity join approve [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--out` | string | — | Das Trust-Bundle in diese Datei statt auf die Standardausgabe schreiben |
+| `--request` | string | — | **Erforderlich.** Die Beitrittsanfrage-Datei, die der beitretende Server geschrieben hat |
+
+### stackkit identity join client
+
+Den Anmelde-Client eines beigetretenen Servers an der Authority registrieren und auf dem beigetretenen Server binden.
+
+Das TinyAuth eines beigetretenen Servers meldet sich gegen das Pocket ID der Authority an. Die Authority registriert ihren OIDC-Client unter einer Owner-Step-up und versiegelt das Secret an einen Schlüssel, den der Träger erzeugt hat; das Secret erreicht den beigetretenen Server dann nur als Vault-Eintrag über Host-Delivery (stackkit wallet-item import), und client bind richtet TinyAuth darauf aus.
+
+```bash
+stackkit identity join client [flags]
+```
+
+Unterbefehle: [`stackkit identity join client bind`](#stackkit-identity-join-client-bind), [`stackkit identity join client register`](#stackkit-identity-join-client-register)
+
+#### stackkit identity join client bind
+
+Auf einem beigetretenen Server: TinyAuth mit dem Secret eines importierten Vault-Eintrags an den Client der Authority binden.
+
+Die Bindung nennt den Client, den Pocket-ID-Issuer der Authority und den Vault-Eintrag, den dieser Server importiert hat (stackkit wallet-item import). Die private Umgebung von TinyAuth wird aus dem Eintrag in verschlüsselter Verwahrung geschrieben; der Datensatz behält nur eine vom Owner signierte Referenz.
+
+```bash
+stackkit identity join client bind [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--binding` | string | — | **Erforderlich.** Die Client-Bindung (stackkit.homelab-oidc-client-binding/v1) |
+
+#### stackkit identity join client register
+
+An der Authority: den TinyAuth-Client eines beigetretenen Servers mit dem Passkey des Owners registrieren; das Secret verlässt die Verwahrung nur versiegelt.
+
+Eine Owner-Step-up der Klasse client-registration für genau diesen Server, TinyAuth-Host und Trägerschlüssel auslösen. Nachdem der Owner sie im Hub freigegeben hat, registriert (oder konvergiert) das Pocket ID der Authority den vertraulichen PKCE-Client des Servers, beschränkt auf die Haushaltsgruppen, setzt ein frisches Secret und schreibt es mit HPKE an den Trägerschlüssel versiegelt. Das Dokument enthält kein lesbares Secret.
+
+```bash
+stackkit identity join client register [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--out` | string | — | Den versiegelten Client in diese Datei statt auf die Standardausgabe schreiben |
+| `--request` | string | — | **Erforderlich.** Die Client-Anfrage (stackkit.homelab-oidc-client-request/v1), die der Träger geschrieben hat |
+
+### stackkit identity join install
+
+Auf dem beitretenden Server: das Trust-Bundle der Authority unter dem bei der Anfrage angehefteten Root installieren.
+
+Das Bundle nur installieren, wenn es die ausstehende Anfrage dieses Servers beantwortet, den Root trägt, den der Owner mit join request angeheftet hat, vom Owner dieses Roots signiert ist und seine Intermediate-CA genau den angefragten Umfang hat. Danach den Verifizierungszustand der Authority einmal lesen.
+
+```bash
+stackkit identity join install [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--bundle` | string | — | **Erforderlich.** Die Trust-Bundle-Datei, die die Authority geschrieben hat |
+
+### stackkit identity join leave
+
+Auf einem beigetretenen Server: das Vertrauen der Authority entfernen; ihre Zugangsdaten verifizieren hier sofort nicht mehr.
+
+```bash
+stackkit identity join leave [flags]
+```
+
+### stackkit identity join remove
+
+An der Authority: das Vertrauen eines beigetretenen Servers beenden.
+
+Die Lesezugriffe auf den Verifizierungszustand des Servers sofort abweisen: Er öffnet keine neue Browsersitzung, und jeder noch akzeptierte Zugang läuft innerhalb der einen Stunde Lebensdauer von Zugangsdaten ab.
+
+```bash
+stackkit identity join remove <server-ref> [flags]
+```
+
+### stackkit identity join request
+
+Auf dem beitretenden Server: den Root der Authority anheften und die Beitrittsanfrage erstellen (nur öffentliche Schlüssel).
+
+Den Root-Fingerabdruck der Authority so eingeben, wie die Authority ihn zeigt (dort stackkit device bootstrap, oder im Hub): Nur ein Trust-Bundle unter diesem Root wird hier jemals installiert. Den Intermediate-CA-Schlüssel dieses Servers erzeugen (in Host-Verwahrung gehalten) und seinen Verifizierungszustands-Schlüssel, und die Beitrittsanfrage schreiben: die Owner-, Site- und Node-Referenzen dieses Servers, die Hostnamen, die er bedient, den angehefteten Root und die beiden öffentlichen Schlüssel. Die Anfrage enthält kein Secret. Der Anfragecode, den sie ausgibt, ist der, den der Owner im Hub vor der Freigabe wieder sieht.
+
+```bash
+stackkit identity join request [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--authority-root` | string | — | **Erforderlich.** Der Root-Fingerabdruck der Authority (SHA-256, hex), den der Owner an der Authority gelesen hat |
+| `--hostname` | strings | — | **Erforderlich.** Ein Hostname, den dieser Server innerhalb der Homelab-Domain bedient (wiederholbar); seine Intermediate-CA darf nur diese DNS-Teilbäume nennen |
+| `--out` | string | — | Die Anfrage in diese Datei statt auf die Standardausgabe schreiben |
+
+### stackkit identity join status
+
+Die beigetretene Authority (auf einem beigetretenen Server) oder die beigetretenen Server (an der Authority) anzeigen.
+
+```bash
+stackkit identity join status [flags]
+```
+
+### stackkit identity join zone
+
+Den Platz dieses Servers in der DNS-Zone des Homelabs melden oder die von Homelab zusammengesetzte Zone installieren.
+
+Homelab setzt die Homelab-Zone aus dem Zone-Site jedes Servers zusammen und befördert sie zu jedem Server. Ein Server installiert nur, was sein Beitritts-Vertrauen belegt: die Authority, deren Namen der Owner für jeden beigetretenen Server freigegeben hat, einen beigetretenen Server mit der Authority an der LAN-Adresse seines Bundles und andere Server so, wie der signierte Verifizierungszustand der Authority sie auflistet. DNS-Antworten sind nie Identität: TLS verifiziert jeden Namen unter dem Root.
+
+```bash
+stackkit identity join zone [flags]
+```
+
+Unterbefehle: [`stackkit identity join zone install`](#stackkit-identity-join-zone-install), [`stackkit identity join zone site`](#stackkit-identity-join-zone-site)
+
+#### stackkit identity join zone install
+
+Die Homelab-Zone in den LAN-Resolver dieses Servers installieren, soweit das Beitritts-Vertrauen sie belegt.
+
+Weist eine Zone ab, die eine andere Homelab-Domain oder Authority-Adresse nennt, Namen für einen Server nennt, den der Owner nicht freigegeben hat, oder einen Identity-Namen. Der LAN-Resolver startet neu, wenn er bereits läuft.
+
+```bash
+stackkit identity join zone install [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--zone` | string | — | **Erforderlich.** Die Homelab-Zone (stackkit.homelab-dns-zone/v1), die Homelab zusammengesetzt hat |
+
+#### stackkit identity join zone site
+
+Rolle, Domain und LAN-Adresse dieses Servers für die Homelab-Zone anzeigen.
+
+```bash
+stackkit identity join zone site [flags]
+```
 
 ## stackkit identity projection
 
