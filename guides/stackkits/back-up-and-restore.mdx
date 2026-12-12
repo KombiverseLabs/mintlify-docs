@@ -1,105 +1,164 @@
 ---
 title: "Back up and restore a Basement Kit"
-description: "Create owner-bound Kopia snapshots and stage a restore before live activation"
+description: "Check what your backup includes, stage a restore without replacing live data, and verify your files in the app."
 sidebarTitle: "Back up and restore"
 icon: clock-rotate-left
 ---
 
-<Info>
-  A release's backup declarations and its executed lifecycle evidence are
-  separate. The grades below are the lifecycle grades projected for the current
-  release on [OS compatibility](/stackkits/reference/os-compatibility) and
-  [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility).
-  Personal AI, Development (Gitea), and Documents (Paperless-ngx) are not
-  covered by the automated lifecycle tests yet.
-</Info>
+Use a test kit with disposable data for practice. Keep the backup repository
+separate from the data it protects. Keep an independent copy of anything you
+cannot replace.
 
-| Standalone workload | Projected grade, current release | Evidence limit |
-| --- | --- | --- |
-| [Documents & Files](/guides/stackkits/use-cases/documents-and-files) (Cloudreve) | `supported` | Every lifecycle phase passed, including restore |
-| [Photos](/guides/stackkits/use-cases/photos) (Immich) | `supported` | Every lifecycle phase passed, including restore |
-| [Passwords](/guides/stackkits/use-cases/passwords) (Vaultwarden) | `supported` | Every lifecycle phase passed, including restore; no Bitwarden client registration or sync is exercised |
-| [Media](/guides/stackkits/use-cases/media) (Jellyfin) | `unverified` | Current-release receipt pending; last verified release v0.39.7 |
-| [Smart Home](/guides/stackkits/use-cases/smart-home) (Home Assistant) | `unverified` | Current-release receipt pending; last verified release v0.39.7 |
+## Choose what to protect
 
-The historical [v0.39.7 compatibility record](https://github.com/kombifyio/StackKits/releases/download/v0.39.7/stackkits-compatibility-evidence-v3.json) records passing install, init, generate, apply, workload setup, verify, backup and restore phases for all five workloads. This is dated phase evidence, not proof that current clients, household devices or a new release recover correctly. Vault setup prepares an invitation; it does not prove Bitwarden registration or entry sync. Smart Home restore does not prove physical-device pairing. Consult [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility) before choosing an adapter.
+The default `content` coverage lets you practice with a document in
+[Files](/stackkits/apps/cloudreve). For [Photos](/guides/stackkits/use-cases/photos),
+it covers the database but leaves the originals in place. Restoring only
+that database can leave the library out of sync.
 
-The released Basement Kit includes a local, owner-controlled Kopia backup lifecycle. Run it only from the applied StackKits workspace whose data you intend to protect.
+If your plan allows media backups and you have enough space, you can
+practice with Photos. Otherwise, use Files. For a new Photos test kit,
+[configure the StackSpec](/guides/stackkits/configure-stack-spec) before
+the first deployment.
 
-Make the restore exercise part of the setup, not a later task.
+1. Set `backupPolicy.coverage` to `media` in `stack-spec.yaml`.
+2. If `backupPolicy.dataClasses` lists individual classes, check the list.
+   Include `database`, `photos`, and `large-media` once each. Keep the
+   other classes you need. Changing the group alone leaves that list
+   unchanged.
+3. Follow the [Photos setup steps](/guides/stackkits/use-cases/photos#set-it-up) to validate,
+   generate, apply, and verify the test kit.
 
-## Practice recovery before you import important data
+In the app, put a sample document in a named folder or a sample photo in a
+named album. Record the name, item count, and app version. Keep the original
+file elsewhere.
 
-1. Apply and verify the Basement Kit.
-2. Confirm that the primary data and backup roots are separate.
-3. Configure the repository and create a snapshot with the commands below.
-4. Restore that snapshot into isolated staging and review the result.
-5. Verify the services again after any activation. Verification after recovery matters as much as the snapshot.
+## Check what the next snapshot will include
 
-Repeat the exercise after material storage, workload, or release changes.
+Check your [installed StackKits version](/stackkits/reference/cli/version).
+Compare it with the **Lifecycle test** column in
+[Application delivery compatibility](/stackkits/reference/application-delivery-compatibility).
+The installer can recommend an earlier release. If the version or app
+differs, treat recovery on your installation as unverified.
 
-## Configure and check the repository
+Run the commands below in Bash from the applied kit's workspace. On first
+use, configure the local Kopia repository.
 
 ```bash
 stackkit backup configure --json
+```
+
+Check its status before each backup.
+
+```bash
 stackkit backup status --json
 ```
 
-The repository, source set, exclusions, and local custody are derived from the resolved plan. Do not point the command at an arbitrary volume or bypass owner custody.
+1. Check that `data.ready` is `true`. If a `data.warning` field appears,
+   stop and check which plan you applied.
+2. Review `data.coverage`. Compare `managedVolumeNames` and `applicationVolumes`
+   with the data you need. Check `excludePaths` and, when present,
+   `excludedDataClasses`. Stop if a required volume is missing or excluded.
+3. For Photos, confirm that the selected volumes include both the database
+   and original files. Check `data.coverage.dataClasses` for `database` and
+   `photos`. Stop if you cannot confirm both.
 
-### What a snapshot covers
+Coverage describes selected sources. If `applicationRecovery` or
+`offHostRecovery` says `unverified`, the status report cannot confirm that
+the app can read the restored data or that you can recover on another host.
 
-The plan's `backupPolicy.coverage` selects which classes of data the snapshot takes. There are three nested groups, and a stack with no subscription behind it resolves to `content`:
+## Take a new snapshot
 
-| Coverage | What it selects |
-| --- | --- |
-| `config` | Stack configuration, secret material, platform state, serverless configuration |
-| `content` | The above plus databases, user content, documents, and telemetry time series |
-| `media` | The above plus photo originals and large media |
-
-Media is chosen, never inherited. Photo and video libraries dominate a repository, so a first seed will not quietly pull one in: select `media` when you want it.
-
-The status output above reports the exact volumes and exclusions the applied configuration selected, which is the answer to "what will the next snapshot contain". The coverage group is what the plan asked for; the status output is what one applied configuration resolved to.
-
-## Create an idempotent snapshot
+Choose a time when the affected apps can be offline during the backup.
 
 ```bash
-stackkit backup run --operation-id before-upgrade-2026-08-11 --json
+stackkit backup run --json
 ```
 
-Store the returned content-addressed snapshot anchor with your verification evidence. Reusing the same operation ID returns the existing operation instead of creating an accidental duplicate.
+Check `data.snapshot.createdAt` against the time you took the backup. Save
+`data.id` and `data.operationId` together. The first is the snapshot anchor.
+Copy it in full, including its single `sha256:` prefix.
+
+<Warning>
+  Omit `--operation-id` for a new snapshot. StackKits generates a fresh ID.
+  Reuse an ID only to retry the same operation. A completed operation can
+  return the old snapshot even if you have changed files since then.
+</Warning>
 
 ## Restore into isolated staging
 
-```bash
-stackkit backup restore sha256:<snapshot-anchor-id> \
-  --owner-approve \
-  --operation-id restore-check-2026-08-11 \
-  --json
-```
+On the **test kit only**, rename the folder or album after taking the
+snapshot. Check that the new name appears in the app.
 
-This verifies and extracts the snapshot into CUE-owned staging. It does not replace live data. Review the returned restore-result ID before continuing.
-
-## Activate the verified restore
+As the owner, paste the snapshot anchor when prompted.
 
 ```bash
-stackkit backup restore activate sha256:<restore-result-id> \
-  --owner-approve \
-  --operation-id restore-activation-2026-08-11 \
-  --json
+read -r -p "Snapshot anchor including sha256: " snapshot_id
+stackkit backup restore "${snapshot_id:?Missing snapshot anchor}" --owner-approve --json
 ```
 
-Activation creates the required safety snapshot, switches the exact plan-owned volume set, restarts the runtime, and verifies the owner binding and services.
+Check that `data.snapshotAnchorId` matches the anchor you selected. Save the
+**new** `data.id` as the restore result and `data.operationId` as the staging
+operation. If the command fails or the IDs differ, stop.
 
-If activation is interrupted, recover the exact operation explicitly:
+Staging extracts the snapshot without replacing live volumes. The service
+checks still run against the current installation. On the test kit, the
+new name must still be visible. **Stop here** if you only want to test
+extraction.
 
-```bash
-stackkit backup restore recover restore-activation-2026-08-11 \
-  --owner-approve \
-  --rollback \
-  --json
-```
+## Activate the staged restore
 
 <Warning>
-  A successful backup is not recovery proof. Practice the staged restore with non-critical data before relying on the stack for irreplaceable files.
+  For practice, activate only on the test kit. Activation replaces live data
+  in the selected volumes and restarts services.
+  Changes since the snapshot can disappear from the app. Before you proceed,
+  check the app version and storage locations, preserve newer data separately,
+  and make sure you have the intended restore result.
 </Warning>
+
+Create and record an activation ID **before** starting the change. You need
+it even if the command stops before it prints a result.
+
+```bash
+activation_id="activate-$(date -u +%Y%m%d-%H%M%S)-${RANDOM}"
+printf '%s\n' "$activation_id"
+```
+
+In the same shell, paste the restore result from staging when prompted.
+
+```bash
+read -r -p "Restore result including sha256: " restore_id
+stackkit backup restore activate "${restore_id:?Missing restore result}" \
+  --owner-approve --operation-id "${activation_id:?Missing activation ID}" --json
+```
+
+Check that `data.status` is `activated` and `data.restoreResultId` matches
+the restore result. Save `data.safetySnapshotId`.
+
+## Recover an interrupted activation
+
+If activation stopped, use the activation ID you saved before the change.
+Do not start a second activation.
+
+```bash
+read -r -p "Saved activation ID: " saved_id
+stackkit backup restore recover "${saved_id:?Missing activation ID}" \
+  --owner-approve --rollback --json
+```
+
+Check `data.status`. If the interruption happened before the change committed,
+`recovered` means the previous volumes are back. After commit, recovery keeps
+the activated data and finishes the remaining work. In that case the result
+is `activated`.
+
+## Check the data in the app
+
+After a successful activation, sign in again. Check an older item and the
+most recent item you expect in the snapshot. On the test kit, the folder
+or album must have its **original name** again. Compare the count, download
+the original file, and check that it matches the copy you kept.
+
+If the app reports a database error, a count differs, or an original is
+missing, keep your independent copy. Pause imports and updates until you
+can account for the difference. Repeat the exercise after you change storage,
+apps, or versions.
