@@ -83,11 +83,16 @@ jobs:
               '--jq', '[.[].jobs[] | {id, name, status, conclusion, html_url, check_run_url, steps: [(.steps // [])[] | {name, conclusion}]}]'));
           } catch { note('Delivery jobs unreadable; known errors stay open.'); }
           const sideStep = 'Side publication failed (does not gate)';
-          const groupJobs = (jobs ?? []).filter(job => /(?:^| \/ )Deliver · ([^ /]+) \/ /.test(job.name || ''));
+          // One group lane, three job-name spellings (KombiverseLabs/.github product-delivery.yml): `Deliver · <group>` is the
+          // whole lane of `wait-mode: inline`, and `wait-mode: single-waiter` splits the same group into a stage-1
+          // `Deliver publish · <group>` (publish only) and a stage-3 `Deliver followers · <group>` (promote, smoke and async).
+          // A side publication fails in whichever stage ran its operation, so all three spellings name the lane here.
+          const LANE = /(?:^| \/ )Deliver(?: publish| followers)? · ([^ /]+) \/ /;
+          const groupJobs = (jobs ?? []).filter(job => LANE.test(job.name || ''));
           const sideGroups = new Set(groupJobs.filter(job => job.steps.some(step => step.name === sideStep && step.conclusion === 'success'))
-            .map(job => /Deliver · ([^ /]+) \/ /.exec(job.name)[1]));
+            .map(job => LANE.exec(job.name)[1]));
           const shipped = groupJobs.some(job => / Publish · [^/]+ \/ publish · /.test(job.name) && job.conclusion === 'success' &&
-            !sideGroups.has(/Deliver · ([^ /]+) \/ /.exec(job.name)[1]) &&
+            !sideGroups.has(LANE.exec(job.name)[1]) &&
             !job.steps.some(step => step.name === 'Run product-owned operation' && step.conclusion === 'skipped'));
           
           const tracked = process.env.RUN_EVENT === 'workflow_dispatch' && JSON.parse(process.env.TRACKED_WORKFLOWS || '[]').includes(WORKFLOW);
@@ -127,7 +132,7 @@ jobs:
                   // The workflow file names the child; the run's own name carries its version and commit.
                   let childWorkflow = '';
                   try { childWorkflow = gh('api', `repos/${found[1]}/actions/runs/${found[2]}`, '--jq', '.path // empty').trim().replace(/@.*$/, '').replace(/^.*\//, ''); } catch { /* another repository's run may be unreadable */ }
-                  const group = /(?:^| \/ )Deliver · ([^ /]+) \/ /.exec(job)?.[1] || job;
+                  const group = LANE.exec(job)?.[1] || job;
                   cause = { group, childRepository: found[1], childRun: `https://github.com/${found[1]}/actions/runs/${found[2]}`, childJob: found[3], childStep: found[4], childWorkflow: childWorkflow || found[1] };
                 }
               } catch { /* the reporter step still names the failure */ }
@@ -197,7 +202,7 @@ jobs:
             if (!jobs) return;
             const lanes = new Map();
             for (const job of jobs) {
-              const group = /(?:^| \/ )Deliver · ([^ /]+) \/ /.exec(job.name || '')?.[1];
+              const group = LANE.exec(job.name || '')?.[1];
               if (group) lanes.set(group, [...(lanes.get(group) || []), job]);
             }
             if (!lanes.size) return;
