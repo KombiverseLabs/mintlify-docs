@@ -6,8 +6,7 @@ Single source of truth for kombify's anonymous public documentation at
 `https://docs.kombify.io`: the published MDX tree, Mintlify navigation
 (`docs.json`), the positive publication allowlist (`public-safety-policy.json`)
 and the local and live gates. It owns no product code. Internal infrastructure
-and operator runbooks stay out; Simulate is reached through the kombify Cloud
-dashboard.
+and operator runbooks stay out.
 
 ## Repository Context
 
@@ -17,6 +16,7 @@ dashboard.
 | StackKits | Released kits, modules, workflows, CLI and MCP documentation. |
 | Homelab | Preview product boundary, operating modes, availability, release-bound API and `homelab api` CLI reference. |
 | SpeechKit | Released Windows beta, voice modes, Go framework. |
+| Apps | Cloud, AI Guide and Workbench, and Companion (`apps/`), in all six locales. |
 | Identity & Access | The identity boundary relevant to StackKits. |
 | Changelog | Customer-facing product updates. |
 
