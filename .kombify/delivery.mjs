@@ -2,6 +2,9 @@
 
 import { reportDeliveryFinding } from "./lib/delivery-report.mjs";
 import { childReleaseDisposition } from "./lib/delivery-failure-diagnostic.mjs";
+import { failureText } from "./lib/failure-report.mjs";
+import http from "node:http";
+import https from "node:https";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, realpathSync } from "node:fs";
@@ -402,10 +405,54 @@ function rateLimitWaitMs(response, body, attempt) {
   return 60_000 * 2 ** (attempt - 1);
 }
 
+// Node's one-use agent cannot borrow a pooled read socket or replay a write.
+// Connection: close alone would still allow the first write to borrow a socket
+// left idle while an earlier child ran. Keep the GitHub response/ACK contract.
+export function deliveryWriteRequest(url, options) {
+  return new Promise((resolve, reject) => {
+    const transport = new URL(url).protocol === "https:" ? https : http;
+    const request = transport.request(url, {
+      method: options.method,
+      headers: { ...options.headers, connection: "close" },
+      signal: options.signal,
+      agent: false,
+    }, (response) => {
+      // Start consuming immediately, including when a peer drops a partial ACK.
+      const body = (async () => {
+        const chunks = [];
+        for await (const chunk of response) chunks.push(chunk);
+        return Buffer.concat(chunks).toString("utf8");
+      })();
+      body.catch(() => {});
+      resolve({
+        status: response.statusCode,
+        ok: response.statusCode >= 200 && response.statusCode < 300,
+        headers: new Headers(response.headers),
+        text: () => body,
+      });
+    });
+    request.once("error", reject);
+    request.end(options.body);
+  });
+}
+
+function transportFailure(error) {
+  const causes = [];
+  const seen = new Set();
+  for (let cause = error; cause && !seen.has(cause); cause = cause.cause) {
+    seen.add(cause);
+    const fields = ["code", "errno", "syscall", "host", "hostname", "address", "port"]
+      .filter((key) => ["string", "number"].includes(typeof cause[key]))
+      .map((key) => `${key}=${cause[key]}`);
+    causes.push([cause.message ?? String(cause), ...fields].join(" "));
+  }
+  return failureText(causes.join("; cause: ")).replace(/[\r\n\x00-\x1f\x7f]/g, " ");
+}
+
 // `window` (optional) is the life of a GitHub App token: its require(phase, neededMs)
 // throws a named error before a request or a wait would end after it. Without it
 // the token is the job's own github.token, which lives as long as the job.
-async function githubRequest(token, url, options = {}, notFoundDeadline = 0, window = null) {
+async function githubRequest(token, url, options = {}, notFoundDeadline = 0, window = null, writeRequest = deliveryWriteRequest) {
   const method = options.method ?? "GET";
   const cached = method === "GET" ? conditionalReads.get(url) : undefined;
   let waited = 0;
@@ -414,7 +461,7 @@ async function githubRequest(token, url, options = {}, notFoundDeadline = 0, win
     let response;
     let bodyText = "";
     try {
-      response = await fetch(url, {
+      response = await (method === "GET" ? fetch : writeRequest)(url, {
         ...options,
         ...(method === "GET" && !options.signal ? { signal: AbortSignal.timeout(15_000) } : {}),
         headers: {
@@ -433,7 +480,10 @@ async function githubRequest(token, url, options = {}, notFoundDeadline = 0, win
     } catch (error) {
       // A thrown network error on an idempotent read is transient; writes stay
       // single-attempt because the request may already have taken effect.
-      if (method !== "GET") throw error;
+      if (method !== "GET") throw new Error(
+        `delivery.dispatch-outcome-unknown: GitHub API ${method} outcome unknown; write will not be repeated; ${transportFailure(error)}`,
+        { cause: error },
+      );
       if (attempt > TRANSIENT_READ_RETRIES) throw Object.assign(error, { transientRead: true });
       window?.require("read-retry", 5_000 * attempt);
       process.stdout.write(
@@ -482,7 +532,7 @@ async function githubRequest(token, url, options = {}, notFoundDeadline = 0, win
 // `tokenWindow` is passed only when GH_TOKEN is a GitHub App installation token
 // (one hour). Dispatch needs a usable credential, independently of how much
 // observation fits later. An acknowledged child is never dispatched again.
-export async function dispatchWorkflow(step, variables, { onAcknowledged, acknowledgedRunId, tokenWindow = null, waitMode = "inline" } = {}) {
+export async function dispatchWorkflow(step, variables, { onAcknowledged, acknowledgedRunId, tokenWindow = null, waitMode = "inline", writeRequest = deliveryWriteRequest } = {}) {
   if (!onAcknowledged && acknowledgedRunId === undefined) {
     fail("workflow dispatch requires the shared exact-child binding uploader");
   }
@@ -572,7 +622,7 @@ export async function dispatchWorkflow(step, variables, { onAcknowledged, acknow
   }
   const startedAt = Date.now();
   const workflowUrl = `https://api.github.com/repos/${owner}/${repository}/actions/workflows/${encodeURIComponent(workflow)}`;
-  const request = (url, options = {}, notFoundDeadline = 0) => githubRequest(token, url, options, notFoundDeadline, tokenWindow);
+  const request = (url, options = {}, notFoundDeadline = 0) => githubRequest(token, url, options, notFoundDeadline, tokenWindow, writeRequest);
   let runId = acknowledgedRunId;
   if (runId === undefined) {
     process.stdout.write(
@@ -968,6 +1018,7 @@ export async function runDeliveryOperation({ operation: selectedOperation, workf
     RELEASE_CONFIRM: process.env.RELEASE_CONFIRM ?? "",
     DELIVERY_ARTIFACT: requireString(process.env.DELIVERY_ARTIFACT, "DELIVERY_ARTIFACT"),
     DELIVERY_OPERATION: operation,
+    DELIVERY_BUILD_RUNNER: process.env.DELIVERY_BUILD_RUNNER ?? "hosted",
     DELIVERY_PLAN_DIGEST: process.env.DELIVERY_PLAN_DIGEST ?? "",
     DELIVERY_PLAN_RUN_ID: process.env.DELIVERY_PLAN_RUN_ID ?? "",
     DELIVERY_PLAN_REPOSITORY: process.env.DELIVERY_PLAN_REPOSITORY ?? "",
@@ -982,6 +1033,7 @@ export async function runDeliveryOperation({ operation: selectedOperation, workf
     SOURCE_REPOSITORY: process.env.SOURCE_REPOSITORY ?? config.repository_id ?? "",
     SOURCE_SHA: process.env.SOURCE_SHA ?? "",
   };
+  if (!["hosted", "fleet"].includes(variables.DELIVERY_BUILD_RUNNER)) fail("DELIVERY_BUILD_RUNNER must be hosted or fleet");
   deliveryOperationProfileKey(variables.DELIVERY_PROFILE);
 
   const groups = Array.isArray(config.groups) ? config.groups : [];
