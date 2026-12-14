@@ -149,6 +149,8 @@ if (-not $SkipPreview) {
     if (-not (Test-Path -LiteralPath $mintCli -PathType Leaf)) {
         throw "Locked Mint CLI is missing; run mise run ci:bootstrap"
     }
+    # The locked `mint validate` strict-prebuild library path, without its updater.
+    # See mint-local.mjs; validation and preview never fetch release inputs.
     # `mint validate` rather than `mint broken-links`.
     #
     # broken-links does not resolve root-relative targets against this
@@ -168,7 +170,7 @@ if (-not $SkipPreview) {
     # five conflict markers that had been committed into cloud-kit.mdx and
     # shipped live. Verified both directions - injecting a conflict marker
     # makes `mint validate` exit 1, and removing it exits 0.
-    & node $mintCli validate
+    & node (Join-Path $PSScriptRoot "mint-local.mjs") validate
     if ($LASTEXITCODE -ne 0) {
         throw "Mintlify build validation failed"
     }

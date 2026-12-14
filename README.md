@@ -169,7 +169,7 @@ mise run local:e2e
 | `mise run dev` | Install the locked CLI and start the local Mintlify preview. |
 | `mise run check` | Locale checks, positive scope, navigation, content and local links. |
 | `mise run ci:async` / `mise run local:e2e` | Offline policy, navigation, content and internal-link checks, locked `mint validate`, and local HTTP preview smoke. Requires `ci:bootstrap` beforehand. |
-| `mise run ci:external-links` | Networked registered-destination checks; writes `.cache/external-links/evidence.json` and fails on any non-pass. Also runs in `delivery.yml` on each candidate. |
+| `mise run ci:external-links` | Networked registered-destination checks; writes `.cache/external-links/evidence.json` and fails on any non-pass. Also runs in `delivery.yml` on `workflow_dispatch` for `main`; zero eligible destinations fail. |
 | `mise run remote:public-safety` | Deployed route and projection matrix. |
 | `mise run postlive:wait-exact-live` | Wait for a successful native `main` deployment at exact `SOURCE_SHA`. |
 | `scripts/check-stackkits-release-truth.ps1` | Installer commands on the current public release, no stale lifecycle wording. |
@@ -221,10 +221,21 @@ bd update <id> --claim
 bd close <id>
 ```
 
-The Mint CLI also needs its separately downloaded client bundle under
-`~/.mintlify/mint`; `ci:bootstrap` installs only the locked npm closure. A
-networkless run without that bundle fails at Mint validation. Preparing and
-binding that bundle for the signed suite is a separate suite-adapter input.
+`ci:bootstrap` installs the locked npm closure and runs `mint:prepare` to fetch
+only the release bytes pinned in `scripts/mint-client-pin.json`. The pin selects
+client 0.0.3287, the compatibility map maximum for CLI 4.2.684 (range
+0.0.3210–0.0.3287), and binds the client archive and exact version-map bytes by
+SHA-256 and size. Missing or changed inputs fail closed.
+
+`ci:async` installs from the offline npm cache and uses `scripts/mint-local.mjs`
+for the locked CLI's strict MDX prebuild and preview runtime. Both paths verify
+the prepared release inputs in `~/.mintlify` and never run Mint's network-only
+updater. The signed-suite adapter fetches and verifies those inputs before any
+candidate code runs, binds them into its read receipt, and restores them into
+the isolated HOME before confinement. Use `mise run mint:prepare` explicitly
+before offline work outside that suite. No package lock or node_modules patch
+is involved. The local smoke allows 180 seconds per cold SSR request and a
+600-second startup window.
 
 `ci:async` never runs external-link probes; it names `ci:external-links` as
 the separate coverage owner. External evidence records its source SHA, UTC start

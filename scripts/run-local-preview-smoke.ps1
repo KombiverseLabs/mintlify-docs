@@ -2,7 +2,8 @@
 param(
     [string]$RepoRoot,
     [string]$PolicyPath,
-    [ValidateRange(30, 300)][int]$StartupTimeoutSeconds = 180
+    [ValidateRange(30, 900)][int]$StartupTimeoutSeconds = 600,
+    [ValidateRange(8, 600)][int]$RequestTimeoutSeconds = 180
 )
 
 Set-StrictMode -Version Latest
@@ -64,7 +65,8 @@ function Get-HttpResponse {
     $handler = [System.Net.Http.HttpClientHandler]::new()
     $handler.AllowAutoRedirect = $false
     $client = [System.Net.Http.HttpClient]::new($handler)
-    $client.Timeout = [TimeSpan]::FromSeconds(8)
+    # Cold Mint SSR includes the complete navigation; allow the first render.
+    $client.Timeout = [TimeSpan]::FromSeconds($RequestTimeoutSeconds)
     $response = $null
     try {
         $response = $client.GetAsync($Uri).GetAwaiter().GetResult()
@@ -82,7 +84,7 @@ function Get-HttpResponse {
 $port = Get-FreeTcpPort
 $baseUrl = "http://127.0.0.1:$port"
 $node = (Get-Command "node" -ErrorAction Stop).Source
-$mintCli = Join-Path $RepoRoot "node_modules/mint/index.js"
+$mintCli = Join-Path $RepoRoot "scripts/mint-local.mjs"
 if (-not (Test-Path -LiteralPath $mintCli -PathType Leaf)) {
     throw "Locked Mint CLI is missing; run mise run ci:bootstrap"
 }
@@ -93,7 +95,7 @@ $process = $null
 try {
     $startParameters = @{
         FilePath = $node
-        ArgumentList = @("`"$mintCli`"", "dev", "--no-open", "--port", [string]$port)
+        ArgumentList = @("`"$mintCli`"", "dev", "--port", [string]$port)
         WorkingDirectory = $RepoRoot
         RedirectStandardOutput = $stdoutLog
         RedirectStandardError = $stderrLog

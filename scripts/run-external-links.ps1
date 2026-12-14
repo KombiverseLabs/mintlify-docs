@@ -33,7 +33,7 @@ foreach ($script in @('check-stackkits-external-links.ps1', 'check-product-docs-
 }
 
 $failed = @($results | Where-Object { $_.result -eq 'FAIL' }).Count
-$overall = if ($failed -or @($checks | Where-Object { $_.result -ne 'PASS' }).Count) { 'FAIL' } else { 'PASS' }
+$overall = if ($results.Count -eq 0 -or $failed -or @($checks | Where-Object { $_.result -ne 'PASS' }).Count) { 'FAIL' } else { 'PASS' }
 $evidence = [ordered]@{
     schema = 'kombify.docs.external-links.v1'
     source_sha = $sourceSha
