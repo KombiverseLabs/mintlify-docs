@@ -41,7 +41,6 @@ export const REQUIRED_ASSETS = [
   "SpeechKit-Setup.exe",
   "SpeechKit-macOS-arm64.zip",
   "UNSIGNED-MACOS-RELEASE.txt",
-  "UNSIGNED-WINDOWS-RELEASE.txt",
 ];
 
 const TAG_PATTERN = /^v\d+\.\d+\.\d+$/;
@@ -70,6 +69,9 @@ export function buildSnapshot(release, now = new Date()) {
     throw new Error(`release published_at must be an ISO timestamp, got ${JSON.stringify(release?.published_at)}`);
   }
   const assets = (release.assets ?? []).map((asset) => String(asset?.name ?? "")).sort();
+  if (assets.includes("UNSIGNED-WINDOWS-RELEASE.txt")) {
+    throw new Error(`${tag} offers an unsigned Windows release; the installer must be signed`);
+  }
   const missing = REQUIRED_ASSETS.filter((name) => !assets.includes(name));
   if (missing.length > 0) {
     throw new Error(`${tag} is missing required published assets: ${missing.join(", ")}`);
@@ -131,6 +133,9 @@ function readSnapshot(repoRoot) {
   }
   if (snapshot.releaseUrl !== releaseUrl(snapshot.tag)) {
     throw new Error(`${SNAPSHOT_PATH} releaseUrl does not match its tag`);
+  }
+  if ((snapshot.assets ?? []).includes("UNSIGNED-WINDOWS-RELEASE.txt")) {
+    throw new Error(`${SNAPSHOT_PATH} offers an unsigned Windows release`);
   }
   const missing = REQUIRED_ASSETS.filter((name) => !(snapshot.assets ?? []).includes(name));
   if (missing.length > 0) {

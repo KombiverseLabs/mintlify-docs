@@ -33,21 +33,23 @@ The StackKits tab is broadest and includes kit pages, decision/rollout guides, u
 
 `docs.json` contains the Mintlify schema reference, brand properties, visual configuration, navigation, logo/assets, navbar, contextual actions, and footer links. It also contains external destinations such as the dashboard and community links. Treat these as site configuration—not proof that a linked external service has a particular runtime capability.
 
-The repository has no application package manifest. [`mise.toml`](../mise.toml) supplies Node 24 and the task interface for local preview and validation.
+[`mise.toml`](../mise.toml) supplies the task interface. `package.json` and
+`package-lock.json` commit the exact Mint CLI dependency closure; Mint uses Node 24.
 
 ## Local checks
 
-Use `mise.toml` as the task authority:
-
 | Command | Current checkout-backed behavior |
 | --- | --- |
-| `mise run dev` | Runs `npx mint@latest dev` for a local Mintlify preview. |
-| `mise run check` | Runs `scripts/run-local-e2e.ps1 -SkipMintCli`; checks parseable `docs.json`, navigation MDX targets, and configured logo/favicon assets. |
-| `mise run local:e2e` | Runs the same script without the skip flag, then invokes `npx -y mint@latest broken-links`. |
+| `mise run ci:bootstrap` | Networked frozen install of the locked Mint CLI, without lifecycle hooks. |
+| `mise run dev` | Starts the installed, locked Mintlify local preview. |
+| `mise run check` | Locale, public-safety, navigation, content and internal-link checks, without preview. |
+| `mise run ci:async` / `mise run local:e2e` | Offline docs gate, locked `mint validate`, and local HTTP preview smoke; requires bootstrap before confinement. |
+| `mise run ci:external-links` | Separate networked registered-destination checks with JSON evidence; any non-pass fails. Runs in `delivery.yml` for candidates. |
 
-`scripts/run-local-e2e.ps1` is intentionally small and deterministic: it reads `docs.json`, recursively gathers `pages` from navigation tabs/groups, fails for missing targets, confirms configured assets, and optionally runs the Mintlify CLI. It does not itself prove all policy claims described in the README.
-
-> **Watch for documentation drift:** `README.md` and `STATUS.md` describe a pinned Mintlify version and broader public-safety/local-link gates, but the current `mise.toml` and script use `mint@latest` and only show navigation/asset checks plus optional Mintlify broken-link validation. Document current behavior from the checkout; raise discrepancies for reconciliation instead of silently asserting the broader behavior.
+The offline gate prints the external coverage owner, `ci:external-links`. It
+performs no external link requests. The external task retains its bounded
+registered-literal coverage and writes `.cache/external-links/evidence.json`;
+Delivery uploads that evidence, including failures.
 
 ## Change workflow
 

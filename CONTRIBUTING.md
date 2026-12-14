@@ -5,7 +5,7 @@
 2. Write and register English pages only: add each new page to the `en` branch
    of `docs.json`. Do not write or edit translations; they are generated and
    delivered by pull request (see README, Localization).
-3. Run `mise run check`, then `mise run local:e2e` (real HTTP preview gate).
+3. Run `mise run check`. For scoped acceptance, prepare with networked `mise run ci:bootstrap`, then run offline `mise run ci:async` (including the local HTTP preview). Registered external destinations are checked separately by `mise run ci:external-links` and by `delivery.yml`.
 4. Open a pull request.
 
 ## Public-only rule

@@ -146,7 +146,7 @@ function Get-PublishedExternalLiterals {
 }
 
 function Invoke-RegisteredExternalCheck {
-    param([string]$RepoRoot, [string[]]$Candidates, [string]$Prefix, [int]$TimeoutSeconds)
+    param([string]$RepoRoot, [string[]]$Candidates, [string]$Prefix, [int]$TimeoutSeconds, [System.Collections.Generic.List[object]]$Results)
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path.TrimEnd('/','\')
     $registry = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($candidate in $Candidates) {
@@ -175,6 +175,8 @@ function Invoke-RegisteredExternalCheck {
         foreach ($target in ($targets | Sort-Object)) {
             $checked++
             $uri = [uri]$target
+            $status = $null
+            $failureClass = $null
             # One deadline per destination, including all redirect hops.
             $deadline = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds($TimeoutSeconds))
             try {
@@ -185,13 +187,13 @@ function Invoke-RegisteredExternalCheck {
                         $response = $client.SendAsync($request, [Net.Http.HttpCompletionOption]::ResponseHeadersRead, $deadline.Token).GetAwaiter().GetResult()
                         $status = [int]$response.StatusCode
                         if ($status -in @(301,302,303,307,308)) {
-                            if ($hop -eq 5 -or $null -eq $response.Headers.Location) { throw 'Invalid redirect chain' }
+                            if ($hop -eq 5 -or $null -eq $response.Headers.Location) { $failureClass = 'redirect'; throw 'Invalid redirect chain' }
                             $next = [uri]::new($uri, $response.Headers.Location)
-                            if (-not (Get-ExternalTargetKey $next.AbsoluteUri)) { throw 'Unsafe redirect' }
+                            if (-not (Get-ExternalTargetKey $next.AbsoluteUri)) { $failureClass = 'redirect'; throw 'Unsafe redirect' }
                             $uri = $next
                             continue
                         }
-                        if ($status -lt 200 -or $status -ge 300) { throw "HTTP $status" }
+                        if ($status -lt 200 -or $status -ge 300) { $failureClass = 'http'; throw "HTTP $status" }
                         Write-Host "${Prefix}_external_link: HTTP $status $(([uri]$target).GetLeftPart([UriPartial]::Path))"
                         break
                     }
@@ -200,10 +202,24 @@ function Invoke-RegisteredExternalCheck {
             }
             catch {
                 $failed++
+                if (-not $failureClass) {
+                    $failureClass = if ($deadline.IsCancellationRequested) { 'timeout' } else { 'transport' }
+                }
                 # Exceptions and redirect locations may contain signed query credentials.
                 Write-Host "${Prefix}_external_link_failed: $(([uri]$target).GetLeftPart([UriPartial]::Path)) (HTTP, transport or redirect failure)"
             }
-            finally { $deadline.Dispose() }
+            finally {
+                if ($null -ne $Results) {
+                    $Results.Add([pscustomobject]@{
+                        check = $Prefix
+                        destination = ([uri]$target).GetLeftPart([UriPartial]::Path)
+                        final_status = if (-not $failureClass -or $failureClass -eq 'http') { $status } else { $null }
+                        failure_class = $failureClass
+                        result = if ($failureClass) { 'FAIL' } else { 'PASS' }
+                    })
+                }
+                $deadline.Dispose()
+            }
         }
     }
     finally { $client.Dispose(); $handler.Dispose() }

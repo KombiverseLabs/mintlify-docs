@@ -31,6 +31,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  external-links:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    name: Check external destinations (independent of publication)
+    runs-on: ubuntu-24.04
+    # Allow every original per-destination deadline to finish and retain evidence.
+    timeout-minutes: 6
+    steps:
+      - name: Check out exact caller source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: ci:external-links (registered HTTP destinations)
+        # Same command as the mise task; use the runner's existing pwsh/Node
+        # rather than installing a second toolchain for a few HEAD requests.
+        shell: pwsh
+        run: ./scripts/run-external-links.ps1
+
+      - name: Upload external-links evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: docs-external-links-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/external-links/evidence.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
   delivery:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     name: Compile exact plan and execute selected profile

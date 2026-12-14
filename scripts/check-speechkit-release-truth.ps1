@@ -23,15 +23,20 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $errors = [System.Collections.Generic.List[string]]::new()
 
 $speechKitFiles = @(
-    if (Test-Path -LiteralPath (Join-Path $repoRoot "speechkit") -PathType Container) {
-        Get-ChildItem -LiteralPath (Join-Path $repoRoot "speechkit") -File -Filter "*.mdx" |
-            Sort-Object FullName
+    foreach ($locale in @('', 'de', 'es', 'zh-Hans', 'hi', 'ar')) {
+        $directory = Join-Path $repoRoot ($locale + '/speechkit').TrimStart('/')
+        if (Test-Path -LiteralPath $directory -PathType Container) {
+            Get-ChildItem -LiteralPath $directory -File -Filter '*.mdx' | Sort-Object FullName
+        }
     }
 )
 foreach ($file in $speechKitFiles) {
     $relative = $file.FullName.Substring($repoRoot.Length).TrimStart("\", "/").Replace("\", "/")
     $content = Get-Content -LiteralPath $file.FullName -Raw
 
+    if ($content -match 'UNSIGNED-WINDOWS-RELEASE\.txt') {
+        $errors.Add("$relative offers the obsolete unsigned Windows notice; the installer is signed") | Out-Null
+    }
     if ($content -match '(?i)releases/download/v\d') {
         $errors.Add("$relative pins a download URL to one release; use releases/latest/download/") | Out-Null
     }

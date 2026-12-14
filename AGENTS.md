@@ -54,7 +54,10 @@ navigation source of truth; pages are MDX files.
 ## Verification
 
 Run applicable cheap checks for the changed source. Hosted acceptance belongs
-to M13; use `mise run local:e2e` only when that acceptance is in scope. Publish
+to M13; use `mise run ci:async` / `mise run local:e2e` only when that acceptance is
+in scope. This gate is offline: prepare the locked CLI with `ci:bootstrap` before
+confinement. External destinations belong to the networked `ci:external-links`
+task in `delivery.yml`, with JSON evidence and a non-zero exit on any non-pass. Publish
 through the workspace session publisher; the merge batch handles source PRs,
 and the trusted validator checks the exact tree before native `main` advances.
 

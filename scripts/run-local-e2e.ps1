@@ -2,7 +2,6 @@
 param(
     [Alias("SkipMintCli")]
     [switch]$SkipPreview,
-    [switch]$SkipExternalLinks,
     [string]$Sha = $env:LOCAL_E2E_SHA
 )
 
@@ -144,12 +143,7 @@ Write-Host "navigation_pages: $($pages.Count)"
 & (Join-Path $PSScriptRoot "check-homelab-public-boundary.ps1")
 & (Join-Path $PSScriptRoot "check-code-example-relevance.ps1")
 
-if (-not $SkipExternalLinks) {
-    & (Join-Path $PSScriptRoot "check-stackkits-external-links.ps1")
-    & (Join-Path $PSScriptRoot "check-product-docs-external-links.ps1")
-} else {
-    Write-Host "external_links: skipped"
-}
+Write-Host "external_links: owned by ci:external-links"
 
 if (-not $SkipPreview) {
     if (-not (Test-Path -LiteralPath $mintCli -PathType Leaf)) {

@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([string]$RepoRoot = (Join-Path $PSScriptRoot ".."))
+param(
+    [string]$RepoRoot = (Join-Path $PSScriptRoot ".."),
+    [System.Collections.Generic.List[object]]$Results
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
@@ -14,4 +17,4 @@ $destinations = @(
 )
 
 . (Join-Path $PSScriptRoot "lib/registered-external-targets.ps1")
-Invoke-RegisteredExternalCheck -RepoRoot $RepoRoot -Candidates $destinations -Prefix "stackkits" -TimeoutSeconds 15
+Invoke-RegisteredExternalCheck -RepoRoot $RepoRoot -Candidates $destinations -Prefix "stackkits" -TimeoutSeconds 15 -Results $Results

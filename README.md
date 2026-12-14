@@ -157,6 +157,7 @@ Disabling Mintlify telemetry also disables collection of page feedback. See
 ```powershell
 mise install
 mise run check
+mise run ci:bootstrap # networked preparation, before offline acceptance
 mise run local:e2e
 ```
 
@@ -167,14 +168,15 @@ mise run local:e2e
 | `mise run ci:bootstrap` | Frozen npm install of the committed CLI closure, without lifecycle hooks. |
 | `mise run dev` | Install the locked CLI and start the local Mintlify preview. |
 | `mise run check` | Locale checks, positive scope, navigation, content and local links. |
-| `mise run local:e2e` | `mint validate` plus allowed and forbidden routes over real local HTTP for scoped acceptance. |
+| `mise run ci:async` / `mise run local:e2e` | Offline policy, navigation, content and internal-link checks, locked `mint validate`, and local HTTP preview smoke. Requires `ci:bootstrap` beforehand. |
+| `mise run ci:external-links` | Networked registered-destination checks; writes `.cache/external-links/evidence.json` and fails on any non-pass. Also runs in `delivery.yml` on each candidate. |
 | `mise run remote:public-safety` | Deployed route and projection matrix. |
 | `mise run postlive:wait-exact-live` | Wait for a successful native `main` deployment at exact `SOURCE_SHA`. |
 | `scripts/check-stackkits-release-truth.ps1` | Installer commands on the current public release, no stale lifecycle wording. |
-| `scripts/check-stackkits-external-links.ps1` | Optional registered StackKits destinations actually offered as publishable literals. |
+| `scripts/check-stackkits-external-links.ps1` | Registered StackKits destinations offered as publishable literals; owned by `ci:external-links`. |
 | `scripts/check-speechkit-release-truth.ps1` | Validate offered SpeechKit claims and mutable download links; check existing generated release blocks. |
 | `scripts/check-homelab-public-boundary.ps1` | Validate existing generated references against one release and source SHA; reject private API operations. |
-| `scripts/check-product-docs-external-links.ps1` | Optional registered Homelab and SpeechKit destinations actually offered as publishable literals. |
+| `scripts/check-product-docs-external-links.ps1` | Registered Homelab and SpeechKit destinations offered as publishable literals; owned by `ci:external-links`. |
 | `scripts/check-code-example-relevance.ps1` | Executable and structured examples only on pages with a topic-specific workflow or configuration. |
 | `scripts/render-api-surface-reference.mjs` | Render a release's OpenAPI and `api-surface.json` into the API and CLI reference; `--check` reports drift. |
 
@@ -219,7 +221,19 @@ bd update <id> --claim
 bd close <id>
 ```
 
-The external checks retain their six/ten destination registries as a bounded
+The Mint CLI also needs its separately downloaded client bundle under
+`~/.mintlify/mint`; `ci:bootstrap` installs only the locked npm closure. A
+networkless run without that bundle fails at Mint validation. Preparing and
+binding that bundle for the signed suite is a separate suite-adapter input.
+
+`ci:async` never runs external-link probes; it names `ci:external-links` as
+the separate coverage owner. External evidence records its source SHA, UTC start
+and finish, each destination's final HTTP status or failure class, eligible and
+failed counts, and overall result. A failure exits non-zero without retries.
+Delivery uploads the evidence even when a destination fails. Its external-links
+job fails red independently; publication has no dependency on that job.
+
+The external checks retain their six/nine destination registries as a bounded
 coverage scope, not required content. They HEAD only exact registered HTTPS
 literals offered in non-ignored MDX or `docs.json` href values; no offered
 registered destinations succeeds with `checked: 0`. Fragments are removed;
