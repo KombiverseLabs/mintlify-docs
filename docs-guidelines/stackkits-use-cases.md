@@ -27,9 +27,9 @@ operational evidence out of the published pages.
 | What does this part do? | One reusable reference per independently useful app under `stackkits/apps/` | [Immich](../stackkits/apps/immich.mdx) |
 | What do I tap? | [Client setup guide](client-setup-guides.md) under the intent | [Phone backup](../guides/stackkits/use-cases/photos/phone-backup.mdx) |
 | Which parts work together? | Name the default, alternatives and optional extensions in the guide. Link the module and its data sources. | [Photo frame](../stackkits/dashboard-modules/photo-frame.mdx) |
-| Who can see this? | Show the smallest safe change, a second viewer check and how to undo it. | [Share one album](../guides/stackkits/use-cases/photos/share-album.mdx) |
-| What can I ask before connecting an account? | Show a planning question, what to compare the answer with and who approves a change. | [Companion for Photos](../guides/stackkits/use-cases/photos/companion.mdx) |
-| How can I tell whether my data is safe? | A task page under the intent for a distinct decision or failure | [Check a photo backup](../guides/stackkits/use-cases/photos/check-backup.mdx) |
+| Who can see this? | Show the smallest safe change, a second viewer check and how to undo it. | [Share one album](../guides/stackkits/use-cases/photos/phone-backup.mdx#immich-albums) |
+| What can I ask before connecting an account? | Show a planning question, what to compare the answer with and who approves a change. | [Companion for Photos](../guides/stackkits/use-cases/photos/architecture/agents.mdx) |
+| How can I tell whether my data is safe? | An in-place app task with a link to recovery for the operator | [Check a photo backup](../guides/stackkits/use-cases/photos/phone-backup.mdx#immich-backup) |
 
 The templates below own the public page structure. Use the same URLs when
 updating an existing page. Keep linked headings stable, especially
@@ -47,84 +47,120 @@ new interactive guide a distinct progress ID shared by its translations.
 
 ### Use-case guide
 
-Use **one word** per group and sidebar label in the use-case branch, including
-the use case itself. Localize the label, keep slugs stable and write descriptive
-page titles. Put everyday tasks first. Reserve the last nested group for
-**Technology** (**Technik** in German). Keep the landing page short enough
-to find the first action and its check together. Keep the existing setup
-anchor as the handoff to the operator.
+Draft and review the English experience first. Translate only after the owner
+accepts the English content and navigation. Keep existing translations in place
+during review. Use one word per sidebar entry. Keep the intent root, each
+app and the shared **Technology** group directly accessible in that order.
 
-Copy [Photos](../guides/stackkits/use-cases/photos.mdx) for the responsive
-layout. The checkboxes are a local self-check. They read no account data,
-save no state and make no claim about the server.
+The [Photos overview](../guides/stackkits/use-cases/photos.mdx) shows a
+recognisable result and the path to it. Let an existing user pick the app
+shown at sign-in. Give a new user one recommendation, its advantage and a
+reason to prefer the alternative. Check availability against the released
+runtime and the lifecycle evidence for that app. Use the status terms in
+the [overview](../guides/stackkits/use-cases/overview.mdx). Keep the app
+comparison here. Changing guides never transfers a library.
+
+Give each provider a stable page. Keep its tasks in place, as in
+[Immich](../guides/stackkits/use-cases/photos/phone-backup.mdx) and
+[Ente](../guides/stackkits/use-cases/photos/ente.mdx). Each task needs an
+action, a visible result and help for a likely failure. Use a button for
+a local tab. Use an ordinary link for another page. Put store links,
+permissions, recovery advice and Companion prompts where readers need them.
+Keep the operator handoff at the existing setup anchor.
+
+Use this structure for one app. Give each tab and panel a unique ID.
+Keep the native MDX visible without JavaScript. Put a client wizard and
+its existing progress ID inside the first panel if the task needs one.
 
 ```mdx
 ---
-title: "[What the reader wants to do]"
-description: "[Everyday result and who controls it]"
-sidebarTitle: "[Intent]"
+title: "[Application]"
+description: "[What people can do in this app]"
+sidebarTitle: "[App]"
 mode: "wide"
-keywords: ["[Goal]", "[App]", "[Search term]"]
 ---
 
-<div className="sk-case not-prose">
-<div className="sk-grid">
-<div className="sk-box">
-<div className="sk-head"><strong>[Try one item]</strong><a href="/client-task">[Connect a device]</a></div>
-<label><input type="checkbox" /><span>[Check access.]</span></label>
-<label><input type="checkbox" /><span>[Try a small reversible action.]</span></label>
-<label><input type="checkbox" /><span>[Confirm the result independently.]</span></label>
-<div className="sk-hint">Mark each step yourself. This page cannot read your data.</div>
-<div className="sk-done" role="status">[What to check next.]</div>
+import { UseCaseGuide } from "/snippets/use-case-guide.jsx";
+
+<div id="example-guide" className="uc not-prose uc-guide">
+<UseCaseGuide id="example-guide" />
+<div className="uc-taskbar" role="tablist" aria-label="App tasks">
+<button type="button" id="tab-connect" role="tab" data-uc-tab="" aria-controls="connect">Connect</button>
+<button type="button" id="tab-share" role="tab" data-uc-tab="" aria-controls="share">Share</button>
 </div>
-<div className="sk-box">
-<div className="sk-head"><strong>What would you like to do?</strong></div>
-<div className="sk-task"><a href="/task">[Share one item]</a></div>
-<div className="sk-task"><a href="/check">[Check a backup]</a></div>
-</div>
+
+<div data-uc-panel="" id="connect" role="tabpanel" aria-labelledby="tab-connect" tabIndex="0">
+<div className="uc-heading" role="heading" aria-level="2">[First action]</div>
+<p>[Official download, illustrated steps and exact control labels]</p>
+<div className="uc-ok">[Expected result on a second device]</div>
+<div className="uc-disclosure">
+<button type="button" className="uc-summary" aria-expanded="true">[Symptom]</button>
+<div className="uc-answer"><p>[First safe check and handoff]</p></div>
 </div>
 </div>
 
-[Give one limit or precaution before the next action.]
-
-## Set it up
-
-[What an existing user needs and where to find the app.]
-
-[Set up the server](/configuration) · [Technology](/architecture)
+<div data-uc-panel="" id="share" role="tabpanel" aria-labelledby="tab-share" tabIndex="0">
+<div className="uc-heading" role="heading" aria-level="2">[Sharing action]</div>
+<p>[Illustrate who sees what, verify with another account and explain how to revoke access.]</p>
+</div>
+</div>
 ```
+
+Follow the [client image policy](client-setup-guides.md). Use a labelled
+process diagram and official instructions when no verified screenshot is
+available. Use local project marks next to the services they identify.
+The platform marks in the Photos example come from Simple Icons 11.15.0
+(CC0). Trademarks belong to the respective projects.
+
+For a Companion example, copy the Kubi quote and copy button from
+[Immich Backup](../guides/stackkits/use-cases/photos/phone-backup.mdx#immich-backup).
+Say what is sent, who approves a change and how to verify the result.
+Link to the provider’s official instructions, support, source and ways to
+contribute. Identify voluntary purchases.
+
+Verify both themes on desktop and phone in Mintlify. Check each tab, arrow
+keys, browser history and old deep links. Switching tasks must preserve
+the current step and choices. Check the zoom, visible failure advice and
+copied text. A tab must never open another page or scroll down to a section.
 
 ### Technology
 
-Use `guides/stackkits/use-cases/<intent>/architecture.mdx` as the group
-root. Like [Photos](../guides/stackkits/use-cases/photos/architecture.mdx),
-show the user goal, success test and limits, the layer responsibilities
-and a linked component index. L1 supplies host prerequisites. Identify what
-the selection binds in L2 and installs in L3. Name any actual host changes.
+Use the same page titles, sidebar labels and order for every use case.
+Keep the shared root at `guides/stackkits/use-cases/<intent>/architecture.mdx`.
+The title is **Technology**. Put individual references under their component.
+Keep provider details, questions and use-case names out of category titles.
 
-Create one page per applicable subject under `<intent>/architecture/`.
-Use the following checklist to choose the pages. A row is a reader's
-decision or check. Keep reusable app and module references in their original
-location and link them from the relevant page.
+Start with a linked map, as in [Photos](../guides/stackkits/use-cases/photos/architecture.mdx).
+Show host requirements at L1, StackKit services at L2 and application options
+at L3. Separate installed services from possible configurations. Make the
+index follow this order. Retain the existing `interfaces` slug for **Clients**.
 
-| Sidebar | Question for the page |
+| Title | Show first |
 | --- | --- |
-| Applications | Which app is selected, which alternatives replace it and which extensions are optional? |
-| Runtime | Which containers, jobs, databases, caches and workers run, and with what resources? |
-| Configuration | Which template, defaults, settings, first owner, secret handling and plan checks apply? |
-| Networking | Which address, DNS, proxy, TLS, internal port and remote access rule apply? |
-| Access | What enforces identity, SSO, isolation, sharing and denial after revocation? |
-| Agents | Which skill, connector, API or automation is available, who consents and what can it change? |
-| Interfaces | What do the client, browser, display and widgets show on first use? |
-| Dashboard | Which module, adapters, binding and authorized agent actions work for this viewer? |
-| Storage | Which volumes survive removal, what is excluded and what proves recovery? |
-| Maintenance | How are monitoring, upgrades, migration limits, rollback and retests checked? |
+| Applications | Logos, default, alternatives and optional add-ons |
+| Runtime | Service dependencies, jobs, databases, workers and resource needs |
+| Configuration | Template, plan, installation and first owner |
+| Networking | Service addresses, DNS, proxy, TLS, internal ports and remote access |
+| Access | Identity, app access, sharing and denial after revocation |
+| Agents | Skills, connectors, consent and allowed actions |
+| Clients | Supported platforms, app downloads, web access and actual service addresses |
+| Dashboard | Modules, sources, visibility, controls and permissions |
+| Storage | Data paths, coverage, exclusions and recovery |
+| Maintenance | Health, upgrades, migration limits and recovery checks |
 
-Use a short role table or data path and a **Check** section. Show one action,
-an observable result and the first safe response to failure. Link the task
-and the index. Keep commands on the page where the operator needs them.
-Check the released flags and keep each inline example approval scoped to
-that exact command and path in `scripts/check-code-example-relevance.ps1`.
+Start each topic with a useful visual. Follow it with **Components** and
+**Check**. Give a concrete action, an observable result and a safe response
+to failure. Explain any missing capability. Keep commands and their exact
+approvals in the relevant operator topic and `scripts/check-code-example-relevance.ps1`.
+
+For [Clients](../guides/stackkits/use-cases/photos/architecture/interfaces.mdx),
+put platform marks and provider-specific destinations first. Distinguish
+Android, iOS, web, macOS, Windows and Linux. Label browser access separately
+from a native download. Verify official stores and installation-specific
+endpoints. Show where the service appears in kombify, what a dashboard can
+display, and which actions require opening the app. A store listing never
+proves rollout on a household’s kit.
+
 
 For [Dashboard](../guides/stackkits/use-cases/photos/architecture/dashboard.mdx),
 compare one and multiple connected sources. Identify what can actually be
@@ -208,11 +244,11 @@ instead of recreating the interactive steps here.
   and a reusable reference if it has separate settings or failure modes.
 - A new adapter for an existing module changes its connections and checks.
   Test one, several, missing and revoked sources. Explain whether a selection
-  survives a reconnect. A new task needs its own page only if the actions differ.
+  survives a reconnect. Keep related tasks together on the app page.
 - A new independent user goal needs an intent entry, a guide and a first
   task. Background services belong in context unless someone operates them.
 - Recheck linked pages, search terms, links into headings, navigation and
-  translated copies in every served locale. Keep generated references intact.
+  translated copies in every served locale after English approval. Keep generated references intact.
   Try starting from the overview, an app name and a direct task link.
   Check the first useful action and the return path from each. Verify live
   navigation and search after publication.

@@ -86,7 +86,8 @@ export const ClientSetupGuide = ({ id, labels, locale = 'en', checks = [] }) => 
     };
     const followHash = () => {
       if (window.location.hash) reveal(window.location.hash);
-      else select(0);
+      // Returning to a task without a hash should keep its current step.
+      else if (!root.closest('[data-uc-panel]')) select(0);
     };
     const next = () => {
       const missing = verified[current].indexOf(false);
