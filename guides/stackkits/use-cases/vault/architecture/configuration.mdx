@@ -1,0 +1,39 @@
+---
+title: "Configuration"
+description: "Enable Vaultwarden in your StackSpec, establish local admin-token custody, inspect the plan and verify the rollout."
+sidebarTitle: "Configuration"
+icon: sliders
+---
+
+## Components
+
+This recipe deploys **Vaultwarden on Standalone Compose** in an existing, verified [Basement Kit](/stackkits/kits/basement-kit) or [Cloud Kit](/stackkits/kits/cloud-kit) workspace. It installs Passwords only—none of the planned service-secret or Bitcoin extensions are selectable.
+
+| Stage | What StackKits prepares | What you should see |
+| --- | --- | --- |
+| **1 · Select** | Records `vault` with `alternative: vaultwarden` and `secretRefs.admin-token` in `stack-spec.yaml` | Opaque `secret://workloads/vault/admin-token` reference; no plaintext token in the spec. |
+| **2 · Custody** | Creates or reuses the owner-bound `admin-token` locally without printing it | Custody confirmation; stops closed on invalid or foreign custody. |
+| **3 · Generate & Plan** | Resolves `vaultwarden`, its Traefik route, Pocket ID client and `vaultwarden-data` volume | Expected changes only; unrelated workloads and storage paths remain intact. |
+| **4 · Apply & Verify** | Starts the container, runs health checks and verifies the HTTPS route | Passwords address appears in the Node Hub and passes HTTP verification. |
+| **5 · Owner setup** | Prepares the owner invitation while keeping `SIGNUPS_ALLOWED=false` | Owner completes account registration and master password creation in the client. |
+
+### Enable and deploy Vaultwarden
+
+1. In your existing `stack-spec.yaml`, select `vault` in `workloads`, with `alternative: vaultwarden` and `runtimeAdapterRef: standalone-compose`. Set `secretRefs.admin-token` to the opaque reference `secret://workloads/vault/admin-token`. Keep your site’s existing storage and placement. Follow the structure in [Configure a StackSpec](/guides/stackkits/configure-stack-spec) (or [Add a use case](/stackkits/reference/cli/use-cases#stackkit-use-cases-add) with `vault`).
+2. Validate the selection and establish custody for `admin-token` before generating. The released [`stackkit secrets materialize`](/stackkits/reference/cli/secrets) creates or reuses the local owner-bound secret without printing it. Run `stackkit validate`, then `stackkit secrets materialize`, then `stackkit generate` and `stackkit plan --json` in that order.
+
+   Stop on any validation, custody or readiness error. Never write a plaintext token into `stack-spec.yaml` or replace invalid or foreign custody to make a plan pass.
+3. Review the plan’s `vault` placement, route and persistent `/data` volume, then run `stackkit apply` followed by `stackkit verify --http --json`.
+4. Open the generated Passwords address from the [Node Hub](/guides/stackkits/node-hub) and complete [Vaultwarden first use](/stackkits/apps/vaultwarden#first-use) (or prepare the invitation and Pocket ID email verification via the [CLI setup command](/stackkits/reference/cli/setup)). Confirm registration remains invite-only (`SIGNUPS_ALLOWED=false`), invite one person, and complete personal account registration and master-password setup in the Web Vault or Bitwarden client.
+
+Do not edit generated Docker Compose or environment files on the target host—make changes through `stack-spec.yaml` and the StackKits lifecycle commands.
+
+## Check
+
+On a fresh host, [check prerequisites](/stackkits/reference/cli/prepare) before starting. After `stackkit verify --http --json` passes, register one account, save a disposable test login (such as **Example Shop**), lock and unlock the vault, and confirm it syncs. An invitation alone is not a working vault.
+
+**Verification scope:** In [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility) and [OS compatibility](/stackkits/reference/os-compatibility), standalone `vault` with Vaultwarden is graded `supported` on the release listed there in fresh virtual-machine lifecycle runs (install, init, generate, apply, setup-vault, verify, owner-activation, vault-email-verification, vault-restart, backup and restore). Those automated runs do **not** verify Bitwarden client registration, client decryption/sync after recovery, Passbolt CE, alternative PaaS adapters (`coolify`, `dokploy`, `komodo`), a home-network VM or a separate [Cloud Kit](/stackkits/kits/cloud-kit) installation.
+
+[Vaultwarden reference](/stackkits/apps/vaultwarden) · [Networking](/guides/stackkits/use-cases/vault/architecture/network) · [Day-two operations](/stackkits/reference/day-2-operations)
+
+[Technology](/guides/stackkits/use-cases/vault/architecture) · [Vault](/guides/stackkits/use-cases/vault)

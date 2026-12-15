@@ -155,7 +155,8 @@ export const ClientSetupGuide = ({ id, labels, locale = 'en', checks = [] }) => 
       persist(); updateProgress();
     });
     listen($('.step-tabs'), 'keydown', (event) => {
-      const moves = { ArrowRight: (current + 1) % count, ArrowLeft: (current - 1 + count) % count, Home: 0, End: last };
+      const delta = getComputedStyle(root).direction === 'rtl' ? -1 : 1;
+      const moves = { ArrowRight: (current + delta + count) % count, ArrowLeft: (current - delta + count) % count, Home: 0, End: last };
       if (moves[event.key] === undefined) return;
       event.preventDefault(); select(moves[event.key], true);
     });

@@ -31,27 +31,34 @@ export const UseCaseGuide = ({ id }) => {
       const index = tabs.indexOf(event.target);
       if (index < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
       const last = tabs.length - 1;
-      const moves = { ArrowRight: index === last ? 0 : index + 1,
-        ArrowLeft: index === 0 ? last : index - 1, Home: 0, End: last };
+      const rtl = getComputedStyle(root).direction === 'rtl';
+      const next = index === last ? 0 : index + 1;
+      const previous = index === 0 ? last : index - 1;
+      const moves = { ArrowRight: rtl ? previous : next, ArrowLeft: rtl ? next : previous, Home: 0, End: last };
       if (!Object.hasOwn(moves, event.key)) return;
       event.preventDefault();
       openTask(tabs[moves[event.key]]);
     };
+    const taskOf = element => element.closest('[data-uc-panel]') || root;
     const steps = Array.from(root.querySelectorAll('[data-uc-step]'));
-    const links = Array.from(root.querySelectorAll('[data-uc-to]'));
-    const stepAt = hash => steps.find(step => '#' + step.id === hash);
+    const targetId = hash => {
+      const id = hash.slice(1);
+      try { return decodeURIComponent(id); } catch { return id; }
+    };
+    const stepAt = hash => steps.find(step => step.id === targetId(hash));
     const select = step => {
-      for (const panel of steps) panel.hidden = panel !== step;
-      for (const link of links) {
-        if (link.hash === '#' + step.id) link.setAttribute('aria-current', 'step');
+      const task = taskOf(step);
+      for (const panel of task.querySelectorAll('[data-uc-step]')) panel.hidden = panel !== step;
+      for (const link of task.querySelectorAll('[data-uc-to]')) {
+        if (targetId(link.hash) === step.id) link.setAttribute('aria-current', 'step');
         else link.removeAttribute('aria-current');
       }
     };
     const reveal = (hash, fallback) => {
-      const anchor = document.getElementById(hash.slice(1));
+      const anchor = document.getElementById(targetId(hash));
       showTask(panels.find(panel => panel.contains(anchor)) || fallback);
-      const target = stepAt(hash);
-      if (target) select(target);
+      const step = anchor?.closest('[data-uc-step]');
+      if (step && root.contains(step)) select(step);
     };
     const sync = () => reveal(location.hash, panels[0]);
     // Mint search can navigate within the current page without a hashchange.
@@ -62,13 +69,21 @@ export const UseCaseGuide = ({ id }) => {
       const url = new URL(link.href, location.href);
       if (url.origin === location.origin && url.pathname === location.pathname && url.hash) reveal(url.hash);
     };
-    const modes = Array.from(root.querySelectorAll('[data-uc-mode]'));
-    const variants = Array.from(root.querySelectorAll('[data-uc-for]'));
-    const choose = mode => {
-      for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.ucMode === mode));
-      for (const variant of variants) variant.hidden = variant.dataset.ucFor !== mode;
+    const choose = active => {
+      const task = taskOf(active);
+      for (const button of task.querySelectorAll('[data-uc-mode]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.ucMode === active.dataset.ucMode));
+      }
+      for (const variant of task.querySelectorAll('[data-uc-for]')) {
+        variant.hidden = variant.dataset.ucFor !== active.dataset.ucMode;
+      }
     };
-    if (modes.length) choose(modes[0].dataset.ucMode);
+    for (const task of panels.length ? panels : [root]) {
+      const mode = task.querySelector('[data-uc-mode]');
+      if (mode) choose(mode);
+      const step = task.querySelector('[data-uc-step]');
+      if (step) select(step);
+    }
     const summaries = Array.from(root.querySelectorAll('.uc-summary'))
       .filter(button => button.nextElementSibling?.classList.contains('uc-answer'));
     const toggle = (button, open) => {
@@ -99,7 +114,7 @@ export const UseCaseGuide = ({ id }) => {
       }
       const mode = event.target.closest('[data-uc-mode]');
       if (mode) {
-        choose(mode.dataset.ucMode);
+        choose(mode);
         return;
       }
       const summary = event.target.closest('.uc-summary');
@@ -115,14 +130,15 @@ export const UseCaseGuide = ({ id }) => {
         event.stopPropagation();
         // Make Back return to the step the reader actually left, even if
         // they entered through a task link or resumed after visiting a tab.
-        const current = steps.find(step => !step.hidden);
+        const task = taskOf(panel);
+        const current = task.querySelector('[data-uc-step]:not([hidden])');
         if (current && current !== panel && !stepAt(location.hash)) {
           history.replaceState(history.state, '', '#' + current.id);
         }
         select(panel);
         if (location.hash !== link.hash) history.pushState(history.state, '', link.hash);
         panel.focus({ preventScroll: true });
-        const top = root.querySelector('.uc-steps');
+        const top = task.querySelector('.uc-steps');
         if (top && top.getBoundingClientRect().top < 115) top.scrollIntoView({ block: 'start' });
         return;
       }
@@ -148,7 +164,6 @@ export const UseCaseGuide = ({ id }) => {
         status.textContent = copied ? copy.dataset.done : copy.dataset.manual;
       }
     };
-    if (steps.length) select(steps[0]);
     sync();
     root.setAttribute('data-uc-ready', '');
     root.addEventListener('click', click, true);
@@ -164,7 +179,7 @@ export const UseCaseGuide = ({ id }) => {
       window.removeEventListener('popstate', sync);
       root.removeAttribute('data-uc-ready');
       panels.forEach(panel => panel.classList.remove('uc-inactive'));
-      variants.forEach(variant => { variant.hidden = false; });
+      root.querySelectorAll('[data-uc-for]').forEach(variant => { variant.hidden = false; });
       summaries.forEach(button => toggle(button, true));
       steps.forEach(step => { step.hidden = false; });
     };

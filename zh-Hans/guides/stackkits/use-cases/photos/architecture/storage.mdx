@@ -1,25 +1,55 @@
 ---
-title: "需要备份什么？"
-description: "原件 · 数据库 · Kopia · 独立副本"
+title: "存储"
+description: "确认快照是否包含原始文件、相册归属关系，或两者兼有。"
 sidebarTitle: "存储"
 icon: database
 ---
 
-| 组件 | 作用 |
-| --- | --- |
-| `content` | 包含相册和元数据的数据库 |
-| `media` | 图库原件，需要明确选择 |
+## 组件
 
-## 检查
+照片与其所属相册存放在不同位置。在 Immich 中，仅备份数据库虽然能保留**度假**这个相册名称，却会漏掉相册里的所有原图。
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo pt-db" src="/images/guides/photos/marks/postgresql.webp" alt="" width="40" height="40" /><div><strong>PostgreSQL</strong><small>用户、相册与日期</small></div><span>content</span></div>
+<div><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h8l2 3h10v12H2z M6 12h8 M6 16h5" /></svg><div><strong>照片库</strong><small>照片与视频文件</small></div><span>media</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Kopia 快照</strong><small>确认两个数据卷均已选中</small></div></div>
+</div>
+</div>
+
+| Immich 覆盖项 | 数据库 | 原始文件 | 模型缓存 |
+| --- | --- | --- | --- |
+| `content` · 默认覆盖 | 已包含 | 已排除 | 已排除 |
+| `media` · 需手动选择 | 已包含 | 已包含 | 已排除 |
+
+这些设置决定策略生效后的**下一次**备份。你仍需配置备份目标并完成一次成功的快照，同时在主机之外保留独立副本。默认情况下，移除应用会保留数据卷。
+
+### 自托管 Ente
+
+使用 Ente 时，`content` 涵盖 PostgreSQL 数据库与 Museum 数据；S3 中的加密原图（`ente-s3/objects`）还需要同时勾选 **`media`**。依赖快照前请核对全部三个数据卷。
+
+请妥善保管每个账号的[恢复密钥](/zh-Hans/guides/stackkits/use-cases/photos/ente#ente-key)，并[导出一份独立副本](/zh-Hans/guides/stackkits/use-cases/photos/ente#ente-export)以便离线打开。仅有密钥无法凭空还原丢失的文件。
+
+## 验证
 
 `stackkit backup status --json`
 
-输出描述下一次备份。在 `data.coverage` 中检查两个卷和排除项。上传成功或状态正常都无法证明可以恢复。
+如果尚未配置过备份仓库，请先阅读[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)。
 
-模型缓存不在备份范围内。删除前检查独立副本并在测试套件上演练恢复。
+- 确认 `data.ready` 的值为 `true`。继续前先解决所有警告。
+- 在 `data.coverage` 中检查已选数据卷与排除项。Immich 需包含数据库与照片库；Ente 需包含数据库、Museum 数据与 S3 对象。
+- 如果缺少必需的数据卷，请立即停止。在套件允许且空间充足的前提下，在 `stack-spec.yaml` 的 `backupPolicy.coverage` 中选择 `media`。按照[选择要保护的内容](/zh-Hans/guides/stackkits/back-up-and-restore#choose-what-to-protect)核对已选类别，校验后[应用更改](/zh-Hans/guides/stackkits/review-plan-and-apply)，再重新检查覆盖范围。如果[备份计划](/zh-Hans/stackkits/reference/cli/backup#stackkit-backup-schedule)曾被暂停，请在验证新设置后重新启用。
 
-移除应用默认保留数据卷。删除数据前请检查独立副本。
+修改覆盖范围不会改变此前的快照。在依赖备份前，请先核验首次生成的新快照。
 
-[检查备份](/zh-Hans/guides/stackkits/use-cases/photos/check-backup) · [备份](/zh-Hans/guides/stackkits/back-up-and-restore)
+<span id="recovery"></span>
+
+## 恢复
+
+请在装有可丢弃数据的独立测试套件上开展[恢复演练](/zh-Hans/guides/stackkits/back-up-and-restore)。在该套件上创建一个**测试**相册并放入一张测试照片副本。先创建一次新快照，再重命名该相册。仅预演（staging）只验证解压提取，在激活前应仍能看到新名称。激活操作可能会替换套件上所有被覆盖的数据卷，包括其他应用的数据，因此切勿在家庭服务器上执行此演练。
+
+激活后，该相册应恢复为**测试**。打开相册核对日期，并将下载的原图与独立副本逐一比对。如果相册、文件或日期缺失，请保留独立副本并在依赖备份前查明原因。本次演练仅验证了该测试套件与该快照；在同样验证家庭服务器的可恢复性之前，请继续保留你的独立副本。
+
+[家庭备份检查](/zh-Hans/guides/stackkits/use-cases/photos/phone-backup#immich-backup) · [备份指南](/zh-Hans/guides/stackkits/back-up-and-restore)
 
 [技术](/zh-Hans/guides/stackkits/use-cases/photos/architecture) · [照片](/zh-Hans/guides/stackkits/use-cases/photos)

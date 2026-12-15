@@ -182,6 +182,14 @@ $allowedInlineCommands = @{
     )
 }
 
+# The three technology guides use the same commands for the same operator tasks.
+foreach ($useCase in @("documents-and-files", "vault")) {
+    foreach ($topic in @("configuration", "runtime", "network", "storage", "maintenance")) {
+        $allowedInlineCommands["guides/stackkits/use-cases/$useCase/architecture/$topic.mdx"] =
+            $allowedInlineCommands["guides/stackkits/use-cases/photos/architecture/$topic.mdx"]
+    }
+}
+
 $executableLanguages = [System.Collections.Generic.HashSet[string]]::new(
     [System.StringComparer]::OrdinalIgnoreCase
 )

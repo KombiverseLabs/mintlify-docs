@@ -1,0 +1,50 @@
+---
+title: "Storage"
+description: "Check which persistent volumes hold vault data, what Kopia snapshots cover by default, and what must stay outside the server."
+sidebarTitle: "Storage"
+icon: database
+---
+
+## Components
+
+Recovering a password vault requires **two separate halves**: the server’s persistent volume snapshot **and** each person’s own decryption material stored outside the server. Restoring the server volume alone never lets anyone open a vault without the master password (or Passbolt OpenPGP recovery kit).
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo uc-vw" src="/images/guides/vault/marks/vaultwarden.svg" alt="" width="40" height="40" /><div><strong>vaultwarden-data</strong><small>/data · SQLite DB, RSA keys, attachments</small></div><span>secret-material</span></div>
+<div><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3" /></svg><div><strong>Outside the server</strong><small>Master password, 2FA code, offline export</small></div><span>user-held</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Kopia snapshot</strong><small>Default content coverage includes secret-material; keep an off-host copy too</small></div></div>
+</div>
+</div>
+
+| Application | Persistent volumes | Backup class | Included in default `content` coverage? | What still stays outside server backups |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `vaultwarden-data` → `/data` (SQLite database, RSA keys, attachments, config) | `secret-material` | Yes (confirm in `data.coverage`) | Each person’s master password, two-step recovery code and offline encrypted JSON export; local owner `admin-token` custody |
+| **Passbolt CE** | `passbolt-mariadb-database` (`/var/lib/mysql`), `passbolt-gpg` (`/etc/passbolt/gpg`), `passbolt-jwt` (`/etc/passbolt/jwt`) | `database` / `secret-material` | Confirm all three volumes explicitly | Each person’s OpenPGP recovery kit (`passbolt_private.asc`) and passphrase |
+
+Coverage settings apply to the **next** snapshot after a policy takes effect. You still need a configured backup destination, a completed snapshot, and an independent copy stored off the host so losing the server hardware does not destroy both the live vault and its only backup. Removing the workload keeps data volumes by default unless purged explicitly.
+
+## Check
+
+`stackkit backup status --json`
+
+If the Kopia repository has never been configured on your kit, start with [Back up and restore](/guides/stackkits/back-up-and-restore).
+
+- Confirm `data.ready` is `true` and resolve any `data.warning` before continuing.
+- Inspect `data.coverage` (`managedVolumeNames`, `applicationVolumes` and `dataClasses`) and verify that `vaultwarden-data` (and `secret-material`) is included and not listed under exclusions. For Passbolt CE, confirm all three volumes appear.
+- Check whether `offHostRecovery` or `applicationRecovery` reports `unverified`—a local snapshot on the same disk does not survive a failed host.
+
+## Recovery
+
+Use the [restore exercise](/guides/stackkits/back-up-and-restore) on a **separate test kit** with disposable data—never practice destructive activation on your household’s live vault server.
+
+1. **Policy check vs snapshot:** Confirm coverage with `stackkit backup status --json`, then create a fresh snapshot with a disposable **Example Shop** login saved in the test vault.
+2. **Staged extraction:** Modify or rename **Example Shop** in the test vault, then run an isolated staging restore. Staging extracts the snapshot without replacing live volumes—the renamed item must still appear live until activation.
+3. **Activation (test kit only):** Activation replaces every covered volume on that kit and restarts services, affecting other workloads on the same kit too.
+4. **Working-application check:** After activation, sign in to the Web Vault or Bitwarden client, unlock with your master password, and verify **Example Shop** is back with its original values and readable after a lock/unlock cycle.
+
+**Verification boundary:** The published lifecycle checks cover install, apply, setup-vault, backup and restore for standalone Vaultwarden on a fresh Ubuntu 24.04 virtual machine (see [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility)). Those runs do **not** test Bitwarden client registration, sign-in or encrypted-entry sync after recovery—complete step 4 yourself and keep an offline encrypted export before storing secrets you cannot recreate.
+
+[Household backup guide](/guides/stackkits/use-cases/passwords#vw-backup) · [Vaultwarden backup reference](/stackkits/apps/vaultwarden#what-is-backed-up) · [Back up and restore](/guides/stackkits/back-up-and-restore)
+
+[Technology](/guides/stackkits/use-cases/vault/architecture) · [Vault](/guides/stackkits/use-cases/vault)
