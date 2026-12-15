@@ -1,32 +1,39 @@
 ---
 title: "Runtime"
-description: "Services, dependencies and host capacity."
+description: "Size the host and understand which services must start before Immich can serve your library."
 sidebarTitle: "Runtime"
 icon: server
 ---
 
-<div className="uc not-prose">
-<div className="uc-flow"><div><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><strong>Compose</strong></div><span className="uc-arrow" aria-hidden="true">→</span><div><img noZoom className="uc-logo uc-im" src="/images/guides/photos/marks/immich.svg" alt="" width="40" height="40" /><strong>Immich Server</strong></div><span className="uc-arrow" aria-hidden="true">→</span><div><img noZoom className="uc-logo uc-db" src="/images/guides/photos/marks/postgresql.webp" alt="" width="40" height="40" /><strong>PostgreSQL</strong></div></div><div className="uc-options"><div><img noZoom className="uc-logo uc-im" src="/images/guides/photos/marks/immich.svg" alt="" width="40" height="40" /><strong>Full</strong><small>2 CPU cores · 6 GB RAM</small></div><div><img noZoom className="uc-logo uc-im" src="/images/guides/photos/marks/immich.svg" alt="" width="40" height="40" /><strong>Lite</strong><small>2 CPU cores · 4 GB RAM</small></div><div><img noZoom className="uc-logo uc-en" src="/images/guides/photos/marks/ente-photos.png" alt="" width="40" height="40" /><strong>Ente</strong><small>Standalone Compose · Beta</small></div></div>
-</div>
-
 ## Components
 
-| Component | Role |
-| --- | --- |
-| Immich Server | Upload, library and API |
-| PostgreSQL | Accounts, metadata and album membership |
-| PostgreSQL Init | Prepares the database at startup |
-| Valkey | Application cache |
-| Immich Machine Learning | Smart search in the full version |
-| Ente Photos | The web app and [Museum API](https://ente.com/help/self-hosting/installation/post-install/#step-6-configure-apps-to-use-your-server) use PostgreSQL and S3-compatible storage. |
+On **Standalone Compose**, PostgreSQL starts first on the database branch. Immich Server depends on the database setup job, Valkey and, in full Immich, the machine learning (ML) worker. The setup job should exit successfully. The other services keep running.
+
+![PostgreSQL starts before the database setup job. Immich Server depends on that job, Valkey and, in full Immich, the ML worker.](/images/guides/photos/immich-startup.svg)
+
+| Service | During normal use | What to check if it fails |
+| --- | --- | --- |
+| PostgreSQL | Stores accounts, album membership and metadata | If the database cannot start, check its persistent volume and available space before restarting the app. |
+| Database init | Prepares the database for the server | An exit code of zero means success. For a failed job, check database readiness first. |
+| Valkey | Supplies the internal cache | A working database alone is insufficient. Verify the cache service is running. |
+| Immich Server | Serves the browser app, API, files and jobs | Check the Photos route, then try opening an original. A thumbnail alone is inconclusive. |
+| Machine learning | Enables smart search on full Immich | If photos open but smart search fails, check the selected profile and worker before touching storage. |
+
+### Sizing
+
+| Selection | CPU and RAM | Disk minimum | Services |
+| --- | --- | --- | --- |
+| Immich · standard or high | 2 cores, 6 GB | 20 GB | All five entries above. Both tiers have the same photo features. |
+| Immich Lite · low | 2 cores, 4 GB | 10 GB | Same server, database, init and cache. No ML worker. |
+| Ente · low, standard or high | 2 cores, 4 GB | 20 GB | Gateway, web frontend, Museum API, PostgreSQL and S3 storage. [See how requests split](/guides/stackkits/use-cases/photos/architecture/network). |
+
+The disk minimum covers the platform. Budget separately for originals, previews, growth and backups. On AMD64, full Immich requires **x86-64-v2** or newer. Both Immich profiles need local storage that supports file ownership. Check the planned mount before applying.
+
+**Example.** A 200 GB library growing by 5 GB a month reaches 260 GB of originals in a year. Previews, the database and temporary [import files](/guides/stackkits/use-cases/photos/import) need additional space. Size the backup destination separately.
 
 ## Check
 
-For Immich, reserve disk space for originals and backups in addition to the host minimums above. Lite omits the machine learning worker.
-
-`stackkit status --json`
-
-After a restart, check that you can still open the first photo and upload a second.
+Run `stackkit status --json` in the kit workspace. After a restart, open an older photo and confirm a new photo reaches the same account. If only new photos fail, check free space and phone permissions before changing the deployment.
 
 [Service status](/stackkits/reference/cli/status) · [Immich reference](/stackkits/apps/immich)
 

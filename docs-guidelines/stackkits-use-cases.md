@@ -71,7 +71,7 @@ shown at sign-in. Give a new user one recommendation, its advantage and a
 reason to prefer the alternative. Check availability against the released
 runtime and the lifecycle evidence for that app. Use the status terms in
 the [overview](../guides/stackkits/use-cases/overview.mdx). Keep the app
-comparison here. Changing guides never transfers a library.
+recommendation here. Put detailed comparisons in Technology → Applications. Changing guides never transfers a library.
 
 Give each provider a stable page. Keep its tasks in place, as in
 [Immich](../guides/stackkits/use-cases/photos/phone-backup.mdx) and
@@ -172,9 +172,22 @@ index follow this order. Retain the existing `interfaces` slug for **Clients**.
 | Storage | Data paths, coverage, exclusions and recovery |
 | Maintenance | Health, upgrades, migration limits and recovery checks |
 
-Start each topic with a useful visual. Follow it with **Components** and
-**Check**. Give a concrete action, an observable result and a safe response
-to failure. Explain any missing capability. Keep commands and their exact
+Keep **Components** and **Check** on each topic. Choose the visual for the
+decision. The Technology map names the actual deployment, clients, frontend,
+backend, internal dependencies and persistent data. Show what runs on the
+host and what remains external. Link alternate topologies from that map.
+Use a dependency graph for startup, a route diagram for distinct
+endpoints, or a sequence diagram for an import when those relationships
+matter. A comparison or symptom table can stand on its own. Avoid repeating
+the same icon strip on every page. Check readability in both themes and on
+a phone. Include a text equivalent for each diagram. A local SVG keeps
+the diagram visible without a client-side renderer.
+
+In Applications, compare where originals live, host requirements, optional
+features and integration limits. Distinguish an installed provider, an
+imported copy and a continuously connected source. Link to the actual
+entry point and explain which users see it. Give a concrete action,
+an observable result and a safe response to failure. Explain any missing capability. Keep commands and their exact
 approvals in the relevant operator topic and `scripts/check-code-example-relevance.ps1`.
 
 For [Clients](../guides/stackkits/use-cases/photos/architecture/interfaces.mdx),

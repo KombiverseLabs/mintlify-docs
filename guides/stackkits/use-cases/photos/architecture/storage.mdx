@@ -1,24 +1,34 @@
 ---
 title: "Storage"
-description: "Originals, metadata, coverage and recovery."
+description: "Check whether a snapshot would contain the original files, album membership or both."
 sidebarTitle: "Storage"
 icon: database
 ---
 
-<div className="uc not-prose">
-<div className="uc-options"><div><img noZoom className="uc-logo uc-im" src="/images/guides/photos/marks/immich.svg" alt="" width="40" height="40" /><strong>Immich</strong><small>Originals + PostgreSQL</small></div><div><img noZoom className="uc-logo uc-en" src="/images/guides/photos/marks/ente-photos.png" alt="" width="40" height="40" /><strong>Self-hosted Ente</strong><small>S3 + PostgreSQL + recovery key</small></div></div><div className="uc-flow"><div><img noZoom className="uc-logo uc-db" src="/images/guides/photos/marks/postgresql.webp" alt="" width="40" height="40" /><strong>Immich data and files</strong></div><span className="uc-arrow" aria-hidden="true">→</span><div><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><strong>Kopia</strong></div><span className="uc-arrow" aria-hidden="true">→</span><div><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h18v6H3z M3 14h18v6H3z M6 7h1 M6 17h1" /></svg><strong>Independent copy</strong></div></div>
-</div>
-
 ## Components
 
-The following coverage applies to Immich. For Ente, keep each account’s recovery key and [export an independent copy](/guides/stackkits/use-cases/photos/ente#ente-export).
+A photo and its album live in different places. In Immich, a database backup can preserve the name **Vacation** while leaving out every original in the album.
 
-| Component | Role |
-| --- | --- |
-| `content` | Database with albums and metadata (default) |
-| `media` | Library originals, explicitly selected |
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo pt-db" src="/images/guides/photos/marks/postgresql.webp" alt="" width="40" height="40" /><div><strong>PostgreSQL</strong><small>Users, albums and dates</small></div><span>content</span></div>
+<div><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h8l2 3h10v12H2z M6 12h8 M6 16h5" /></svg><div><strong>Library</strong><small>Photo and video files</small></div><span>media</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Kopia snapshot</strong><small>Check that both volumes are selected</small></div></div>
+</div>
+</div>
 
-The model cache is excluded. Removing the application keeps the data volumes by default.
+| Immich selection | Database | Original files | Model cache |
+| --- | --- | --- | --- |
+| `content` · default coverage | Included | Excluded | Excluded |
+| `media` · select explicitly | Included | Included | Excluded |
+
+These settings describe the **next** backup after the policy takes effect. You still need a configured destination and a successful snapshot. Keep an independent copy off the host. Removing the application keeps the data volumes by default.
+
+### Self-hosted Ente
+
+With Ente, `content` covers the PostgreSQL database and Museum data. The encrypted originals in S3 (`ente-s3/objects`) require **`media`** too. Check all three volumes before relying on a snapshot.
+
+Keep the [recovery key](/guides/stackkits/use-cases/photos/ente#ente-key) for each account and [export an independent copy](/guides/stackkits/use-cases/photos/ente#ente-export) you can open offline. A key alone cannot recreate missing files.
 
 ## Check
 
@@ -27,16 +37,16 @@ The model cache is excluded. Removing the application keeps the data volumes by 
 If the backup repository has never been configured, start with [Back up and restore](/guides/stackkits/back-up-and-restore).
 
 - Look for `data.ready` set to `true`. Resolve any warning before continuing.
-- In `data.coverage`, check the selected volumes and exclusions. Both the database and the library of original files must be included.
-- If either part is missing, stop. Select `media` in `backupPolicy.coverage` in `stack-spec.yaml` if your kit allows it and you have enough space. Follow [Choose what to protect](/guides/stackkits/back-up-and-restore#choose-what-to-protect) to check the selected classes. Validate and [apply the change](/guides/stackkits/review-plan-and-apply). Check coverage again. If a [backup schedule](/stackkits/reference/cli/backup#stackkit-backup-schedule) was paused, enable it again after verifying the new settings.
+- In `data.coverage`, check the selected volumes and exclusions. For Immich, include the database and library. For Ente, include the database, Museum data and S3 objects.
+- If a required volume is missing, stop. Select `media` in `backupPolicy.coverage` in `stack-spec.yaml` if your kit allows it and you have enough space. Follow [Choose what to protect](/guides/stackkits/back-up-and-restore#choose-what-to-protect) to check the selected classes. Validate and [apply the change](/guides/stackkits/review-plan-and-apply). Check coverage again. If a [backup schedule](/stackkits/reference/cli/backup#stackkit-backup-schedule) was paused, enable it again after verifying the new settings.
 
-This shows what the **next** backup will contain. Earlier backups won't gain missing files. Keep a separate copy off the server in case the machine fails.
+Changing coverage leaves earlier snapshots unchanged. Check the first new snapshot before relying on it.
 
 ## Recovery
 
 Use the [restore exercise](/guides/stackkits/back-up-and-restore) on a separate test kit with disposable data. On that kit, make a **Test** album with a copy of the picture. Take a new snapshot, then rename the album. Staging alone checks extraction. The new name should still be visible before activation. Activation can replace every covered volume on the kit, including data from other apps. Keep this exercise off your family server.
 
-After activation, the album should be called **Test** again. Open it, check the date and compare the downloaded original with your independent copy. If the album, file or date is missing, keep that copy and investigate before relying on the backup. This exercise tests only that kit and snapshot. It leaves recovery of the family server unverified. Keep an independent copy.
+After activation, the album should be called **Test** again. Open it, check the date and compare the downloaded original with your independent copy. If the album, file or date is missing, keep that copy and investigate before relying on the backup. This exercise tests only that kit and snapshot. Keep your independent copy until you have also verified recovery for the family server.
 
 [Household backup check](/guides/stackkits/use-cases/photos/phone-backup#immich-backup) · [Backup guide](/guides/stackkits/back-up-and-restore)
 
