@@ -48,8 +48,9 @@ const assertUnobscured = async (path, arrival) => {
   assert.equal(observed.pass, true, `${path}: ${arrival}: target heading or first instruction obscured by fixed header`);
 };
 try {
-  for (const locale of ['', 'de/', 'es/', 'zh-Hans/', 'hi/', 'ar/']) {
+  for (const locale of ['', 'de/', 'es/', 'zh-Hans/', 'hi/', 'ar/', 'fr/']) {
     for (const [guide, targetIndex, expectedCount] of [['passwords/clients', 3, 6], ['photos/phone-backup', 2, 4]]) {
+      if (locale === 'fr/' && guide === 'passwords/clients') continue; // Only Photos is published in French.
       const path = `${locale}guides/stackkits/use-cases/${guide}`;
       const url = new URL(path, base.href.endsWith('/') ? base : new URL(base.href + '/'));
       if (guide === 'photos/phone-backup') url.hash = 'immich-phone';

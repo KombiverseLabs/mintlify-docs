@@ -21,6 +21,7 @@ export const LOCALES = {
   "zh-Hans": { language: "zh-Hans" },
   hi: { language: "hi" },
   ar: { language: "ar" },
+  fr: { language: "fr" },
 };
 
 const { allowedOpenApiReferences } = JSON.parse(readFileSync(join(root, "public-safety-policy.json"), "utf8"));

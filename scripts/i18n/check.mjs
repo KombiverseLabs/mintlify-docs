@@ -35,7 +35,7 @@ if (process.env.I18N_STRICT !== undefined) {
 const pending = [];
 const stale = [];
 const skipDirs = new Set([".git", ".github", "node_modules", "openwiki", "standards", "data", "docs-guidelines", "scripts", ".beads", ".kombify", ".mintlify"]);
-const locales = new Set(["de", "es", "zh-Hans", "hi", "ar", "cn"]);
+const locales = new Set(["de", "es", "fr", "zh-Hans", "hi", "ar", "cn"]);
 
 function walk(dir, rel = "") {
   const out = [];
