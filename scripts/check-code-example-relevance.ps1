@@ -225,7 +225,7 @@ $inlineCommandCount = 0
 foreach ($file in $mdxFiles) {
     $fullRelative = $file.FullName.Substring($RepoRoot.Length).TrimStart("\", "/").Replace("\", "/")
     # A localized page follows the approvals of its English source page.
-    $relative = $fullRelative -replace '^(?:de|es|zh-Hans|hi|ar)/', ''
+    $relative = $fullRelative -replace '^(?:de|es|fr|zh-Hans|hi|ar)/', ''
     $isLocalized = $relative -ne $fullRelative
     # Release history records shipped CLI contracts; it is not a topic workflow.
     if ($relative -like "changelog/*.mdx") {

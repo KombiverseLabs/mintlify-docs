@@ -99,7 +99,7 @@ and review before use.
 
 English is the only language that is written and edited by hand. It is the
 source and keeps its URLs (`/stackkits/quickstart`). The other locales (`ar`,
-`de`, `es`, `zh-Hans`, `hi`; Traditional Chinese is `zh-Hant`, never mapped to
+`de`, `es`, `fr`, `zh-Hans`, `hi`; Traditional Chinese is `zh-Hant`, never mapped to
 Simplified) are generated from the English pages into `<code>/` folders
 (`de/stackkits/quickstart` is served at `/de/stackkits/quickstart`) and arrive
 as pull requests that are reviewed and merged like any other change. Nobody
@@ -110,6 +110,9 @@ usage-based AI credits, which is above the documentation budget. The
 generation therefore runs as a repository job on kombify's own AI platform;
 until that job is merged, the existing locale files stay as they are and new
 English pages are reported as pending.
+
+French starts with Photos. Its links to English-only references are marked
+`(EN)` and use the published English URLs until local versions are available.
 
 How the pieces fit:
 
