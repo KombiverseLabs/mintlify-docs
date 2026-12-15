@@ -85,15 +85,22 @@ jobs:
           try {
             // gh refuses --slurp combined with --jq, so slurp the raw JSON pages and project in JS.
             const pages = JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100`));
-            jobs = pages.flatMap(page => (page?.jobs || []).map(job => ({
+            const all = pages.flatMap(page => page.jobs);
+            if (!all.length || pages.some(page => !Array.isArray(page.jobs) || page.total_count !== all.length) ||
+                new Set(all.map(job => job.id)).size !== all.length ||
+                (CONCLUSION === 'success' && all.some(job => job.status !== 'completed'))) {
+              throw new Error('incomplete job inventory');
+            }
+            jobs = all.map(job => ({
               id: job.id,
+              attempt: job.run_attempt,
               name: job.name,
               status: job.status,
               conclusion: job.conclusion,
               html_url: job.html_url,
               check_run_url: job.check_run_url,
               steps: (job.steps || []).map(step => ({ name: step.name, conclusion: step.conclusion })),
-            })));
+            }));
           } catch { note('Delivery jobs unreadable; known errors stay open.'); }
           const sideStep = 'Side publication failed (does not gate)';
           // One group lane, three job-name spellings (KombiverseLabs/.github product-delivery.yml): `Deliver · <group>` is the
@@ -109,7 +116,30 @@ jobs:
             !job.steps.some(step => step.name === 'Run product-owned operation' && step.conclusion === 'skipped'));
           
           const tracked = RUN_EVENT === 'workflow_dispatch' && JSON.parse(process.env.TRACKED_WORKFLOWS || '[]').includes(WORKFLOW);
-          const productionPending = (jobs ?? []).some(job => job.steps.some(step => step.name === 'Report producing operation still pending' && step.conclusion === 'success'));
+          // In single-waiter Delivery the operation reports pending before the waiters
+          // settle its children. Only the same Delivery's completed receipt publishers
+          // and required source plan gate can discharge that provisional report.
+          // Never combine receipts across attempts, even on a partial rerun.
+          const passed = (job, name) => job.steps.some(step => step.name === name && step.conclusion === 'success');
+          function unsettled(job) {
+            if (!passed(job, 'Report producing operation still pending')) return false;
+            const stage = /^((?:.+ \/ )?)Deliver (?:publish|followers) · [^ /]+ \/ /.exec(job.name || '');
+            if (!stage || !Number.isSafeInteger(job.attempt) || job.status !== 'completed' ||
+                job.conclusion !== 'success' || !passed(job, 'Run product-owned operation') ||
+                !passed(job, 'Apply maturity-aware operation result')) return true;
+            const completed = (name, verified) => {
+              const matches = jobs.filter(item => item.name === stage[1] + name);
+              return matches.length === 1 && matches[0].attempt === job.attempt &&
+                matches[0].status === 'completed' && matches[0].conclusion === 'success' &&
+                verified(matches[0]);
+            };
+            const settled = waiter =>
+              (passed(waiter, 'Require a terminal observation') || passed(waiter, 'Await every acknowledged child and finalize the deferred lanes')) &&
+              passed(waiter, 'Publish the settled lane receipts') && passed(waiter, 'Apply maturity-aware operation result');
+            return !completed('Await acknowledged publish children', settled) || !completed('Await acknowledged children', settled) ||
+              !completed('Required source plan gate', gate => passed(gate, 'Decide the selected-producer completion'));
+          }
+          const productionPending = (jobs ?? []).some(unsettled);
           if (tracked && CONCLUSION === 'success' && allowClose && jobs && !productionPending && (!sideGroups.size || shipped)) {
             const issues = known();
             for (const issue of issues.filter(item => (item.body || '').split(/\r?\n/).includes(marker))) {
@@ -226,7 +256,7 @@ jobs:
               const marker = `known-error-side: ${WORKFLOW} / ${group}`;
               const failed = lane.filter(sideJob);
               const publish = lane.filter(job => job.name.includes(`Publish · ${group} / publish · `));
-              const green = !failed.length && !lane.some(job => RED.includes(job.conclusion) || job.status !== 'completed') && publish.length && publish.every(ran);
+              const green = !failed.length && !lane.some(job => RED.includes(job.conclusion) || job.status !== 'completed' || unsettled(job)) && publish.length && publish.every(ran);
               if (!failed.length && !green) continue;
               try {
                 issues ??= known();
