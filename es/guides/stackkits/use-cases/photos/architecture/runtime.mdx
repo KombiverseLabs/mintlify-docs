@@ -1,26 +1,40 @@
 ---
-title: "Servicios del servidor de fotos"
-description: "Immich Server · PostgreSQL · Valkey · proceso de aprendizaje automático"
-sidebarTitle: "Servicios"
+title: "Ejecución"
+description: "Dimensiona el host y entiende qué servicios deben arrancar antes de que Immich pueda servir tu biblioteca."
+sidebarTitle: "Ejecución"
 icon: server
 ---
 
-| Componente | Función |
-| --- | --- |
-| Immich Server | Carga, fototeca y API |
-| PostgreSQL | Cuentas, metadatos y pertenencia a álbumes |
-| PostgreSQL Init | Prepara la base de datos al arrancar |
-| Valkey | Caché de la aplicación |
-| Immich Machine Learning | Búsqueda inteligente en la versión completa |
+## Componentes
 
-## Comprobar
+En **Standalone Compose**, PostgreSQL arranca primero en la rama de base de datos. Immich Server depende de la tarea de inicialización de la base de datos, de Valkey y, en Immich completo, del worker de aprendizaje automático (ML). La tarea de inicialización debe terminar con éxito. Los demás servicios siguen en ejecución.
 
-Comprueba que el servidor tenga al menos dos núcleos y 6 GB de RAM, o 4 GB con Lite sin aprendizaje automático. Calcula aparte el espacio en disco.
+![PostgreSQL arranca antes que la tarea de inicialización de la base de datos. Immich Server depende de esa tarea, de Valkey y, en Immich completo, del worker de ML.](/images/guides/photos/es/immich-startup.svg)
 
-`stackkit status --json`
+| Servicio | Durante el uso normal | Qué comprobar si falla |
+| --- | --- | --- |
+| PostgreSQL | Almacena cuentas, pertenencia a álbumes y metadatos | Si la base de datos no puede arrancar, comprueba su volumen persistente y el espacio disponible antes de reiniciar la aplicación. |
+| Inicio de BD | Prepara la base de datos para el servidor | Un código de salida cero significa éxito. Si falla la tarea, comprueba primero que la base de datos esté lista. |
+| Valkey | Proporciona la caché interna | No basta con que la base de datos funcione. Verifica que el servicio de caché esté en ejecución. |
+| Immich Server | Sirve la app del navegador, la API, los archivos y las tareas | Comprueba la ruta de Fotos e intenta abrir un original. Una miniatura por sí sola no es concluyente. |
+| Aprendizaje automático | Activa la búsqueda inteligente en Immich completo | Si las fotos se abren pero falla la búsqueda inteligente, revisa el perfil seleccionado y el worker antes de tocar el almacenamiento. |
 
-Tras reiniciar, abre la primera foto y comprueba que llegue una segunda.
+### Dimensionamiento
 
-[stackkit status](/es/stackkits/reference/cli/status) · [Immich](/es/stackkits/apps/immich)
+| Selección | CPU y RAM | Disco mínimo | Servicios |
+| --- | --- | --- | --- |
+| Immich · standard o high | 2 núcleos, 6 GB | 20 GB | Las cinco entradas anteriores. Ambos niveles tienen las mismas funciones de fotos. |
+| Immich Lite · low | 2 núcleos, 4 GB | 10 GB | Mismo servidor, base de datos, inicialización y caché. Sin worker de ML. |
+| Ente · low, standard o high | 2 núcleos, 4 GB | 20 GB | Pasarela, interfaz web, API de Museum, PostgreSQL y almacenamiento S3. [Ver cómo se reparten las solicitudes](/es/guides/stackkits/use-cases/photos/architecture/network). |
+
+El mínimo de disco cubre la plataforma. Calcula aparte el espacio para originales, vistas previas, crecimiento y copias de seguridad. En AMD64, Immich completo requiere **x86-64-v2** o superior. Ambos perfiles de Immich necesitan almacenamiento local compatible con propiedad de archivos. Revisa el montaje previsto antes de aplicar.
+
+**Ejemplo.** Una biblioteca de 200 GB que crece 5 GB al mes alcanza 260 GB de originales en un año. Las vistas previas, la base de datos y los [archivos de importación](/es/guides/stackkits/use-cases/photos/import) temporales necesitan espacio adicional. Dimensiona aparte el destino de la copia de seguridad.
+
+## Comprobación
+
+Ejecuta `stackkit status --json` en el espacio de trabajo del kit. Tras un reinicio, abre una foto anterior y confirma que una foto nueva llega a la misma cuenta. Si solo fallan las fotos nuevas, revisa el espacio libre y los permisos del teléfono antes de cambiar el despliegue.
+
+[Estado de servicios](/es/stackkits/reference/cli/status) · [Referencia de Immich](/es/stackkits/apps/immich)
 
 [Tecnología](/es/guides/stackkits/use-cases/photos/architecture) · [Fotos](/es/guides/stackkits/use-cases/photos)

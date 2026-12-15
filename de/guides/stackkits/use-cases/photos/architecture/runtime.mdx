@@ -1,26 +1,40 @@
 ---
-title: "Dienste auf dem Fotoserver"
-description: "Immich Server · PostgreSQL · Valkey · ML-Worker"
+title: "Laufzeit"
+description: "Plane die Servergröße und prüfe, welche Dienste vor Immich starten müssen."
 sidebarTitle: "Laufzeit"
 icon: server
 ---
 
-| Baustein | Funktion |
-| --- | --- |
-| Immich Server | Upload, Bibliothek und API |
-| PostgreSQL | Konten, Metadaten und Albumzuordnungen |
-| PostgreSQL Init | Bereitet die Datenbank beim Start vor |
-| Valkey | Cache für die Anwendung |
-| Immich Machine Learning | Intelligente Suche bei der Vollversion |
+## Komponenten
 
-## Prüfen
+Bei **Standalone Compose** startet auf der Datenbankseite zuerst PostgreSQL. Immich Server hängt von der Datenbankinitialisierung, Valkey und in der Vollversion vom Dienst für maschinelles Lernen (ML) ab. Der Auftrag zur Initialisierung soll erfolgreich enden. Die übrigen Dienste laufen weiter.
 
-Plane für den Host mindestens zwei CPU-Kerne und 6 GB RAM ein, für Lite ohne ML-Worker 4 GB. Prüfe den freien Speicher zusätzlich.
+![PostgreSQL startet vor der Datenbankinitialisierung. Immich Server hängt von diesem Auftrag, Valkey und in der Vollversion vom ML-Dienst ab.](/images/guides/photos/de/immich-startup.svg)
 
-`stackkit status --json`
+| Dienst | Im laufenden Betrieb | Bei einem Ausfall prüfen |
+| --- | --- | --- |
+| PostgreSQL | Speichert Konten, Albumzuordnungen und Metadaten | Startet die Datenbank nicht, prüfe vor dem Neustart der App das dauerhafte Volume und den freien Platz. |
+| DB-Setup | Bereitet die Datenbank für den Server vor | Der Rückgabewert null bedeutet Erfolg. Prüfe bei einem Fehler zuerst die Bereitschaft der Datenbank. |
+| Valkey | Stellt den internen Cache bereit | Auch bei intakter Datenbank muss der Cache-Dienst laufen. Prüfe seinen Status. |
+| Immich Server | Liefert Browser-App, API und Dateien und verarbeitet Aufträge | Prüfe die Fotos-Route und öffne ein Original. Ein Vorschaubild allein reicht als Nachweis nicht aus. |
+| Maschinelles Lernen | Ermöglicht in der Vollversion die intelligente Suche | Öffnen sich die Bilder, prüfe bei Problemen mit der Suche zuerst Profil und ML-Dienst, bevor du den Speicher änderst. |
 
-Prüfe nach einem Neustart, ob du das erste Foto weiterhin öffnen kannst und ein zweites ankommt.
+### Dimensionierung
 
-[stackkit status](/de/stackkits/reference/cli/status) · [Immich](/de/stackkits/apps/immich)
+| Auswahl | CPU und RAM | Mindestplatz | Dienste |
+| --- | --- | --- | --- |
+| Immich · standard oder high | 2 Kerne, 6 GB | 20 GB | Alle fünf Einträge oben. Beide Profile bieten dieselben Fotofunktionen. |
+| Immich Lite · low | 2 Kerne, 4 GB | 10 GB | Gleicher Server, Datenbank, Initialisierung und Cache. Der ML-Dienst entfällt. |
+| Ente · low, standard oder high | 2 Kerne, 4 GB | 20 GB | Gateway, Web-Frontend, Museum-API, PostgreSQL und S3-Speicher. [So verteilen sich die Anfragen](/de/guides/stackkits/use-cases/photos/architecture/network). |
+
+Der Mindestplatz deckt die Plattform ab. Plane Originale, Vorschaubilder, Wachstum und Sicherungen separat ein. Auf AMD64 benötigt die Vollversion von Immich **x86-64-v2** oder neuer. Beide Immich-Varianten brauchen lokalen Speicher, der Dateieigentümer unterstützt. Prüfe die geplante Einbindung vor dem Anwenden.
+
+**Beispiel.** Aus 200 GB Originalen werden bei 5 GB Zuwachs im Monat nach einem Jahr 260 GB. Vorschaubilder, Datenbank und temporäre [Importdateien](/de/guides/stackkits/use-cases/photos/import) belegen zusätzlich Platz. Berechne die Größe des Sicherungsziels separat.
+
+## Prüfung
+
+Führe im Arbeitsverzeichnis des Kits `stackkit status --json` aus. Öffne nach einem Neustart ein älteres Bild und prüfe, ob ein neues im selben Konto ankommt. Fehlen nur neue Bilder, prüfe zuerst freien Platz und Berechtigungen auf dem Handy.
+
+[Dienststatus](/de/stackkits/reference/cli/status) · [Immich-Referenz](/de/stackkits/apps/immich)
 
 [Technik](/de/guides/stackkits/use-cases/photos/architecture) · [Fotos](/de/guides/stackkits/use-cases/photos)

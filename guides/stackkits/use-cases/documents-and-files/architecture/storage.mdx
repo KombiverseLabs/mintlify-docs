@@ -1,0 +1,60 @@
+---
+title: "Storage"
+description: "See which Cloudreve and Paperless-ngx volumes default content backups include, which volumes stay excluded and how to verify recovery."
+sidebarTitle: "Storage"
+icon: database
+---
+
+## Components
+
+Unlike Photos—where original pictures require `media` coverage—StackKits classifies **Cloudreve**’s file store (`user-content`) and **Paperless-ngx**’s archive (`documents`, `config`, `database`) inside the default **`content`** backup coverage. You still need a configured Kopia repository off the host and a verified snapshot.
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo" src="/images/guides/files/marks/cloudreve.png" alt="" width="40" height="40" /><div><strong>cloudreve-data</strong><small>Files, config and SQLite DB</small></div><span>user-content</span></div>
+<div><img noZoom className="uc-logo uc-kombify" src="/images/guides/files/marks/paperless-ngx.png" alt="" width="40" height="40" /><div><strong>Paperless archive + DB</strong><small>media, consume, data &amp; Postgres</small></div><span>documents · database</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Kopia snapshot (default content)</strong><small>Confirm all required volumes appear and keep an off-host destination</small></div></div>
+</div>
+</div>
+
+### Volume coverage and exclusions
+
+| Application | Volume (mount path) | Backup class | Default `content` coverage | Notes |
+| --- | --- | --- | --- | --- |
+| **Cloudreve** | `cloudreve-data` (`/cloudreve/data`) | `user-content` | Included | Holds uploaded files, config and embedded SQLite DB. Uses a quiesce-stop hook during snapshots so SQLite and file bytes stay consistent. |
+| **Paperless-ngx** | `paperless-postgres-database` (`/var/lib/postgresql`) | `database` | Included | Users, tags, correspondents, permissions and document metadata. |
+| **Paperless-ngx** | `paperless-data` (`/usr/src/paperless/data`) | `config` | Included | Search index, classification data and runtime state. |
+| **Paperless-ngx** | `paperless-media` (`/usr/src/paperless/media`) | `documents` | Included | Original files, generated archive PDFs and thumbnails. |
+| **Paperless-ngx** | `paperless-consume` (`/usr/src/paperless/consume`) | `documents` | Included | Intake folder for documents waiting to be consumed. |
+| **Paperless-ngx** | `paperless-export` (`/usr/src/paperless/export`) | — (`backup: false`) | **Excluded** | Manual export drop; never store your only backup here. |
+| **Paperless-ngx** | `paperless-valkey-cache` (`/data`) | — (`backup: false`) | **Excluded** | Transient broker/cache; rebuilt on startup. |
+| **Nextcloud** (alt) | `nextcloud-html`, `nextcloud-postgres-database` | `user-content`, `database` | Included | `nextcloud-valkey-cache` is excluded. |
+| **OpenCloud** (alt) | `opencloud-config`, `opencloud-data` | `config`, `user-content` | Included | Both persistent volumes covered; no SQL container. |
+| **Euro-Office** (add-on) | `euro-office-data` | `documents` | Included | Editor logs are excluded. |
+
+Cloudreve and Paperless-ngx never share volumes. Removing a workload keeps its persistent data volumes by default; deleting volumes is a separate explicit choice.
+
+## Check
+
+`stackkit backup status --json`
+
+If no Kopia repository is configured yet, start with [Back up and restore](/guides/stackkits/back-up-and-restore).
+
+- Confirm `data.ready` is `true` and resolve any `data.warning` before trusting a schedule.
+- Inspect `data.coverage`: for Cloudreve, confirm `cloudreve-data` appears; for Paperless-ngx, confirm `paperless-postgres-database`, `paperless-data`, `paperless-media` and `paperless-consume` all appear and none are listed under exclusions.
+- Check that the backup repository lives off the host holding primary data. Changing backup policy affects future snapshots only—verify the next completed snapshot.
+
+## Recovery
+
+Use the [restore exercise](/guides/stackkits/back-up-and-restore) on a **separate test kit** with disposable data—never on the live household server.
+
+1. In Cloudreve on the test kit, upload one harmless file into a folder named **Restore-Test** (or in Paperless-ngx, archive one test PDF with tag **Restore-Test**). Keep an independent copy of the original file elsewhere.
+2. Take a fresh snapshot, then rename the folder (or tag) in the app and confirm the new name appears.
+3. Stage the restore first to verify extraction—the renamed folder must still appear live while staged.
+4. Activate the staged restore on the test kit only (activation replaces every covered volume on that kit, including other apps). After activation, sign in again, confirm **Restore-Test** is back, download the file and compare it byte-for-byte with your independent copy.
+
+In the [published compatibility results](/stackkits/reference/application-delivery-compatibility), the standalone Files (Cloudreve) lifecycle run passed backup and restore in a fresh VM; Paperless-ngx, Nextcloud and OpenCloud have no automated restore receipt yet. A drill proves recovery only for the specific kit, version and snapshot tested.
+
+[Cloudreve backup check](/guides/stackkits/use-cases/documents-and-files/cloudreve#cloudreve-backup) · [Paperless-ngx backup check](/guides/stackkits/use-cases/documents-and-files/paperless#paperless-backup) · [Back up and restore](/guides/stackkits/back-up-and-restore)
+
+[Technology](/guides/stackkits/use-cases/documents-and-files/architecture) · [Files](/guides/stackkits/use-cases/documents-and-files)

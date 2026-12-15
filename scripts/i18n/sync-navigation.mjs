@@ -23,17 +23,29 @@ export const LOCALES = {
   ar: { language: "ar" },
 };
 
-function localize(node, code, labels) {
+const { allowedOpenApiReferences } = JSON.parse(readFileSync(join(root, "public-safety-policy.json"), "utf8"));
+
+function localize(node, code, labels, previous) {
   if (Array.isArray(node)) {
-    // A page without a translated counterpart yet (Mintlify's automatic
-    // translation delivers it by pull request) stays out of the locale branch,
-    // and so does a group that would be left empty.
+    // Partial locales only publish guides and API references available in that language.
     return node
       .filter((n) => typeof n !== "string" || existsSync(join(root, code, `${n}.mdx`)))
-      .map((n) => localize(n, code, labels))
+      .filter((n) => !n.openapi || allowedOpenApiReferences.some((ref) =>
+        ref.source === n.openapi.source && ref.directory === `${code}/${n.openapi.directory}`))
+      .map((n) => {
+        const prior = previous?.find((item) => n.root ? item.root === `${code}/${n.root}` :
+          n.tab ? item.tab === (labels[n.tab] ?? n.tab) : false);
+        return localize(n, code, labels, prior);
+      })
+      .filter((n) => !n.root || existsSync(join(root, n.root + ".mdx")))
+      .filter((n) => !Array.isArray(n.groups) || n.groups.length > 0)
       .filter((n) => typeof n === "string" || !Array.isArray(n.pages) || n.pages.length > 0);
   }
   if (typeof node === "string") return `${code}/${node}`;
+  // An English use case can gain a new Technology branch before its
+  // translations are approved. Preserve links to the older app guides.
+  if (previous && node.pages?.some((child) =>
+    child.root?.endsWith("/architecture") && !existsSync(join(root, code, child.root + ".mdx")))) return previous;
   const out = {};
   for (const [key, value] of Object.entries(node)) {
     if ((key === "tab" || key === "group") && typeof value === "string") {
@@ -44,7 +56,7 @@ function localize(node, code, labels) {
       // One shared English spec; each locale renders its pages under its own prefix.
       out[key] = { ...value, directory: `${code}/${value.directory}` };
     } else if (key === "pages" || key === "groups" || key === "tabs") {
-      out[key] = localize(value, code, labels);
+      out[key] = localize(value, code, labels, previous?.[key]);
     } else {
       out[key] = value;
     }
@@ -57,16 +69,16 @@ export function sync(docs, codes) {
   if (!nav.languages) throw new Error("docs.json has no navigation.languages; run the initial migration first");
   const en = nav.languages.find((l) => l.language === "en");
   if (!en) throw new Error("navigation.languages has no en branch");
-  const branches = nav.languages.filter((l) => l.language === "en");
+  const branches = new Map(nav.languages.map((branch) => [branch.language, branch]));
   for (const code of codes) {
     const cfg = LOCALES[code];
     if (!cfg) throw new Error(`locale ${code} is not configured in LOCALES`);
     const labelPath = join(root, "scripts", "i18n", "labels", `${code}.json`);
     const labels = existsSync(labelPath) ? JSON.parse(readFileSync(labelPath, "utf8")) : {};
     const { language: _l, default: _d, ...rest } = en;
-    branches.push({ language: cfg.language, ...localize(rest, code, labels) });
+    branches.set(code, { language: cfg.language, ...localize(rest, code, labels, branches.get(code)) });
   }
-  nav.languages = branches;
+  nav.languages = [...branches.values()];
   return docs;
 }
 

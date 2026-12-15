@@ -1,26 +1,40 @@
 ---
-title: "照片服务器上的服务"
-description: "Immich Server · PostgreSQL · Valkey · 机器学习进程"
-sidebarTitle: "运行环境"
+title: "运行时"
+description: "规划主机资源，并了解 Immich 提供照片库服务前各项服务的启动顺序。"
+sidebarTitle: "运行时"
 icon: server
 ---
 
-| 组件 | 作用 |
-| --- | --- |
-| Immich Server | 上传、图库和 API |
-| PostgreSQL | 账号、元数据和相册归属 |
-| PostgreSQL Init | 启动时准备数据库 |
-| Valkey | 应用缓存 |
-| Immich Machine Learning | 完整版智能搜索 |
+## 组件
 
-## 检查
+在 **Standalone Compose** 上，数据库分支中 PostgreSQL 最先启动。Immich Server 依赖于数据库初始化任务、Valkey，以及（在完整版 Immich 中）机器学习（ML）工作进程。初始化任务应成功退出，其余服务持续运行。
 
-检查主机至少有两个 CPU 核心和 6 GB 内存。Lite 没有机器学习进程，需要 4 GB 内存。另计磁盘空间。
+![PostgreSQL 先于数据库初始化任务启动。Immich Server 依赖该任务、Valkey，以及完整版 Immich 中的 ML 工作进程。](/images/guides/photos/zh-Hans/immich-startup.svg)
 
-`stackkit status --json`
+| 服务 | 正常运行时 | 故障排查要点 |
+| --- | --- | --- |
+| PostgreSQL | 存储账号、相册归属关系与元数据 | 若数据库无法启动，重启应用前请先检查其持久化数据卷及可用空间。 |
+| 数据库初始化 | 为服务器准备好数据库 | 退出码为 0 表示成功。若任务失败，请先检查数据库是否就绪。 |
+| Valkey | 提供内部缓存 | 仅数据库正常还不够，请确认缓存服务也在运行。 |
+| Immich Server | 提供浏览器应用、API、文件与后台任务服务 | 先检查照片路由，再尝试打开一张原图。仅能看到缩略图并不足以证明正常。 |
+| 机器学习 | 在完整版 Immich 中提供智能搜索能力 | 若照片可以打开但智能搜索失败，在触碰存储前请先核对所选配置档案和工作进程。 |
 
-重启后再次打开第一张照片，并确认能上传第二张。
+### 容量规划
 
-[stackkit status](/zh-Hans/stackkits/reference/cli/status) · [Immich](/zh-Hans/stackkits/apps/immich)
+| 选择项 | CPU 与内存 | 最低磁盘 | 包含服务 |
+| --- | --- | --- | --- |
+| Immich · standard 或 high | 2 核，6 GB | 20 GB | 包含上述全部五项。两个档位的照片功能完全一致。 |
+| Immich Lite · low | 2 核，4 GB | 10 GB | 相同的服务器、数据库、初始化任务与缓存，不含 ML 工作进程。 |
+| Ente · low、standard 或 high | 2 核，4 GB | 20 GB | 网关、网页前端、Museum API、PostgreSQL 与 S3 存储。[查看请求如何分发](/zh-Hans/guides/stackkits/use-cases/photos/architecture/network)。 |
+
+最低磁盘空间仅覆盖平台本身，请另行为原图、预览图、日常增长与备份预留空间。在 AMD64 平台上，完整版 Immich 需要 **x86-64-v2** 或更新的指令集。两种 Immich 配置档案均要求本地存储支持文件所有权；应用前请核实计划挂载点。
+
+**示例。** 一个 200 GB 的照片库若每月增长 5 GB，一年后原图将达到 260 GB。预览图、数据库与临时[导入文件](/zh-Hans/guides/stackkits/use-cases/photos/import)还需要额外空间，备份目标也应单独规划容量。
+
+## 验证
+
+在套件工作区运行 `stackkit status --json`。重启后打开一张旧照片，并确认新照片能同步到同一账号。如果只有新照片失败，在修改部署前请先检查可用空间与手机权限。
+
+[服务状态](/zh-Hans/stackkits/reference/cli/status) · [Immich 参考](/zh-Hans/stackkits/apps/immich)
 
 [技术](/zh-Hans/guides/stackkits/use-cases/photos/architecture) · [照片](/zh-Hans/guides/stackkits/use-cases/photos)

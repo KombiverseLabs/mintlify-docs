@@ -2,31 +2,32 @@
 title: "Cloudreve"
 description: "Select, deploy and operate Cloudreve for the Files use case"
 sidebarTitle: "Cloudreve"
-icon: folder-cloud
+icon: cloud
+keywords: ["Cloudreve", "Files", "StackKits", "standalone-compose", "backup", "storage"]
 ---
 
-Cloudreve provides the Files half of [Documents & Files](/guides/stackkits/use-cases/documents-and-files). It is the default alternative of the optional `files` workload, and the initial StackSpec does not select it. Plan storage and backups on the Documents & Files page before you select it.
+Cloudreve provides everyday file storage for [Files](/guides/stackkits/use-cases/documents-and-files). It is the default alternative of the optional `files` workload, and the initial StackSpec does not select it. For day-to-day household tasks—opening your library, organizing folders and checking backups—use the [Cloudreve guide](/guides/stackkits/use-cases/documents-and-files/cloudreve).
 
 ## What it is
 
-Cloudreve is a private file storage and sharing site. Think of a personal cloud drive: you upload files in a browser, organize them in folders and share a link with someone. A StackKit includes it so everyday documents and exports live on your own storage instead of a third-party service.
+Cloudreve is a private, open-source cloud drive (Community Edition, GPL-3.0) that runs as one container with an embedded SQLite database and local file storage. See the [application catalog](/stackkits/reference/application-catalog) for the version on your kit. You upload and organize files in a browser on your own server instead of a third-party drive.
 
 ## Which kits and use cases include it
 
-Cloudreve is the default application of the Files half of Documents & Files. The released catalog commits it for the Basement Kit and the Cloud Kit on standalone Compose. It is optional: you select the `files` workload yourself.
+Cloudreve is the default application of the `files` workload under [Files](/guides/stackkits/use-cases/documents-and-files). The released catalog commits it for the Basement Kit and Cloud Kit on standalone Compose across `low`, `standard` and `high` compute profiles (all three profiles run the same Cloudreve application). It is optional: you select the `files` workload yourself.
 
 ## How to open it
 
-After verification, open the generated Files route printed by the CLI or listed in the [Node Hub](/guides/stackkits/node-hub). The default local domain is `lab.home`; make sure the name resolves on the device you use.
+After verification, open the generated Files HTTPS route printed by the CLI or listed in [Node Hub](/guides/stackkits/node-hub) (usually `https://files.<domain>`, opening at `/home`). The route sits behind Access Gate and TinyAuth forward authentication on the local network; make sure the local domain resolves and its certificate is trusted on your device.
 
 ## Released role
 
 | Property | Value |
 | --- | --- |
 | Workload | `files` |
-| Alternative | `cloudreve` |
-| Data class | personal |
-| Route | generated Files service route |
+| Alternative | `cloudreve` (`4.18.0`) |
+| Data class | personal (`cloudreve-data` backup class `user-content`) |
+| Route | `https://files.<domain>` -> internal HTTP port `5212` |
 | Standalone adapter | `standalone-compose` |
 
 ## Select the workload
@@ -51,35 +52,44 @@ stackkit apply
 stackkit verify --http --json
 ```
 
-Confirm that the resolved plan contains the `files` workload, `cloudreve` alternative, and `standalone-compose` adapter before applying.
-
-After verification succeeds, open the generated Files route and create only the application accounts you need.
+Confirm that the resolved plan contains the `files` workload, `cloudreve` alternative and `standalone-compose` adapter before applying. Cloudreve’s standalone selection needs no secret reference, which makes Files a good first use case.
 
 ## First use
 
 1. Run the verification command above and confirm that it succeeds.
-2. Open the generated Files route in a browser.
-3. Create the application accounts you need, and no more.
-4. Upload one test file, download it again and share it with one recipient.
+2. Complete owner bootstrap using the [setup guide](/stackkits/reference/cli/setup) with a private workspace-relative credentials file (set first-owner registration explicitly only on a brand-new installation).
+3. Open the generated Files HTTPS route in a browser and sign in. Create separate accounts for household members through [Files user access](/stackkits/reference/cli/user#stackkit-user-files) rather than sharing the administrator login.
+4. Upload one harmless test file, download it again on a second browser and confirm another non-admin member sees only their own files.
 
-Cloudreve's standalone selection needs no secret reference, which makes Files a good first use case.
+As a safety measure on Cloudreve `4.18.0`, StackKits owner bootstrap removes the `ShareDownload` permission from non-admin groups, so share links do not open for other non-admin or anonymous viewers by default. See [Access](/guides/stackkits/use-cases/documents-and-files/architecture/access) for details and [Applications](/guides/stackkits/use-cases/documents-and-files/architecture/applications) if you need collaborative shared folders.
 
 ## What is backed up
 
-The data that matters is the file bytes and the Cloudreve database with users and share links; the recovery sequence covers the Cloudreve data volume. On the current release standalone Files is graded `supported`: every lifecycle phase through backup and restore passed in the latest automated run (see [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility)). Keep the backup root separate from primary data, and see [Back up and restore](/guides/stackkits/back-up-and-restore).
+The data that matters is `cloudreve-data` (`/cloudreve/data`), which holds uploaded file bytes, configuration and Cloudreve’s SQLite database. StackKits classifies this volume as `user-content`—included in default **`content`** backup coverage—and stops writes with a quiesce-stop hook during Kopia snapshots.
+
+In the [published compatibility results](/stackkits/reference/application-delivery-compatibility), standalone Files is graded `supported`: install through backup and restore passed in a fresh virtual machine (see [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility)). Keep the backup repository off the host holding primary data, and test recovery in [Storage](/guides/stackkits/use-cases/documents-and-files/architecture/storage#recovery) and [Back up and restore](/guides/stackkits/back-up-and-restore).
 
 ## What to expect
 
-Storage grows with what you upload, so choose a primary data root with enough free space. There is no official Cloudreve mobile app; use the web page from a phone browser. See [Documents & Files](/guides/stackkits/use-cases/documents-and-files) for desktop sync notes.
+- Storage grows directly with what you upload; size the primary data disk and backup destination separately from the platform floor (`10 GB` on `low`, `20 GB` on `standard`/`high`).
+- There is no official Cloudreve mobile app; use a phone browser.
+- Cloudreve’s [official Windows sync client](https://docs.cloudreve.org/en/usage/desktop-client) requires a Cloudreve Pro server and does not connect to the Community Edition deployed by StackKits. See [Clients](/guides/stackkits/use-cases/documents-and-files/architecture/interfaces).
+- Cloudreve does not run OCR or sync with the optional [Paperless-ngx](/guides/stackkits/use-cases/documents-and-files/paperless) archive; the two apps keep separate storage.
 
 ## Operate
 
-- Keep the primary and backup roots on storage you control.
-- Keep StackKits configuration changes in the StackSpec. Do not edit the generated Cloudreve workload bundle or Compose environment.
-- Verify recovery before relying on the service for the only copy of a file. See [Back up and restore](/guides/stackkits/back-up-and-restore).
+- Keep primary and backup storage on drives you control.
+- Keep configuration changes in `stack-spec.yaml`—do not hand-edit the generated Cloudreve workload bundle or Compose files.
+- Verify recovery before relying on Cloudreve for the only copy of any file. See [Maintenance](/guides/stackkits/use-cases/documents-and-files/architecture/maintenance).
 
 ## If something goes wrong
 
-- The route does not open: compare it with the rollout output and confirm that the name resolves from your device. See [Troubleshooting](/guides/stackkits/troubleshooting).
-- `stackkit verify` reports findings: read them before using the service, fix the StackSpec and regenerate.
-- The plan does not show `files`, `cloudreve` and `standalone-compose`: do not apply; correct the workload object and its site and node IDs first.
+- The route does not open: compare it with rollout output, confirm local DNS resolution and stop at any certificate warning. See [Networking](/guides/stackkits/use-cases/documents-and-files/architecture/network) and [Troubleshooting](/guides/stackkits/troubleshooting).
+- `stackkit verify` reports findings: inspect them before using the service, fix `stack-spec.yaml` and regenerate.
+- The plan does not show `files`, `cloudreve` and `standalone-compose`: do not apply; fix the workload selection and site/node IDs first.
+
+## If you stop using Cloudreve
+
+Download an independent copy of every file you want to keep before [removing the workload](/stackkits/reference/cli/remove). Removing the `files` workload stops the container while keeping the `cloudreve-data` volume by default; deleting that volume permanently erases all stored files and accounts unless you hold a verified off-host backup.
+
+[Cloudreve household guide](/guides/stackkits/use-cases/documents-and-files/cloudreve) · [Technology](/guides/stackkits/use-cases/documents-and-files/architecture)

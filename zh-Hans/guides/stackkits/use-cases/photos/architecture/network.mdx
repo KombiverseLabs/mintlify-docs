@@ -1,20 +1,37 @@
 ---
-title: "从手机到 Immich"
-description: "本地 DNS → 使用 TLS 的 Traefik → Immich 内部端口 2283"
+title: "网络"
+description: "在家庭网络中，Immich 仅使用一条 HTTPS 路由；自托管 Ente 则将网页应用、账号、API 与对象存储分开路由。"
 sidebarTitle: "网络"
 icon: network-wired
 ---
 
-连接家中 Wi-Fi，打开 Node Hub 中的 HTTPS 地址。端口 2283 仅供内部使用。出现证书警告时先检查第二台设备的 DNS 和证书信任。切勿绕过证书警告。
+## 组件
 
-## 检查
+本地 DNS 将照片服务的域名解析至套件。Traefik 接收 HTTPS 流量并在内部转发请求。请将 `example.org` 替换为你的 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 中显示的域名。家庭地址仅限内网访问，从外部访问需要单独配置连接。
 
-如果手机能打开 Node Hub 却打不开照片，先对照照片入口检查地址，再检查套件路由。
+**Immich** 在移动端和网页端共用同一个 `https://photos.example.org` 地址。服务器在内部监听 `2283` 端口，手机端填写服务器地址时请勿附加该端口。
 
-`stackkit status --http --json`
+### 自托管 Ente
 
-远程访问需要单独开启。只使用为此配置的地址。
+单个安装实例包含四个主机名。网关按请求的主机名选择目标服务。网页前端和账号页面运行在同一个 Web 服务中。
 
-[设置设备](/zh-Hans/guides/stackkits/daily-use) · [权限](/zh-Hans/guides/stackkits/use-cases/photos/architecture/access)
+![Traefik 将 HTTPS 流量发送至 8080 端口上的 Ente 网关，由其将网页和账号页面路由至 3000 和 3001 端口，Museum 路由至 8080 端口，S3 路由至 7070 端口。Museum 使用 PostgreSQL。](/images/guides/photos/zh-Hans/ente-routing.svg)
+
+| 浏览器或应用目标 | 用途 | 发生故障时 |
+| --- | --- | --- |
+| `photos.example.org` | 打开网页照片库 | 检查网页路由与 DNS。 |
+| `photos-accounts.example.org` | 账号页面 | 如果页面已打开但登录中断，请检查此主机名。 |
+| `photos-api.example.org` | [应用服务器端点](https://ente.com/help/self-hosting/installation/post-install/#step-6-configure-apps-to-use-your-server) | 如果浏览器正常但手机无法连接，请检查此地址。 |
+| `photos-s3.example.org` | 加密文件 | 如果相册可加载但原图失败，请检查存储可达性。 |
+
+四个地址均须使用 HTTPS。图中的端口属于部署内部服务。网关和 Museum 运行在独立容器中，因此两者都可监听 8080 端口。
+
+## 验证
+
+1. 在家庭 Wi-Fi 下，用手机打开照片库地址。遇到任何证书警告请立即停止，并检查[设备 DNS 与证书信任](/zh-Hans/guides/stackkits/daily-use)。
+2. 在工作区中运行 `stackkit status --http --json`，将已安装的路由与客户端中保存的地址逐一比对。
+3. 在手机上打开一张原图。网页前端返回正常仅验证了链路的一部分。
+
+[应用地址](/zh-Hans/guides/stackkits/use-cases/photos/architecture/interfaces) · [访问](/zh-Hans/guides/stackkits/use-cases/photos/architecture/access)
 
 [技术](/zh-Hans/guides/stackkits/use-cases/photos/architecture) · [照片](/zh-Hans/guides/stackkits/use-cases/photos)

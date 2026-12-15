@@ -1,0 +1,44 @@
+---
+title: "Runtime"
+description: "Size the host and understand how Cloudreve’s single container compares with Paperless-ngx’s multi-service startup."
+sidebarTitle: "Runtime"
+icon: server
+---
+
+## Components
+
+On **Standalone Compose**, **Cloudreve** runs as one container with an embedded SQLite database and no external database container. When you also enable the optional **Paperless-ngx** `documents` workload, **PostgreSQL 18** and **Valkey 9** start first on the internal `paperless-internal` network, and **Paperless-ngx 3.1.3** depends on both before serving the web UI, OCR worker and search index.
+
+![On Standalone Compose, Cloudreve runs as a single container with embedded SQLite and cloudreve-data. When the optional Documents add-on is enabled, PostgreSQL 18 and Valkey 9 start first before Paperless-ngx starts on port 8000 for the web UI, OCR queue and search.](/images/guides/files/paperless-runtime.svg)
+
+| Service | Workload | During normal use | What to check if it fails |
+| --- | --- | --- | --- |
+| Cloudreve (`4.18.0`) | `files` (default) | Serves the web UI, REST API, SQLite database and uploaded files on port `5212` | Check `cloudreve-data` mount, free disk space and HTTP health on `/` before recreating the container. |
+| Paperless-ngx (`3.1.3`) | `documents` (optional) | Serves the web UI, API, OCR processing and full-text search on port `8000` | If uploads stay queued, check Valkey health and memory pressure before restarting Paperless. |
+| PostgreSQL (`18`) | `documents` (optional) | Stores Paperless users, tags, correspondents, permissions and document metadata | Check `pg_isready` health, `paperless-postgres-database` space and `database-password` custody. |
+| Valkey (`9-alpine`) | `documents` (optional) | Runs the task queue broker and cache for Paperless ingestion and OCR | Check `valkey-cli ping` health; Paperless can load pages while background OCR stalls if Valkey is down. |
+
+### Sizing
+
+The table below reflects the declared host floors and component reservations in the [StackKits catalog](/stackkits/reference/use-case-catalog).
+
+| Selection | Host floor (CPU, RAM, disk) | Module memory reservation / container limits | Services |
+| --- | --- | --- | --- |
+| Cloudreve · `low` | 2 cores, 2 GB RAM, 10 GB disk | ~192 MB measured reservation (1 GB limit) | `cloudreve` (same features as `standard` and `high`) |
+| Cloudreve · `standard` or `high` | 2 cores, 4 GB RAM, 20 GB disk | 128 MB measured reservation (1 GB limit) | `cloudreve` (selecting `high` does not add Nextcloud or OCR) |
+| Paperless-ngx · `standard` or `high` | 2 cores, 4 GB RAM, 20 GB disk | 1.25 GB reservation (2 GB app + 1 GB PostgreSQL + 512 MB Valkey limits) | `paperless`, `paperless-postgres`, `paperless-valkey` |
+| Nextcloud · `standard` or `high` | 2 cores, 4 GB RAM, 20 GB disk | 768 MB reservation (3 GB app + 1 GB PostgreSQL + 256 MB Valkey limits) | `nextcloud`, `nextcloud-postgres`, `nextcloud-valkey` |
+| OpenCloud · `standard` or `high` | 2 cores, 4 GB RAM, 20 GB disk | 1 GB reservation (2 GB limit, 1 CPU limit) | `opencloud` (no SQL container) |
+| Euro-Office · `standard` or `high` | 2 cores, 4 GB RAM, 20 GB disk | 2 GB reservation (4 GB limit) | `euro-office` (adds on top of Nextcloud) |
+
+Disk floors cover the platform only. Budget separately for uploaded files, generated PDF/A archive copies, thumbnails, search indexes and backup snapshots. Running Cloudreve and Paperless-ngx together on one host combines their memory and storage needs.
+
+**Example.** Storing 100 GB of household folders in Cloudreve plus 3,000 scanned PDFs in Paperless-ngx (each keeping the original file, an OCR archive PDF, thumbnail and search index) needs headroom for both volumes plus free space for temporary OCR work and a separate backup destination.
+
+## Check
+
+Run `stackkit status --json` in the kit workspace. After a container restart, download one previously uploaded file from Cloudreve; if Paperless-ngx is installed, search one older archived document and confirm a newly uploaded test PDF finishes OCR processing. If only new uploads fail, check free disk space before editing the deployment.
+
+[Service status](/stackkits/reference/cli/status) · [Cloudreve reference](/stackkits/apps/cloudreve)
+
+[Technology](/guides/stackkits/use-cases/documents-and-files/architecture) · [Files](/guides/stackkits/use-cases/documents-and-files)
