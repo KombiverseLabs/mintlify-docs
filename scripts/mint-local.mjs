@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The locked validate-build.js content path, without its network-only updater.
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { constants as fsConstants, createReadStream } from 'node:fs';
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,7 @@ for (const name of ['mint', '@mintlify/cli', '@mintlify/previewing', '@mintlify/
 const root = join(homedir(), '.mintlify');
 const archive = join(root, 'mint.tar.gz');
 const mapPath = join(root, 'mint-version-map.json');
+const committedMapPath = join(repo, 'scripts/mint-version-map.json');
 const versionPath = join(root, 'mint/mint-version.txt');
 const verify = async (path, expected, code) => {
   if (!expected || !/^[a-f0-9]{64}$/.test(expected.sha256) || !Number.isSafeInteger(expected.bytes) || expected.bytes < 1 || expected.bytes > 192 * 1024 * 1024) throw new Error('mint-pin-invalid');
@@ -42,7 +43,13 @@ const verifyMap = async () => {
 if (command === 'prepare') {
   // Explicit networked provisioning only. validate/dev never enter this path.
   await mkdir(root, { recursive: true });
-  for (const [path, name, bound] of [[mapPath, 'mint-version-map.json', pin.version_map], [archive, `mint-${pin.client_version}.tar.gz`, pin.client]]) {
+  await verify(committedMapPath, pin.version_map, 'mint-version-map');
+  try { await verify(mapPath, pin.version_map, 'mint-release'); }
+  catch (error) {
+    if (!error.message.startsWith('mint-release-missing:')) throw error;
+    await copyFile(committedMapPath, mapPath, fsConstants.COPYFILE_EXCL);
+  }
+  for (const [path, name, bound] of [[archive, `mint-${pin.client_version}.tar.gz`, pin.client]]) {
     try { await verify(path, bound, 'mint-release'); }
     catch (error) {
       if (!error.message.startsWith('mint-release-missing:')) throw error;

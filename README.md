@@ -222,17 +222,19 @@ bd close <id>
 ```
 
 `ci:bootstrap` installs the locked npm closure and runs `mint:prepare` to fetch
-only the release bytes pinned in `scripts/mint-client-pin.json`. The pin selects
-client 0.0.3287, the compatibility map maximum for CLI 4.2.684 (range
+only the client archive pinned in `scripts/mint-client-pin.json` and install the
+committed `scripts/mint-version-map.json`. The map is never fetched at runtime.
+The pin selects client 0.0.3287, the compatibility map maximum for CLI 4.2.684 (range
 0.0.3210–0.0.3287), and binds the client archive and exact version-map bytes by
 SHA-256 and size. Missing or changed inputs fail closed.
 
 `ci:async` installs from the offline npm cache and uses `scripts/mint-local.mjs`
 for the locked CLI's strict MDX prebuild and preview runtime. Both paths verify
 the prepared release inputs in `~/.mintlify` and never run Mint's network-only
-updater. The signed-suite adapter fetches and verifies those inputs before any
-candidate code runs, binds them into its read receipt, and restores them into
-the isolated HOME before confinement. Use `mise run mint:prepare` explicitly
+updater. The signed-suite adapter verifies the map from the candidate checkout and
+fetches only the pinned client before any candidate code runs, binds both
+inputs into its read receipt, and restores them into the isolated HOME before
+confinement. Use `mise run mint:prepare` explicitly
 before offline work outside that suite. No package lock or node_modules patch
 is involved. The local smoke allows 180 seconds per cold SSR request and a
 600-second startup window.
