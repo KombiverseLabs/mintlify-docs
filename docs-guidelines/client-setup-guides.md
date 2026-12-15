@@ -99,9 +99,10 @@ Use the first option that applies:
 
 Never store a vendor image without a permitting license. Do not hot-link vendor
 images in new guides (leaks reader IPs, hashed URLs break, the license is
-unchanged). An existing hot-link (the Immich images in Phone backup) shows a
-"Vendor screenshot" label, a credit link and a fallback link, and is to be
-replaced with own captures.
+unchanged). Some translated Immich guides still show vendor references with
+credit and fallback links. The English guide uses dated captures. Check the
+app and server versions separately in every locale. Label earlier examples
+at the point of use until replacement captures are available.
 
 Own captures of open-source software are published under that software's
 license: credit the project and license; product names and logos stay

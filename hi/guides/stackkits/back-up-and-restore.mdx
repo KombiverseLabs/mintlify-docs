@@ -60,43 +60,52 @@ Media चुना जाता है, विरासत में नही�
 
 ऊपर का स्टेटस आउटपुट लागू की गई कॉन्फ़िगरेशन द्वारा चुने गए सटीक वॉल्यूम और बहिष्करण बताता है, जो "अगले स्नैपशॉट में क्या होगा" का उत्तर है। कवरेज समूह वह है जो प्लान ने माँगा था; स्टेटस आउटपुट वह है जिस पर एक लागू की गई कॉन्फ़िगरेशन हल हुई।
 
-## आइडेम्पोटेंट स्नैपशॉट बनाएँ
+## नया स्नैपशॉट लें
+
+<Warning>
+  अभ्यास सिर्फ़ अलग टेस्ट किट पर करें। सक्रिय करने से डेटा बदलता है। हर नए काम के लिए नई आईडी लें। नया स्नैपशॉट बनाते समय `--operation-id` छोड़ दें। एक ही काम दोबारा आज़माने के लिए ही पिछली आईडी दें।
+</Warning>
 
 ```bash
-stackkit backup run --operation-id before-upgrade-2026-08-11 --json
+stackkit backup run --json
 ```
 
-लौटाए गए कंटेंट-एड्रेस्ड स्नैपशॉट एंकर को अपने सत्यापन प्रमाण के साथ रखें। वही ऑपरेशन ID दोबारा इस्तेमाल करने पर अनजाने में डुप्लिकेट बनाने के बजाय मौजूदा ऑपरेशन लौटता है।
+नए स्नैपशॉट का पूरा `data.id` उसके `sha256:` उपसर्ग के साथ सहेजें। अगले कमांड Bash में चलाएँ। फ़ोटो से अभ्यास कर रहे हैं तो बैकअप के बाद टेस्ट एल्बम का नाम बदलें।
 
 ## आइसोलेटेड स्टेजिंग में रीस्टोर करें
 
 ```bash
-stackkit backup restore sha256:<snapshot-anchor-id> \
-  --owner-approve \
-  --operation-id restore-check-2026-08-11 \
-  --json
+read -r -p "Snapshot anchor including sha256: " snapshot_id
+stackkit backup restore "${snapshot_id:?Missing snapshot anchor}" --owner-approve --json
 ```
 
-यह स्नैपशॉट को सत्यापित करके CUE-स्वामित्व वाली स्टेजिंग में निकालता है। यह लाइव डेटा को नहीं बदलता। आगे बढ़ने से पहले लौटाए गए रीस्टोर-रिज़ल्ट ID की समीक्षा करें।
+जाँचें कि `data.snapshotAnchorId` वही है जो आपने दिया था। फ़ाइलें निकालने से मौजूदा डेटा नहीं बदलता। टेस्ट एल्बम का नया नाम अभी भी दिखना चाहिए। सक्रिय करने के लिए इस परिणाम का **नया** `data.id` सहेजें। कोई गलती हो या आईडी अलग हो तो रुकें।
 
 ## सत्यापित रीस्टोर को सक्रिय करें
 
+सक्रिय करने से बैकअप में शामिल दूसरे ऐप का डेटा भी बदल जाता है। पहले नई एक्टिवेशन आईडी बनाएँ और उसे लिख लें ताकि प्रक्रिया रुकने पर उसका उपयोग कर सकें।
+
 ```bash
-stackkit backup restore activate sha256:<restore-result-id> \
-  --owner-approve \
-  --operation-id restore-activation-2026-08-11 \
-  --json
+activation_id="activate-$(date -u +%Y%m%d-%H%M%S)-${RANDOM}"
+printf '%s\n' "$activation_id"
+```
+
+उसी Bash सत्र में निकाली गई फ़ाइलों के परिणाम की आईडी दर्ज करें।
+
+```bash
+read -r -p "Restore result including sha256: " restore_id
+stackkit backup restore activate "${restore_id:?Missing restore result}" \
+  --owner-approve --operation-id "${activation_id:?Missing activation ID}" --json
 ```
 
 एक्टिवेशन ज़रूरी सेफ़्टी स्नैपशॉट बनाता है, प्लान के स्वामित्व वाले वॉल्यूम सेट को ठीक-ठीक बदलता है, रनटाइम को रीस्टार्ट करता है और ओनर बाइंडिंग तथा सेवाओं को सत्यापित करता है।
 
-यदि एक्टिवेशन बीच में रुक जाए, तो उसी ऑपरेशन को स्पष्ट रूप से रिकवर करें:
+प्रक्रिया रुकने पर सहेजी हुई एक्टिवेशन आईडी का उपयोग करें। दूसरी बार एक्टिवेशन शुरू न करें।
 
 ```bash
-stackkit backup restore recover restore-activation-2026-08-11 \
-  --owner-approve \
-  --rollback \
-  --json
+read -r -p "Saved activation ID: " saved_id
+stackkit backup restore recover "${saved_id:?Missing activation ID}" \
+  --owner-approve --rollback --json
 ```
 
 <Warning>

@@ -56,43 +56,52 @@ stackkit backup status --json
 
 上面的状态输出会报告已应用的配置所选择的确切卷和排除项，这就是对“下一个快照会包含什么”的回答。覆盖范围组是计划所要求的；状态输出则是某一个已应用配置最终解析出的结果。
 
-## 创建幂等快照
+## 创建新快照
+
+<Warning>
+  请只在单独的测试套件上使用可丢弃的数据演练。激活恢复会替换数据。每次新操作都要使用新 ID。创建新快照时省略 `--operation-id`。只有重试同一操作时才使用原 ID。
+</Warning>
 
 ```bash
-stackkit backup run --operation-id before-upgrade-2026-08-11 --json
+stackkit backup run --json
 ```
 
-请把返回的内容寻址快照锚点与你的验证证据一起保存。重复使用相同的操作 ID 会返回已有的操作，而不是意外地创建重复项。
+保存新快照的完整 `data.id`，包括 `sha256:` 前缀。使用 Bash 运行以下命令。如果用照片演练，请在备份后给测试相册改名。
 
 ## 恢复到隔离的暂存区
 
 ```bash
-stackkit backup restore sha256:<snapshot-anchor-id> \
-  --owner-approve \
-  --operation-id restore-check-2026-08-11 \
-  --json
+read -r -p "Snapshot anchor including sha256: " snapshot_id
+stackkit backup restore "${snapshot_id:?Missing snapshot anchor}" --owner-approve --json
 ```
 
-这会验证快照并把它提取到由 CUE 拥有的暂存区。它不会替换线上数据。在继续之前，请检查返回的恢复结果 ID。
+确认 `data.snapshotAnchorId` 与输入的 ID 一致。解压不会替换正在使用的数据，测试相册仍应显示新名称。请保存本次解压结果的**新** `data.id`，以便激活时使用。遇到错误或 ID 不符时请停止。
 
 ## 激活已验证的恢复
 
+激活也会替换备份范围内其他应用的数据。请先生成并记下新的激活 ID，以便处理中断。
+
 ```bash
-stackkit backup restore activate sha256:<restore-result-id> \
-  --owner-approve \
-  --operation-id restore-activation-2026-08-11 \
-  --json
+activation_id="activate-$(date -u +%Y%m%d-%H%M%S)-${RANDOM}"
+printf '%s\n' "$activation_id"
+```
+
+在同一 Bash 会话中输入解压结果的 ID。
+
+```bash
+read -r -p "Restore result including sha256: " restore_id
+stackkit backup restore activate "${restore_id:?Missing restore result}" \
+  --owner-approve --operation-id "${activation_id:?Missing activation ID}" --json
 ```
 
 激活会创建所需的安全快照，切换到计划所拥有的那一组确切的卷，重启运行时，并验证所有者绑定和服务。
 
-如果激活被中断，请明确地恢复该确切的操作：
+如果激活中断，请使用已保存的激活 ID，切勿再次启动激活。
 
 ```bash
-stackkit backup restore recover restore-activation-2026-08-11 \
-  --owner-approve \
-  --rollback \
-  --json
+read -r -p "Saved activation ID: " saved_id
+stackkit backup restore recover "${saved_id:?Missing activation ID}" \
+  --owner-approve --rollback --json
 ```
 
 <Warning>

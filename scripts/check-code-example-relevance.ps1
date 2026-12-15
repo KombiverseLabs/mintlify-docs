@@ -71,7 +71,20 @@ $allowedInlineCommands = @{
         "stackkit apply",
         "stackkit verify --http --json"
     )
-    "guides/stackkits/use-cases/photos.mdx" = @(
+    "guides/stackkits/use-cases/photos/architecture/runtime.mdx" = @(
+        "stackkit status --json"
+    )
+    "guides/stackkits/use-cases/photos/architecture/network.mdx" = @(
+        "stackkit status --http --json"
+    )
+    "guides/stackkits/use-cases/photos/architecture/storage.mdx" = @(
+        "stackkit backup status --json"
+    )
+    "guides/stackkits/use-cases/photos/architecture/maintenance.mdx" = @(
+        "stackkit version",
+        "stackkit status --http --json"
+    )
+    "guides/stackkits/use-cases/photos/architecture/configuration.mdx" = @(
         "stackkit validate",
         "stackkit secrets materialize",
         "stackkit generate",

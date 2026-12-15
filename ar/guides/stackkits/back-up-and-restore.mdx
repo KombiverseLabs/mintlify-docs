@@ -56,43 +56,52 @@ stackkit backup status --json
 
 يعرض ناتج الحالة أعلاه وحدات التخزين والاستثناءات الدقيقة التي اختارها الإعداد المطبَّق، وهذا هو الجواب عن سؤال "ماذا ستحتوي اللقطة التالية". مجموعة التغطية هي ما طلبته الخطة؛ وناتج الحالة هو ما حُلَّ إليه إعداد مطبَّق واحد.
 
-## إنشاء لقطة متكافئة (idempotent)
+## إنشاء لقطة جديدة
+
+<Warning>
+  تدرّب على حزمة اختبار منفصلة فقط. التفعيل يستبدل البيانات. استخدم معرّفًا جديدًا لكل عملية جديدة. عند إنشاء لقطة جديدة احذف `--operation-id`. أعد استخدام المعرّف فقط لإعادة محاولة العملية نفسها.
+</Warning>
 
 ```bash
-stackkit backup run --operation-id before-upgrade-2026-08-11 --json
+stackkit backup run --json
 ```
 
-احتفظ بمرساة اللقطة المُعنوَنة بالمحتوى المُعادة مع أدلة التحقق لديك. إعادة استخدام معرّف العملية نفسه تُعيد العملية الموجودة بدلاً من إنشاء نسخة مكررة عن غير قصد.
+احفظ قيمة `data.id` كاملة من اللقطة الجديدة مع البادئة `sha256:`. استخدم Bash للأوامر التالية. إذا كنت تتدرّب على الصور، فغيّر اسم ألبوم الاختبار بعد النسخ الاحتياطي.
 
 ## الاستعادة إلى منطقة مؤقتة معزولة
 
 ```bash
-stackkit backup restore sha256:<snapshot-anchor-id> \
-  --owner-approve \
-  --operation-id restore-check-2026-08-11 \
-  --json
+read -r -p "Snapshot anchor including sha256: " snapshot_id
+stackkit backup restore "${snapshot_id:?Missing snapshot anchor}" --owner-approve --json
 ```
 
-يتحقق هذا من اللقطة ويستخرجها إلى منطقة مؤقتة يملكها CUE. ولا يستبدل البيانات الحية. راجع معرّف نتيجة الاستعادة المُعاد قبل المتابعة.
+تأكد من أن `data.snapshotAnchorId` يطابق المعرّف الذي أدخلته. لا يغيّر الاستخراج البيانات الحالية، ويجب أن يبقى الاسم الجديد لألبوم الاختبار. احتفظ بقيمة `data.id` **الجديدة** من نتيجة الاستخراج للتفعيل. توقّف عند أي خطأ أو اختلاف.
 
 ## تفعيل الاستعادة المتحقَّق منها
 
+يستبدل التفعيل أيضًا بيانات التطبيقات الأخرى المشمولة. أنشئ معرّف تفعيل جديدًا ودوّنه قبل المتابعة لتتمكن من استخدامه عند الانقطاع.
+
 ```bash
-stackkit backup restore activate sha256:<restore-result-id> \
-  --owner-approve \
-  --operation-id restore-activation-2026-08-11 \
-  --json
+activation_id="activate-$(date -u +%Y%m%d-%H%M%S)-${RANDOM}"
+printf '%s\n' "$activation_id"
+```
+
+في جلسة Bash نفسها، أدخل معرّف نتيجة الاستخراج.
+
+```bash
+read -r -p "Restore result including sha256: " restore_id
+stackkit backup restore activate "${restore_id:?Missing restore result}" \
+  --owner-approve --operation-id "${activation_id:?Missing activation ID}" --json
 ```
 
 ينشئ التفعيل اللقطة الأمنية المطلوبة، ويبدّل مجموعة وحدات التخزين المملوكة للخطة بدقة، ويعيد تشغيل بيئة التشغيل، ويتحقق من ربط المالك والخدمات.
 
-إذا انقطع التفعيل، فاسترد العملية المحددة صراحةً:
+إذا انقطع التفعيل، استخدم معرّف التفعيل الذي حفظته. لا تبدأ تفعيلًا ثانيًا.
 
 ```bash
-stackkit backup restore recover restore-activation-2026-08-11 \
-  --owner-approve \
-  --rollback \
-  --json
+read -r -p "Saved activation ID: " saved_id
+stackkit backup restore recover "${saved_id:?Missing activation ID}" \
+  --owner-approve --rollback --json
 ```
 
 <Warning>

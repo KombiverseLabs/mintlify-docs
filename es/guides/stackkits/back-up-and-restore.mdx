@@ -62,43 +62,52 @@ Los medios se eligen, nunca se heredan. Las bibliotecas de fotos y vídeo domina
 
 La salida de estado anterior informa de los volúmenes y exclusiones exactos que seleccionó la configuración aplicada, que es la respuesta a «qué contendrá la próxima instantánea». El grupo de cobertura es lo que pidió el plan; la salida de estado es en lo que se resolvió una configuración aplicada.
 
-## Crea una instantánea idempotente
+## Crear una instantánea nueva
+
+<Warning>
+  Practica solo en otro kit con datos prescindibles. La activación reemplaza datos. Usa un identificador nuevo para cada operación nueva. Omite `--operation-id` al crear una instantánea. Reutiliza el identificador solo para reintentar la misma operación.
+</Warning>
 
 ```bash
-stackkit backup run --operation-id before-upgrade-2026-08-11 --json
+stackkit backup run --json
 ```
 
-Guarda el ancla de la instantánea direccionada por contenido que se devuelve junto con tu evidencia de verificación. Reutilizar el mismo ID de operación devuelve la operación existente en lugar de crear un duplicado accidental.
+Guarda el valor completo de `data.id` de la nueva instantánea con el prefijo `sha256:`. Usa Bash para los siguientes comandos. Si practicas con Fotos, cambia el nombre del álbum de prueba después de la copia.
 
 ## Restaura en un área de preparación aislada
 
 ```bash
-stackkit backup restore sha256:<snapshot-anchor-id> \
-  --owner-approve \
-  --operation-id restore-check-2026-08-11 \
-  --json
+read -r -p "Snapshot anchor including sha256: " snapshot_id
+stackkit backup restore "${snapshot_id:?Missing snapshot anchor}" --owner-approve --json
 ```
 
-Esto verifica y extrae la instantánea en un área de preparación propiedad de CUE. No reemplaza los datos en vivo. Revisa el ID del resultado de restauración devuelto antes de continuar.
+Comprueba que `data.snapshotAnchorId` coincide con el identificador que introdujiste. La extracción deja los datos activos intactos. El álbum de prueba debe conservar el nuevo nombre. Guarda el **nuevo** `data.id` del resultado para la activación. Detente si hay errores o discrepancias.
 
 ## Activa la restauración verificada
 
+La activación también sustituye datos de otras aplicaciones incluidas. Genera un identificador nuevo y anótalo antes de continuar por si se interrumpe el proceso.
+
 ```bash
-stackkit backup restore activate sha256:<restore-result-id> \
-  --owner-approve \
-  --operation-id restore-activation-2026-08-11 \
-  --json
+activation_id="activate-$(date -u +%Y%m%d-%H%M%S)-${RANDOM}"
+printf '%s\n' "$activation_id"
+```
+
+En la misma sesión de Bash, introduce el identificador del resultado de la extracción.
+
+```bash
+read -r -p "Restore result including sha256: " restore_id
+stackkit backup restore activate "${restore_id:?Missing restore result}" \
+  --owner-approve --operation-id "${activation_id:?Missing activation ID}" --json
 ```
 
 La activación crea la instantánea de seguridad necesaria, cambia el conjunto exacto de volúmenes propiedad del plan, reinicia el runtime y verifica el vínculo con el propietario y los servicios.
 
-Si la activación se interrumpe, recupera la operación exacta de forma explícita:
+Si se interrumpe, usa el identificador de activación que guardaste. Evita iniciar otra activación.
 
 ```bash
-stackkit backup restore recover restore-activation-2026-08-11 \
-  --owner-approve \
-  --rollback \
-  --json
+read -r -p "Saved activation ID: " saved_id
+stackkit backup restore recover "${saved_id:?Missing activation ID}" \
+  --owner-approve --rollback --json
 ```
 
 <Warning>

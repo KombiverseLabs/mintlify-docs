@@ -61,43 +61,52 @@ Media wird gewählt, nie geerbt. Foto- und Videobibliotheken dominieren ein Repo
 
 Die obige Status-Ausgabe nennt die genauen Volumes und Ausschlüsse, die die angewendete Konfiguration gewählt hat. Das beantwortet die Frage „Was enthält der nächste Snapshot?“. Die Abdeckungsgruppe ist das, was der Plan angefordert hat; die Status-Ausgabe zeigt, wozu eine angewendete Konfiguration aufgelöst wurde.
 
-## Einen idempotenten Snapshot erstellen
+## Eine neue Sicherung erstellen
+
+<Warning>
+  Übe die Wiederherstellung nur auf einem separaten Test-Kit. Eine Aktivierung ersetzt Daten. Verwende für jeden neuen Vorgang eine neue ID. Bei einer neuen Sicherung lässt du `--operation-id` weg. Dieselbe ID ist nur für die Wiederholung desselben Vorgangs gedacht.
+</Warning>
 
 ```bash
-stackkit backup run --operation-id before-upgrade-2026-08-11 --json
+stackkit backup run --json
 ```
 
-Speichere den zurückgegebenen inhaltsadressierten Snapshot-Anker zusammen mit deinen Verifikationsnachweisen. Wird dieselbe Operation-ID erneut verwendet, gibt der Befehl die vorhandene Operation zurück, statt versehentlich ein Duplikat zu erzeugen.
+Speichere aus der Ausgabe der neuen Sicherung `data.id` vollständig mit dem Präfix `sha256:`. Verwende für die folgenden Befehle Bash. Falls du mit Fotos übst, benenne das Testalbum nach der Sicherung um.
 
 ## In isoliertes Staging wiederherstellen
 
 ```bash
-stackkit backup restore sha256:<snapshot-anchor-id> \
-  --owner-approve \
-  --operation-id restore-check-2026-08-11 \
-  --json
+read -r -p "Snapshot anchor including sha256: " snapshot_id
+stackkit backup restore "${snapshot_id:?Missing snapshot anchor}" --owner-approve --json
 ```
 
-Das verifiziert den Snapshot und entpackt ihn in das von CUE verwaltete Staging. Live-Daten werden nicht ersetzt. Prüfe die zurückgegebene Restore-Result-ID, bevor du fortfährst.
+Prüfe, ob `data.snapshotAnchorId` mit der eingegebenen ID übereinstimmt. Das Entpacken lässt die laufenden Dienste unverändert. Das Testalbum muss noch den neuen Namen tragen. Speichere die **neue** `data.id` des Ergebnisses für die Aktivierung. Bei Fehlern oder Abweichungen halte an.
 
 ## Die verifizierte Wiederherstellung aktivieren
 
+Die Aktivierung ersetzt die erfassten Daten auch anderer Anwendungen. Erzeuge zuerst eine neue ID und notiere sie, damit du einen unterbrochenen Vorgang wiederfinden kannst.
+
 ```bash
-stackkit backup restore activate sha256:<restore-result-id> \
-  --owner-approve \
-  --operation-id restore-activation-2026-08-11 \
-  --json
+activation_id="activate-$(date -u +%Y%m%d-%H%M%S)-${RANDOM}"
+printf '%s\n' "$activation_id"
+```
+
+Gib in derselben Bash-Sitzung die ID des entpackten Ergebnisses ein.
+
+```bash
+read -r -p "Restore result including sha256: " restore_id
+stackkit backup restore activate "${restore_id:?Missing restore result}" \
+  --owner-approve --operation-id "${activation_id:?Missing activation ID}" --json
 ```
 
 Die Aktivierung erstellt den erforderlichen Sicherheits-Snapshot, schaltet die exakte, vom Plan verwaltete Volume-Menge um, startet die Laufzeit neu und verifiziert die Owner-Bindung und die Dienste.
 
-Wird die Aktivierung unterbrochen, stelle genau diese Operation ausdrücklich wieder her:
+Bei einem Abbruch verwende die zuvor notierte Aktivierungs-ID. Starte keine zweite Aktivierung.
 
 ```bash
-stackkit backup restore recover restore-activation-2026-08-11 \
-  --owner-approve \
-  --rollback \
-  --json
+read -r -p "Saved activation ID: " saved_id
+stackkit backup restore recover "${saved_id:?Missing activation ID}" \
+  --owner-approve --rollback --json
 ```
 
 <Warning>
