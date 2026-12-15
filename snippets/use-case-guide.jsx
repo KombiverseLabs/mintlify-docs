@@ -47,12 +47,20 @@ export const UseCaseGuide = ({ id }) => {
         else link.removeAttribute('aria-current');
       }
     };
-    const sync = () => {
-      const anchor = document.getElementById(location.hash.slice(1));
-      showTask(panels.find(panel => panel.contains(anchor)) || panels[0]);
-      // A section link must not reset the step in a different task.
-      const target = location.hash ? stepAt(location.hash) : steps[0];
+    const reveal = (hash, fallback) => {
+      const anchor = document.getElementById(hash.slice(1));
+      showTask(panels.find(panel => panel.contains(anchor)) || fallback);
+      const target = stepAt(hash);
       if (target) select(target);
+    };
+    const sync = () => reveal(location.hash, panels[0]);
+    // Mint search can navigate within the current page without a hashchange.
+    const followLink = event => {
+      const link = event.target.closest('a[href]');
+      if (!link || link.target === '_blank' || link.matches('[data-uc-to],[data-uc-task]') ||
+          event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const url = new URL(link.href, location.href);
+      if (url.origin === location.origin && url.pathname === location.pathname && url.hash) reveal(url.hash);
     };
     const modes = Array.from(root.querySelectorAll('[data-uc-mode]'));
     const variants = Array.from(root.querySelectorAll('[data-uc-for]'));
@@ -105,6 +113,12 @@ export const UseCaseGuide = ({ id }) => {
         if (!panel) return;
         event.preventDefault();
         event.stopPropagation();
+        // Make Back return to the step the reader actually left, even if
+        // they entered through a task link or resumed after visiting a tab.
+        const current = steps.find(step => !step.hidden);
+        if (current && current !== panel && !stepAt(location.hash)) {
+          history.replaceState(history.state, '', '#' + current.id);
+        }
         select(panel);
         if (location.hash !== link.hash) history.pushState(history.state, '', link.hash);
         panel.focus({ preventScroll: true });
@@ -139,11 +153,13 @@ export const UseCaseGuide = ({ id }) => {
     root.setAttribute('data-uc-ready', '');
     root.addEventListener('click', click, true);
     root.addEventListener('keydown', keydown);
+    if (panels.length) document.addEventListener('click', followLink, true);
     window.addEventListener('hashchange', sync);
     window.addEventListener('popstate', sync);
     return () => {
       root.removeEventListener('click', click, true);
       root.removeEventListener('keydown', keydown);
+      document.removeEventListener('click', followLink, true);
       window.removeEventListener('hashchange', sync);
       window.removeEventListener('popstate', sync);
       root.removeAttribute('data-uc-ready');

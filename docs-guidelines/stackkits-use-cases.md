@@ -25,10 +25,10 @@ operational evidence out of the published pages.
 | --- | --- | --- |
 | Can I do this, and where do I start? | One guide per intent at `guides/stackkits/use-cases/<intent>.mdx` | [Photos](../guides/stackkits/use-cases/photos.mdx) |
 | What does this part do? | One reusable reference per independently useful app under `stackkits/apps/` | [Immich](../stackkits/apps/immich.mdx) |
-| What do I tap? | [Client setup guide](client-setup-guides.md) under the intent | [Phone backup](../guides/stackkits/use-cases/photos/phone-backup.mdx) |
+| What do I tap? | [Client setup guide](client-setup-guides.md) under the intent | [Phone backup](../guides/stackkits/use-cases/photos/phone-backup.mdx#immich-phone) |
 | Which parts work together? | Name the default, alternatives and optional extensions in the guide. Link the module and its data sources. | [Photo frame](../stackkits/dashboard-modules/photo-frame.mdx) |
 | Who can see this? | Show the smallest safe change, a second viewer check and how to undo it. | [Share one album](../guides/stackkits/use-cases/photos/phone-backup.mdx#immich-albums) |
-| What can I ask before connecting an account? | Show a planning question, what to compare the answer with and who approves a change. | [Companion for Photos](../guides/stackkits/use-cases/photos/architecture/agents.mdx) |
+| What can I ask before connecting an account? | Show a planning question, what to compare the answer with and who approves a change. | [Companion for Photos](../guides/stackkits/use-cases/photos/companion.mdx) |
 | How can I tell whether my data is safe? | An in-place app task with a link to recovery for the operator | [Check a photo backup](../guides/stackkits/use-cases/photos/phone-backup.mdx#immich-backup) |
 
 The templates below own the public page structure. Use the same URLs when
@@ -49,11 +49,24 @@ new interactive guide a distinct progress ID shared by its translations.
 
 Draft and review the English experience first. Translate only after the owner
 accepts the English content and navigation. Keep existing translations in place
-during review. Use one word per sidebar entry. Keep the intent root, each
-app and the shared **Technology** group directly accessible in that order.
+during review. Share a verified, hosted Mintlify URL for owner review.
+Reserve local preview addresses for internal checks.
 
-The [Photos overview](../guides/stackkits/use-cases/photos.mdx) shows a
-recognisable result and the path to it. Let an existing user pick the app
+Use one word per sidebar entry. Keep the intent root, each
+app, **Guides** and the shared **Technology** group accessible in that order.
+
+Use [Guides](../guides/stackkits/use-cases/photos/guides.mdx) as a directory.
+Link straight to each task by its panel ID. Keep shared guidance such as
+[photo rights and privacy](../guides/stackkits/use-cases/photos/rights.mdx)
+and Companion visible under Guides. Also link it where someone makes the
+decision, such as sharing an album. Preserve existing task links and
+redirects when consolidating navigation.
+
+Lead with the result the household enjoys. The [Photos overview](../guides/stackkits/use-cases/photos.mdx)
+shows a family album using synthetic photos from kombify Brand’s Companion
+Moments collection. Describe what happens automatically. Keep one-time
+permissions and optional checks in the app guide and reserve infrastructure
+diagrams for Technology. Let an existing user pick the app
 shown at sign-in. Give a new user one recommendation, its advantage and a
 reason to prefer the alternative. Check availability against the released
 runtime and the lifecycle evidence for that app. Use the status terms in
@@ -69,8 +82,11 @@ permissions, recovery advice and Companion prompts where readers need them.
 Keep the operator handoff at the existing setup anchor.
 
 Use this structure for one app. Give each tab and panel a unique ID.
-Keep the native MDX visible without JavaScript. Put a client wizard and
-its existing progress ID inside the first panel if the task needs one.
+Start with **Overview**. Explain the app, show one benefit and give the
+reader a direct action. Put project credit, voluntary support and project
+links here once, inside this panel. Keep task-specific help and screenshot
+attribution with the relevant step. Keep native MDX visible without
+JavaScript. Nest each client wizard and its progress ID in its task panel.
 
 ```mdx
 ---
@@ -85,8 +101,16 @@ import { UseCaseGuide } from "/snippets/use-case-guide.jsx";
 <div id="example-guide" className="uc not-prose uc-guide">
 <UseCaseGuide id="example-guide" />
 <div className="uc-taskbar" role="tablist" aria-label="App tasks">
+<button type="button" id="tab-overview" role="tab" data-uc-tab="" aria-controls="overview">Overview</button>
 <button type="button" id="tab-connect" role="tab" data-uc-tab="" aria-controls="connect">Connect</button>
 <button type="button" id="tab-share" role="tab" data-uc-tab="" aria-controls="share">Share</button>
+</div>
+
+<div data-uc-panel="" id="overview" role="tabpanel" aria-labelledby="tab-overview" tabIndex="0">
+<div className="uc-heading" role="heading" aria-level="2">What is [Application]?</div>
+<p>[Example of the outcome and when to choose this app]</p>
+<a data-uc-task="" href="#connect" className="uc-go">Connect</a>
+<div className="uc-project">[Credit and links to the project and its contributors]</div>
 </div>
 
 <div data-uc-panel="" id="connect" role="tabpanel" aria-labelledby="tab-connect" tabIndex="0">

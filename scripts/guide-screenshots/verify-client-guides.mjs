@@ -52,6 +52,7 @@ try {
     for (const [guide, targetIndex, expectedCount] of [['passwords/clients', 3, 6], ['photos/phone-backup', 2, 4]]) {
       const path = `${locale}guides/stackkits/use-cases/${guide}`;
       const url = new URL(path, base.href.endsWith('/') ? base : new URL(base.href + '/'));
+      if (!locale && guide === 'photos/phone-backup') url.hash = 'immich-phone';
       await page.goto(url.href);
       const root = page.locator('.kombify-client-guide');
       await root.waitFor({ state: 'visible' });
