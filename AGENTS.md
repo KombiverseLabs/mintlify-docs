@@ -14,7 +14,7 @@ navigation source of truth; pages are MDX files.
 <!-- BEGIN GENERATED: planning-policy kombify-agent-policy-sync -->
 > Generated from workspace `AGENTS.md` (`mise run agents:planning:sync`). Do not edit here; run workspace scripts from workspace root (`session-publish.mjs --repo <abs-checkout>`, paths relative to that checkout; "Start" refers to workspace `AGENTS.md`).
 ## Owner Rules
-- Every session, on every host and in every project, reads the owner's cross-project rules (`standards/rules.md` in the private repository `Soulcreek/agent-home`) before its first action. The SessionStart hook prints them (`KOMBIFY_OWNER_RULES`); any other host runs `node scripts/kombify-bootstrap.mjs rules`. Only when that fails, follow this file and say once that the owner rules were not read.
+- Before the first action read Agent Home `standards/rules.md` (`Soulcreek/agent-home`) once. A complete `KOMBIFY_OWNER_RULES` hook payload counts. If missing or truncated, run `node scripts/kombify-bootstrap.mjs rules`. If unavailable, follow this file and report the gap once.
 ## Planning System Policy
 - For overall progress or the next implementation package, read the relevant M milestone and primary AP in workspace `OVERALL-ROADMAP.md`, then its current owning Beads issue, parent and actual dependencies. Product `ROADMAP.md` files own capability commitments; Beads owns executable status and claims. Workspace `ROADMAP.md` and `central:C<n>` labels are historical phase references, not the current execution order or progress measure (D-2026-11-07-01). Detail: `ISSUE-FLOW-STANDARD.md` "Task context and completion".
 ## Beads Remote Write Policy
