@@ -1,0 +1,34 @@
+---
+title: "Netzwerk"
+description: "Verstehe die HTTPS-Tresoradresse, die TLS-Terminierung über Traefik, interne Ports und LAN-first-Regeln für den Fernzugriff."
+sidebarTitle: "Netzwerk"
+icon: network-wired
+---
+
+## Komponenten
+
+Das lokale DNS löst deinen Tresor-Hostnamen (zum Beispiel `vault.example.org` oder `vault.lab.home`) zur Adresse des Kits auf. **Traefik** terminiert HTTPS (`TLS 1.2+`) auf L2 und leitet unverschlüsseltes HTTP intern über das Docker-Routing-Netzwerk des Kits weiter. Ersetze `example.org` immer durch die genaue Adresse aus deinem [Node Hub](/de/guides/stackkits/node-hub).
+
+| Dienst | Externe HTTPS-Route | Interner Port | Interne Docker-Netzwerke | Freigegebener Host-Port |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `https://vault.<domain>` | `80` (HTTP) | `stackkit-routing`, `vaultwarden-internal` | Nur Loopback `127.0.0.1` (nicht direkt im LAN oder WAN freigegeben) |
+| **Passbolt CE** | `https://vault.<domain>` | `8080` (HTTP) | `stackkit-routing`, `passbolt-internal` | Nur Loopback `127.0.0.1` |
+| **Passbolt MariaDB** | Keine (nur intern) | `3306` (SQL) | `passbolt-internal` | Keiner |
+
+Lass interne Container-Ports (`80` oder `8080`) in jedem Browser-Lesezeichen und in jeder Bitwarden-**Server URL** weg – Clients sprechen immer über Traefik mit `https://vault.<domain>`.
+
+### LAN-first-Standard und Fernzugriff
+
+- **Basement Kit:** Der Tresor bleibt auf LAN/VPN beschränkt, sofern der Owner nicht ausdrücklich Fernzugriff aktiviert. Eine lokale Adresse wie `vault.lab.home` funktioniert in deinem Heimnetz und benötigt Geräte-DNS sowie Vertrauen in die Heim-CA (siehe [Tägliche Nutzung](/de/guides/stackkits/daily-use)).
+- **Cloud Kit:** Nutzt deine eingerichtete Domain über öffentliches HTTPS. Prüfe [OS-Kompatibilität](/de/stackkits/reference/os-compatibility) für den aktuellen Prüfstatus des Cloud Kits.
+- **App-OIDC-Router-Regel (Vaultwarden):** Auf Routen, die durch Access-Gate-Forward-Authentifizierung geschützt sind, definiert Traefik einen Router höherer Priorität für Anfragen mit dem Header `Stackkit-App-OIDC`. Er entfernt diesen Header vor der Weiterleitung an Vaultwarden (behält aber Vaultwardens eigenen Header `Authorization: Bearer`) und verweigert `/admin` bei App-OIDC-Sitzungen immer.
+
+## Prüfung
+
+1. Öffne in deinem Heimnetz (oder über deinen eingerichteten Fernzugang) `https://vault.<domain>` im Browser. Brich sofort ab, wenn der Browser eine Zertifikatswarnung zeigt – klicke niemals darüber hinweg. Prüfe zuerst [Geräte-DNS und Vertrauen](/de/guides/stackkits/daily-use).
+2. Führe im Kit-Workspace `stackkit status --http --json` aus und vergleiche die aktive Tresor-Route mit der Adresse, die in deinem Client eingetragen ist.
+3. Prüfe, ob du die Anmeldeseite erreichst und eine Synchronisierung durchführen kannst. Eine erreichbare Anmeldeseite allein bestätigt noch nicht, dass eine native Bitwarden-App die Forward-Authentifizierung passieren kann – siehe [Clients](/de/guides/stackkits/use-cases/vault/architecture/interfaces).
+
+[Clients](/de/guides/stackkits/use-cases/vault/architecture/interfaces) · [Zugriff](/de/guides/stackkits/use-cases/vault/architecture/access)
+
+[Technik](/de/guides/stackkits/use-cases/vault/architecture) · [Tresor](/de/guides/stackkits/use-cases/vault)

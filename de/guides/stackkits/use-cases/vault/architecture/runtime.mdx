@@ -1,0 +1,38 @@
+---
+title: "Laufzeit"
+description: "Plane die Servergröße und verstehe Container, Startreihenfolge und Funktionsprüfungen hinter Vaultwarden und Passbolt CE."
+sidebarTitle: "Laufzeit"
+icon: server
+---
+
+## Komponenten
+
+Unter **Standalone Compose** läuft **Vaultwarden** als einzelner, dauerhaft aktiver Container mit eingebetteter SQLite-Datenbank unter `/data`. **Passbolt CE** nutzt zwei Container: `passbolt-mariadb` startet zuerst in `passbolt-internal`, und `passbolt` wartet auf MariaDB auf Port `3306`, bevor es HTTP auf Port `8080` ausliefert.
+
+![Laufzeitvergleich: Vaultwarden läuft als ein Container hinter Traefik auf Port 80 mit /alive-Funktionsprüfung und einem Volume unter /data; Passbolt CE startet passbolt-mariadb auf Port 3306 vor passbolt auf Port 8080 mit drei persistenten Volumes.](/images/guides/vault/de/vault-runtime-compare.svg)
+
+- **Vaultwarden (`vaultwarden:1.37.2`):** Hängt für das Routing von Traefik (L2) ab. Lauscht intern auf HTTP-Port `80`, prüft seine Bereitschaft über `GET /alive`, reserviert `64m` RAM bei einem Limit von `512m` und speichert alles dauerhaft in `vaultwarden-data` (`/data`).
+- **Passbolt CE (`passbolt:5.16.0-1-ce-non-root` + `mariadb:11.8`):** `passbolt-mariadb` initialisiert zuerst (Funktionsprüfung `healthcheck.sh --connect --innodb_initialized`, `256m` Reservierung / `1g` Limit), bevor `passbolt` startet (`wait-for.sh` auf `passbolt-mariadb:3306`, HTTP-Funktionsprüfung `/healthcheck/status.json` auf Port `8080`, `256m` Reservierung / `1g` Limit) mit drei Volumes (`passbolt-gpg`, `passbolt-jwt`, `passbolt-mariadb-database`).
+
+| Dienst | Im laufenden Betrieb | Bei einem Ausfall prüfen |
+| --- | --- | --- |
+| `vaultwarden` | Liefert Web-Tresor, Bitwarden-Client-API und TOTP-Synchronisierung mit SQLite unter `/data` | Prüfe `GET /alive`, Container-Logs, Einbindung von `vaultwarden-data` und freien Speicherplatz vor einem Neustart. |
+| `passbolt-mariadb` | Speichert verschlüsselte Passbolt-Ressourcen, Konten und Berechtigungen | Prüfe zuerst InnoDB-Status und freien Platz auf `passbolt-mariadb-database`, bevor du `passbolt` untersuchst. |
+| `passbolt` | Liefert Passbolt-Web-App und API hinter Traefik | Prüfe, ob `passbolt-mariadb` fehlerfrei läuft, und kontrolliere die Volumes `passbolt-gpg` und `passbolt-jwt`. |
+
+### Dimensionierung und Rechenprofile
+
+| Auswahl | Minimaler Host | Rechenprofile | Container-Arbeitsspeicher | Hinweise |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | 2 Kerne, 2 GB RAM, 10 GB Speicher | `low`, `standard`, `high` | 64 MiB reserviert, 512 MiB Limit | Gleicher Funktionsumfang in allen drei Profilen; gemessener Leerlaufbedarf in Standardläufen liegt unter 30 MiB. |
+| **Passbolt CE** | 2 Kerne, 4 GB RAM, 20 GB Speicher | `standard`, `high` | 256 MiB–1 GiB pro Container (2 Container) | Benötigt MariaDB neben dem Webdienst; im Profil `low` nicht verfügbar. |
+
+Die Speicher-Mindestwerte decken die Plattform-Basis ab. Plane zusätzlichen Platz für Dateianhänge (falls Haushaltsmitglieder Dokumente an Tresoreinträge anhängen) und für die Kopia-Sicherungsaufbewahrung ein.
+
+## Prüfung
+
+Führe im Kit-Workspace `stackkit status --json` aus und prüfe, ob der Tresor-Dienst als gesund gemeldet wird. Melde dich nach einem Host- oder Container-Neustart im Web-Tresor an, entsperre ihn mit deinem Master-Passwort und öffne einen vorhandenen Testeintrag. Ein grünes `/alive` beweist nur, dass der Serverprozess läuft – nicht, dass Client-Entschlüsselung oder Synchronisierung geklappt haben.
+
+[Dienststatus](/de/stackkits/reference/cli/status) · [Vaultwarden-Referenz](/de/stackkits/apps/vaultwarden)
+
+[Technik](/de/guides/stackkits/use-cases/vault/architecture) · [Tresor](/de/guides/stackkits/use-cases/vault)

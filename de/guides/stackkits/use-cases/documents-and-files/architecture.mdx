@@ -1,0 +1,41 @@
+---
+title: "Technik"
+description: "So erreichen Browser Cloudreve und optional Paperless-ngx auf deinem Heimserver – von Traefik und Identität bis zu den dauerhaften Volumes."
+sidebarTitle: "Technik"
+icon: layer-group
+---
+
+![Browser und optionale Apps verbinden sich per HTTPS mit Traefik auf dem Heimserver, geschützt durch Access Gate und TinyAuth. Für den Standard-Workload Dateien leitet Traefik Port 5212 an Cloudreve und sein Volume cloudreve-data weiter. Für das optionale Add-on Dokumente leitet Traefik Port 8000 an Paperless-ngx weiter, das sich über Pocket ID anmeldet und PostgreSQL 18, Valkey 9 sowie getrennte Volumes für data, media und consume nutzt. Kopia erstellt Snapshots der erfassten Volumes auf dem L1-Docker-Host.](/images/guides/files/de/files-topology.svg)
+
+## Bereitstellung
+
+Browser auf deinen Handys und Computern verbinden sich per HTTPS mit **Traefik** auf deinem Heimserver. **Access Gate** und **TinyAuth** sichern die Browser-Routen im Heimnetz ab, bevor Traefik den Datenverkehr intern weiterleitet:
+
+- **Standard-Workload `files` (durchgezogener Rahmen)**: Traefik leitet `files.<domain>` an **Cloudreve 4.18.0** auf internem Port `5212` weiter. Cloudreve läuft als einzelner Container und hält Web-App, REST-API, eingebettete SQLite-Datenbank und hochgeladene Dateien in `cloudreve-data`.
+- **Optionales Add-on `documents` (gestrichelter Rahmen)**: Wenn du Paperless-ngx separat hinzufügst, leitet Traefik `documents.<domain>` an **Paperless-ngx 3.1.3** auf internem Port `8000` weiter. Es meldet sich über **Pocket ID** (OIDC) an, läuft zusammen mit **PostgreSQL 18** und **Valkey 9** in einem isolierten internen Netzwerk und speichert Originale sowie Indexdaten in eigenen Volumes.
+- **Kit- und Host-Basis (L1 und L2)**: Docker auf dem Heimserver stellt CPU, Arbeitsspeicher und lokalen Speicher bereit, während **Kopia** die erfassten Volumes gemäß deiner Sicherungsrichtlinie sichert.
+
+Die beiden Workloads nutzen vollständig getrennte Speicher und Routen. Das Aktivieren von `files` installiert `documents` niemals automatisch, und ein Wechsel der Anleitung überträgt keine vorhandenen Dateien.
+
+## Komponenten
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/de/guides/stackkits/use-cases/documents-and-files/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/files/marks/cloudreve.png" alt="" width="40" height="40" /><span><strong>Anwendungen</strong><small>Cloudreve, Paperless-ngx und Alternativen</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/de/guides/stackkits/use-cases/documents-and-files/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>Laufzeit</strong><small>Dienste, Startreihenfolge und Dimensionierung</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/de/guides/stackkits/use-cases/documents-and-files/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>Konfiguration</strong><small>StackSpec, Secrets und Einrichtung</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/de/guides/stackkits/use-cases/documents-and-files/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>Netzwerk</strong><small>Routen, TLS und interne Ports</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/de/guides/stackkits/use-cases/documents-and-files/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>Zugriff</strong><small>Anmeldung, Trennung und Freigabe</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/de/guides/stackkits/use-cases/documents-and-files/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>Agenten</strong><small>MCP-Status und Skill-Grenzen</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/de/guides/stackkits/use-cases/documents-and-files/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>Clients</strong><small>Browser, Apps und Adressen</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/de/guides/stackkits/use-cases/documents-and-files/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>Dashboard</strong><small>App-Karten, Laufwerke und Paperwork</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/de/guides/stackkits/use-cases/documents-and-files/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>Speicher</strong><small>Volumes, Sicherungen und Wiederherstellung</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/de/guides/stackkits/use-cases/documents-and-files/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>Wartung</strong><small>Updates, Symptome und Prüfungen</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## Prüfung
+
+Lade auf einem Gerät eine unkritische Testdatei in Cloudreve hoch und lade sie auf einem zweiten Gerät herunter; wenn du zusätzlich Paperless-ngx betreibst, lade ein Test-PDF hoch, prüfe, ob die OCR-Suche ein Wort darin findet, und lade das Original herunter. Damit prüfst du die laufenden Workloads. [Teste die Wiederherstellung aus der Sicherung separat](/de/guides/stackkits/use-cases/documents-and-files/architecture/storage#recovery).
+
+[Dateien](/de/guides/stackkits/use-cases/documents-and-files)

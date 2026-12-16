@@ -1,0 +1,39 @@
+---
+title: "Konfiguration"
+description: "Aktiviere Vaultwarden in deiner StackSpec, richte die lokale Verwahrung für das admin-token ein, prüfe den Plan und verifiziere den Rollout."
+sidebarTitle: "Konfiguration"
+icon: sliders
+---
+
+## Komponenten
+
+Dieses Rezept stellt **Vaultwarden unter Standalone Compose** in einem bestehenden, verifizierten Workspace mit [Basement Kit](/de/stackkits/kits/basement-kit) oder [Cloud Kit](/de/stackkits/kits/cloud-kit) bereit. Es installiert ausschließlich Passwörter – keine der geplanten Erweiterungen für Dienst-Secrets oder Bitcoin ist auswählbar.
+
+| Phase | Was StackKits vorbereitet | Was du sehen solltest |
+| --- | --- | --- |
+| **1 · Auswählen** | Trägt `vault` mit `alternative: vaultwarden` und `secretRefs.admin-token` in `stack-spec.yaml` ein | Opake Referenz `secret://workloads/vault/admin-token`; kein Klartext-Token in der Spec. |
+| **2 · Verwahrung** | Erstellt das an den Owner gebundene `admin-token` lokal oder verwendet es wieder, ohne es auszugeben | Bestätigung der Verwahrung; bricht bei ungültiger oder fremder Verwahrung ab. |
+| **3 · Generieren & Planen** | Löst `vaultwarden`, seine Traefik-Route, den Pocket-ID-Client und das Volume `vaultwarden-data` auf | Nur die erwarteten Änderungen; unbeteiligte Workloads und Speicherpfade bleiben unberührt. |
+| **4 · Anwenden & Prüfen** | Startet den Container, führt Funktionsprüfungen aus und prüft die HTTPS-Route | Die Passwörter-Adresse erscheint im Node Hub und besteht die HTTP-Prüfung. |
+| **5 · Owner-Setup** | Bereitet die Owner-Einladung vor und lässt `SIGNUPS_ALLOWED=false` aktiv | Der Owner schließt Kontoregistrierung und Master-Passwort-Erstellung im Client ab. |
+
+### Vaultwarden aktivieren und bereitstellen
+
+1. Wähle in deiner bestehenden `stack-spec.yaml` unter `workloads` den Eintrag `vault` mit `alternative: vaultwarden` und `runtimeAdapterRef: standalone-compose`. Setze `secretRefs.admin-token` auf die opake Referenz `secret://workloads/vault/admin-token`. Behalte Speicher und Platzierung deines Standorts bei. Folge dem Aufbau unter [Eine StackSpec konfigurieren](/de/guides/stackkits/configure-stack-spec) (oder [Einen Anwendungsfall hinzufügen](/de/stackkits/reference/cli/use-cases#stackkit-use-cases-add) mit `vault`).
+2. Validiere die Auswahl und richte vor dem Generieren die Verwahrung für `admin-token` ein. Das veröffentlichte [`stackkit secrets materialize`](/de/stackkits/reference/cli/secrets) erstellt oder nutzt das lokale, an den Owner gebundene Secret wieder, ohne es auszugeben. Führe `stackkit validate`, dann `stackkit secrets materialize`, dann `stackkit generate` und `stackkit plan --json` in dieser Reihenfolge aus.
+
+   Brich bei jedem Validierungs-, Verwahrungs- oder Bereitschaftsfehler ab. Schreib niemals ein Klartext-Token in `stack-spec.yaml` und ersetze keine ungültige oder fremde Verwahrung, nur damit ein Plan durchläuft.
+3. Prüfe im Plan die Platzierung von `vault`, die Route und das persistente Volume `/data`, und führe dann `stackkit apply` gefolgt von `stackkit verify --http --json` aus.
+4. Öffne die generierte Passwörter-Adresse aus dem [Node Hub](/de/guides/stackkits/node-hub) und schließe [Vaultwarden, erste Nutzung](/de/stackkits/apps/vaultwarden#erste-nutzung) ab (oder bereite die Einladung und die Pocket-ID-E-Mail-Prüfung über den [CLI-Setup-Befehl](/de/stackkits/reference/cli/setup) vor). Prüfe, dass Registrierungen auf Einladungen beschränkt bleiben (`SIGNUPS_ALLOWED=false`), lade eine Person ein und schließe die persönliche Kontoregistrierung sowie die Einrichtung des Master-Passworts im Web-Tresor oder Bitwarden-Client ab.
+
+Bearbeite keine generierten Docker-Compose- oder Umgebungsdateien auf dem Zielhost – nimm Änderungen immer über `stack-spec.yaml` und die StackKits-Lifecycle-Befehle vor.
+
+## Prüfung
+
+[Prüfe auf einem frischen Host zuerst die Voraussetzungen](/de/stackkits/reference/cli/prepare), bevor du startest. Nachdem `stackkit verify --http --json` bestanden hat, registriere ein Konto, speichere eine entbehrliche Test-Anmeldung (zum Beispiel **Example Shop**), sperre und entsperre den Tresor und prüfe die Synchronisierung. Eine Einladung allein ist noch kein funktionierender Tresor.
+
+**Prüfumfang:** In [Kompatibilität der Anwendungsbereitstellung](/de/stackkits/reference/application-delivery-compatibility) und [OS-Kompatibilität](/de/stackkits/reference/os-compatibility) ist das eigenständige `vault` mit Vaultwarden für das dort genannte Release in Lifecycle-Läufen auf frischen virtuellen Maschinen als `supported` eingestuft (install, init, generate, apply, setup-vault, verify, owner-activation, vault-email-verification, vault-restart, backup und restore). Diese automatisierten Läufe prüfen **nicht** die Registrierung eines Bitwarden-Clients, das Entschlüsseln und Synchronisieren im Client nach einer Wiederherstellung, Passbolt CE, alternative PaaS-Adapter (`coolify`, `dokploy`, `komodo`), eine Heimnetz-VM oder eine separate Installation mit dem [Cloud Kit](/de/stackkits/kits/cloud-kit).
+
+[Vaultwarden-Referenz](/de/stackkits/apps/vaultwarden) · [Netzwerk](/de/guides/stackkits/use-cases/vault/architecture/network) · [Laufender Betrieb](/de/stackkits/reference/day-2-operations)
+
+[Technik](/de/guides/stackkits/use-cases/vault/architecture) · [Tresor](/de/guides/stackkits/use-cases/vault)

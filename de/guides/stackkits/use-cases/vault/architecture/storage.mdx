@@ -1,0 +1,52 @@
+---
+title: "Speicher"
+description: "Prüfe, welche persistenten Volumes Tresordaten halten, was Kopia-Snapshots standardmäßig abdecken und was außerhalb des Servers bleiben muss."
+sidebarTitle: "Speicher"
+icon: database
+---
+
+## Komponenten
+
+Die Wiederherstellung eines Passwort-Tresors braucht **zwei getrennte Hälften**: den Snapshot des persistenten Server-Volumes **und** das eigene Entschlüsselungsmaterial jeder Person außerhalb des Servers. Das Wiederherstellen des Server-Volumes allein erlaubt niemandem, einen Tresor ohne Master-Passwort (oder Passbolt-OpenPGP-Recovery-Kit) zu öffnen.
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo uc-vw" src="/images/guides/vault/marks/vaultwarden.svg" alt="" width="40" height="40" /><div><strong>vaultwarden-data</strong><small>/data · SQLite-DB, RSA-Schlüssel, Anhänge</small></div><span>secret-material</span></div>
+<div><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3" /></svg><div><strong>Außerhalb des Servers</strong><small>Master-Passwort, 2FA-Code, Offline-Export</small></div><span>user-held</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Kopia-Snapshot</strong><small>Der Standardumfang content enthält secret-material; bewahre zusätzlich eine externe Kopie auf</small></div></div>
+</div>
+</div>
+
+| Anwendung | Persistente Volumes | Sicherungsklasse | Im Standardumfang `content` enthalten? | Was weiterhin außerhalb von Serversicherungen bleibt |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `vaultwarden-data` → `/data` (SQLite-Datenbank, RSA-Schlüssel, Anhänge, Konfiguration) | `secret-material` | Ja (in `data.coverage` bestätigen) | Master-Passwort, Zwei-Schritt-Wiederherstellungscode und verschlüsselter Offline-JSON-Export jeder Person; lokale Owner-Verwahrung für `admin-token` |
+| **Passbolt CE** | `passbolt-mariadb-database` (`/var/lib/mysql`), `passbolt-gpg` (`/etc/passbolt/gpg`), `passbolt-jwt` (`/etc/passbolt/jwt`) | `database` / `secret-material` | Alle drei Volumes ausdrücklich bestätigen | OpenPGP-Recovery-Kit (`passbolt_private.asc`) und Passphrase jeder Person |
+
+Einstellungen zum Sicherungsumfang gelten ab dem **nächsten** Snapshot, sobald eine Richtlinie greift. Du brauchst weiterhin ein eingerichtetes Sicherungsziel, einen abgeschlossenen Snapshot und eine unabhängige Kopie außerhalb des Hosts, damit ein Hardwareausfall nicht gleichzeitig den Live-Tresor und seine einzige Sicherung zerstört. Beim Entfernen des Workloads bleiben Datenvolumes standardmäßig erhalten, sofern sie nicht ausdrücklich bereinigt werden.
+
+## Prüfung
+
+`stackkit backup status --json`
+
+Wurde auf deinem Kit noch nie ein Kopia-Repository eingerichtet, beginne mit [Sichern und Wiederherstellen](/de/guides/stackkits/back-up-and-restore).
+
+- Prüfe, ob `data.ready` auf `true` steht, und behebe jede gemeldete `data.warning`, bevor du fortfährst.
+- Prüfe `data.coverage` (`managedVolumeNames`, `applicationVolumes` und `dataClasses`) und vergewissere dich, dass `vaultwarden-data` (und `secret-material`) enthalten ist und nicht unter den Ausschlüssen steht. Bei Passbolt CE prüfe, dass alle drei Volumes aufgeführt sind.
+- Prüfe, ob `offHostRecovery` oder `applicationRecovery` den Status `unverified` meldet – ein lokaler Snapshot auf derselben Festplatte überlebt keinen ausgefallenen Host.
+
+<span id="recovery"></span>
+
+## Wiederherstellung
+
+Nutze die [Wiederherstellungsübung](/de/guides/stackkits/back-up-and-restore) auf einem **getrennten Test-Kit** mit entbehrlichen Daten – übe niemals eine zerstörerische Aktivierung auf dem Live-Tresorserver deines Haushalts.
+
+1. **Richtlinie vs. Snapshot prüfen:** Bestätige den Umfang mit `stackkit backup status --json` und erstelle dann einen frischen Snapshot, während eine entbehrliche Anmeldung **Example Shop** im Test-Tresor gespeichert ist.
+2. **Gestuftes Entpacken:** Ändere oder benenne **Example Shop** im Test-Tresor um und führe dann eine isolierte Staging-Wiederherstellung aus. Staging entpackt den Snapshot, ohne Live-Volumes zu ersetzen – der umbenannte Eintrag muss bis zur Aktivierung weiterhin live sichtbar sein.
+3. **Aktivierung (nur auf dem Test-Kit):** Die Aktivierung ersetzt alle abgedeckten Volumes auf diesem Kit und startet Dienste neu, was auch andere Workloads auf demselben Kit betrifft.
+4. **Prüfung der laufenden Anwendung:** Melde dich nach der Aktivierung im Web-Tresor oder Bitwarden-Client an, entsperre ihn mit deinem Master-Passwort und prüfe, ob **Example Shop** mit seinen ursprünglichen Werten wieder da ist und sich nach einem Sperren-und-Entsperren-Zyklus lesen lässt.
+
+**Prüfgrenze:** Die veröffentlichten Lifecycle-Prüfungen decken install, apply, setup-vault, backup und restore für eigenständiges Vaultwarden auf einer frischen virtuellen Maschine mit Ubuntu 24.04 ab (siehe [Kompatibilität der Anwendungsbereitstellung](/de/stackkits/reference/application-delivery-compatibility)). Diese Läufe prüfen **nicht** die Registrierung eines Bitwarden-Clients, die Anmeldung oder die Synchronisierung verschlüsselter Einträge nach einer Wiederherstellung – führe Schritt 4 selbst durch und bewahre einen verschlüsselten Offline-Export auf, bevor du Geheimnisse speicherst, die du nicht neu erstellen kannst.
+
+[Sicherungsanleitung für den Haushalt](/de/guides/stackkits/use-cases/passwords#vw-backup) · [Vaultwarden-Sicherungsreferenz](/de/stackkits/apps/vaultwarden#was-gesichert-wird) · [Sichern und Wiederherstellen](/de/guides/stackkits/back-up-and-restore)
+
+[Technik](/de/guides/stackkits/use-cases/vault/architecture) · [Tresor](/de/guides/stackkits/use-cases/vault)

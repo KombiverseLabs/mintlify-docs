@@ -1,0 +1,62 @@
+---
+title: "Speicher"
+description: "Sieh dir an, welche Cloudreve- und Paperless-ngx-Volumes in der Standard-Content-Sicherung enthalten sind, welche ausgeschlossen bleiben und wie du die Wiederherstellung prüfst."
+sidebarTitle: "Speicher"
+icon: database
+---
+
+## Komponenten
+
+Anders als bei Fotos – wo Originalbilder den Umfang `media` brauchen – ordnet StackKits den Dateispeicher von **Cloudreve** (`user-content`) und das Archiv von **Paperless-ngx** (`documents`, `config`, `database`) bereits dem Standardumfang **`content`** zu. Du brauchst trotzdem ein eingerichtetes Kopia-Repository außerhalb des Hosts und einen geprüften Snapshot.
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo" src="/images/guides/files/marks/cloudreve.png" alt="" width="40" height="40" /><div><strong>cloudreve-data</strong><small>Dateien, Konfiguration und SQLite-DB</small></div><span>user-content</span></div>
+<div><img noZoom className="uc-logo uc-kombify" src="/images/guides/files/marks/paperless-ngx.png" alt="" width="40" height="40" /><div><strong>Paperless-Archiv + DB</strong><small>media, consume, data &amp; Postgres</small></div><span>documents · database</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Kopia-Snapshot (Standard content)</strong><small>Prüfe alle nötigen Volumes und ein Ziel außerhalb des Hosts</small></div></div>
+</div>
+</div>
+
+### Volume-Abdeckung und Ausschlüsse
+
+| Anwendung | Volume (Mount-Pfad) | Sicherungsklasse | Standardumfang `content` | Hinweise |
+| --- | --- | --- | --- | --- |
+| **Cloudreve** | `cloudreve-data` (`/cloudreve/data`) | `user-content` | Enthalten | Enthält hochgeladene Dateien, Konfiguration und eingebettete SQLite-Datenbank. Nutzt während Snapshots einen Quiesce-Stop-Hook, damit SQLite und Dateibytes konsistent bleiben. |
+| **Paperless-ngx** | `paperless-postgres-database` (`/var/lib/postgresql`) | `database` | Enthalten | Konten, Tags, Korrespondenten, Berechtigungen und Dokument-Metadaten. |
+| **Paperless-ngx** | `paperless-data` (`/usr/src/paperless/data`) | `config` | Enthalten | Suchindex, Klassifizierungsdaten und Laufzeitzustand. |
+| **Paperless-ngx** | `paperless-media` (`/usr/src/paperless/media`) | `documents` | Enthalten | Originaldateien, erzeugte Archiv-PDFs und Vorschaubilder. |
+| **Paperless-ngx** | `paperless-consume` (`/usr/src/paperless/consume`) | `documents` | Enthalten | Eingangsordner für Dokumente, die auf die Verarbeitung warten. |
+| **Paperless-ngx** | `paperless-export` (`/usr/src/paperless/export`) | — (`backup: false`) | **Ausgeschlossen** | Ablage für manuelle Exporte; bewahre dort niemals deine einzige Sicherung auf. |
+| **Paperless-ngx** | `paperless-valkey-cache` (`/data`) | — (`backup: false`) | **Ausgeschlossen** | Flüchtiger Broker/Cache; wird beim Start neu aufgebaut. |
+| **Nextcloud** (Alt.) | `nextcloud-html`, `nextcloud-postgres-database` | `user-content`, `database` | Enthalten | `nextcloud-valkey-cache` ist ausgeschlossen. |
+| **OpenCloud** (Alt.) | `opencloud-config`, `opencloud-data` | `config`, `user-content` | Enthalten | Beide dauerhaften Volumes erfasst; kein SQL-Container. |
+| **Euro-Office** (Add-on) | `euro-office-data` | `documents` | Enthalten | Editor-Logs sind ausgeschlossen. |
+
+Cloudreve und Paperless-ngx teilen sich niemals Volumes. Beim Entfernen eines Workloads bleiben seine dauerhaften Datenvolumes standardmäßig erhalten; das Löschen von Volumes ist eine separate ausdrückliche Entscheidung.
+
+## Prüfung
+
+`stackkit backup status --json`
+
+Ist noch kein Kopia-Repository eingerichtet, beginne mit [Sichern und Wiederherstellen](/de/guides/stackkits/back-up-and-restore).
+
+- Prüfe, ob `data.ready` auf `true` steht, und behebe jedes gemeldete `data.warning`, bevor du dich auf einen Zeitplan verlässt.
+- Kontrolliere `data.coverage`: Bei Cloudreve muss `cloudreve-data` erscheinen; bei Paperless-ngx müssen `paperless-postgres-database`, `paperless-data`, `paperless-media` und `paperless-consume` alle enthalten sein und keines davon unter den Ausschlüssen stehen.
+- Prüfe, dass das Sicherungs-Repository außerhalb des Hosts mit den Primärdaten liegt. Änderungen an der Sicherungsrichtlinie wirken erst auf künftige Snapshots – prüfe den nächsten abgeschlossenen Snapshot.
+
+<span id="recovery"></span>
+
+## Wiederherstellung
+
+Nutze die [Wiederherstellungsübung](/de/guides/stackkits/back-up-and-restore) auf einem **separaten Test-Kit** mit entbehrlichen Daten – niemals auf dem laufenden Haushaltsserver.
+
+1. Lade in Cloudreve auf dem Test-Kit eine unkritische Datei in einen Ordner namens **Restore-Test** hoch (oder archiviere in Paperless-ngx ein Test-PDF mit dem Tag **Restore-Test**). Bewahre eine unabhängige Kopie der Originaldatei an einem anderen Ort auf.
+2. Erzeuge einen frischen Snapshot, benenne dann den Ordner (oder das Tag) in der App um und prüfe, dass der neue Name erscheint.
+3. Bereite die Wiederherstellung zuerst vor (Stage), um das Entpacken zu prüfen – während der Vorbereitung muss weiterhin der umbenannte Ordner aktiv sichtbar sein.
+4. Aktiviere die vorbereitete Wiederherstellung ausschließlich auf dem Test-Kit (die Aktivierung ersetzt alle erfassten Volumes auf diesem Kit, einschließlich anderer Apps). Melde dich nach der Aktivierung erneut an, prüfe, ob **Restore-Test** wieder da ist, lade die Datei herunter und vergleiche sie Byte für Byte mit deiner unabhängigen Kopie.
+
+In den [veröffentlichten Kompatibilitätsergebnissen](/de/stackkits/reference/application-delivery-compatibility) hat der eigenständige Lifecycle-Lauf für Dateien (Cloudreve) Backup und Restore in einer frischen VM bestanden; für Paperless-ngx, Nextcloud und OpenCloud liegt noch kein automatisierter Wiederherstellungsbeleg vor. Eine Übung beweist die Wiederherstellung nur für genau das getestete Kit, die Version und den verwendeten Snapshot.
+
+[Cloudreve-Sicherung prüfen](/de/guides/stackkits/use-cases/documents-and-files/cloudreve#cloudreve-backup) · [Paperless-ngx-Sicherung prüfen](/de/guides/stackkits/use-cases/documents-and-files/paperless#paperless-backup) · [Sichern und Wiederherstellen](/de/guides/stackkits/back-up-and-restore)
+
+[Technik](/de/guides/stackkits/use-cases/documents-and-files/architecture) · [Dateien](/de/guides/stackkits/use-cases/documents-and-files)
