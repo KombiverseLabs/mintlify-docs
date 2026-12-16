@@ -1,13 +1,13 @@
 ---
 title: "Networking"
-description: "Understand the Vault HTTPS address, Traefik TLS termination, internal ports and LAN-first remote access rules."
+description: "Understand the Vault HTTPS address, Traefik TLS termination, internal ports and remote-private access rules."
 sidebarTitle: "Networking"
 icon: network-wired
 ---
 
 ## Components
 
-Local DNS resolves your Vault hostname (for example `vault.example.org` or `vault.lab.home`) to the kit. **Traefik** terminates HTTPS (`TLS 1.2+`) at L2 and forwards plain HTTP internally over the kit’s Docker routing network. Always replace `example.org` with the exact address shown in your [Node Hub](/guides/stackkits/node-hub).
+Your kit resolves your Vault hostname (for example `vault.<base>.kombify.me` or `vault.example.org` by default, or `vault.lab.home` in optional `local-only` mode) to **Traefik**, which terminates HTTPS (`TLS 1.2+`) at L2 and forwards plain HTTP internally over the kit’s Docker routing network. Always replace `example.org` with the exact address shown in your [Node Hub](/guides/stackkits/node-hub).
 
 | Service | External HTTPS route | Internal port | Internal Docker networks | Host port exposure |
 | --- | --- | --- | --- | --- |
@@ -17,15 +17,16 @@ Local DNS resolves your Vault hostname (for example `vault.example.org` or `vaul
 
 Leave internal container ports (`80` or `8080`) out of every browser bookmark and Bitwarden **Server URL**—clients always talk to `https://vault.<domain>` through Traefik.
 
-### LAN-first default and remote access
+### Default remote-private access and optional modes
 
-- **Basement Kit:** Vault stays LAN/VPN-only unless the owner explicitly opts in to remote access. A local address such as `vault.lab.home` works on your home network and requires device DNS and home CA trust (see [Daily use](/guides/stackkits/daily-use)).
-- **Cloud Kit:** Uses your configured domain over public HTTPS. Check [OS compatibility](/stackkits/reference/os-compatibility) for current Cloud Kit verification status.
+- **All kits (Basement Kit, Cloud Kit, Modern Homelab):** `remote-private` access secured by TLS certificate, Access Gate, Pocket ID identity, passkey and enrolled device (via `*.kombify.me` or your own domain, zero VPN app needed) is the standard default. Check [OS compatibility](/stackkits/reference/os-compatibility) for current release-specific verification status.
+- **Optional `local-only` mode:** When explicitly selected, a local address such as `vault.lab.home` stays strictly on your home network with no tunnel, `*.kombify.me` registration or internet access, and requires device DNS and home CA trust (see [Daily use](/guides/stackkits/daily-use)).
+- **Unauthenticated `public` exposure:** Never the default; requires explicit per-service opt-in.
 - **App-OIDC router rule (Vaultwarden):** On routes protected by Access Gate forward authentication, Traefik defines a higher-priority router for requests carrying the `Stackkit-App-OIDC` header. It strips that header before forwarding to Vaultwarden (preserving Vaultwarden’s own `Authorization: Bearer` token) and always refuses `/admin` on app-OIDC sessions.
 
 ## Check
 
-1. On your home network (or configured remote path), open `https://vault.<domain>` in a browser. Stop immediately if the browser shows a certificate warning—never click past it. Check [device DNS and trust](/guides/stackkits/daily-use) first.
+1. From an enrolled device (at home or away over your default `remote-private` address, or on your home network in optional `local-only` mode), open `https://vault.<domain>` in a browser. Stop immediately if the browser shows a certificate warning—never click past it. Check [device DNS and trust](/guides/stackkits/daily-use) if using `local-only`.
 2. In the kit workspace, run `stackkit status --http --json` and compare the active Vault route with the address entered in your client.
 3. Verify you can reach the sign-in screen and complete one sync check. A reachable login screen alone does not confirm that a native Bitwarden app can bypass forward authentication—see [Clients](/guides/stackkits/use-cases/vault/architecture/interfaces).
 

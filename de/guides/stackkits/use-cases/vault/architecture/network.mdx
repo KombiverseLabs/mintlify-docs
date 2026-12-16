@@ -1,13 +1,13 @@
 ---
 title: "Netzwerk"
-description: "Verstehe die HTTPS-Tresoradresse, die TLS-Terminierung über Traefik, interne Ports und LAN-first-Regeln für den Fernzugriff."
+description: "Verstehe die HTTPS-Tresoradresse, die TLS-Terminierung über Traefik, interne Ports und die Regeln für remote-private."
 sidebarTitle: "Netzwerk"
 icon: network-wired
 ---
 
 ## Komponenten
 
-Das lokale DNS löst deinen Tresor-Hostnamen (zum Beispiel `vault.example.org` oder `vault.lab.home`) zur Adresse des Kits auf. **Traefik** terminiert HTTPS (`TLS 1.2+`) auf L2 und leitet unverschlüsseltes HTTP intern über das Docker-Routing-Netzwerk des Kits weiter. Ersetze `example.org` immer durch die genaue Adresse aus deinem [Node Hub](/de/guides/stackkits/node-hub).
+Dein Kit löst deinen Tresor-Hostnamen (standardmäßig zum Beispiel `vault.<base>.kombify.me` oder `vault.example.org`, im optionalen Modus `local-only` `vault.lab.home`) zu **Traefik** auf. Traefik terminiert HTTPS (`TLS 1.2+`) auf L2 und leitet unverschlüsseltes HTTP intern über das Docker-Routing-Netzwerk des Kits weiter. Ersetze `example.org` immer durch die genaue Adresse aus deinem [Node Hub](/de/guides/stackkits/node-hub).
 
 | Dienst | Externe HTTPS-Route | Interner Port | Interne Docker-Netzwerke | Freigegebener Host-Port |
 | --- | --- | --- | --- | --- |
@@ -17,15 +17,16 @@ Das lokale DNS löst deinen Tresor-Hostnamen (zum Beispiel `vault.example.org` o
 
 Lass interne Container-Ports (`80` oder `8080`) in jedem Browser-Lesezeichen und in jeder Bitwarden-**Server URL** weg – Clients sprechen immer über Traefik mit `https://vault.<domain>`.
 
-### LAN-first-Standard und Fernzugriff
+### Standard-Fernzugriff (`remote-private`) und optionale Modi
 
-- **Basement Kit:** Der Tresor bleibt auf LAN/VPN beschränkt, sofern der Owner nicht ausdrücklich Fernzugriff aktiviert. Eine lokale Adresse wie `vault.lab.home` funktioniert in deinem Heimnetz und benötigt Geräte-DNS sowie Vertrauen in die Heim-CA (siehe [Tägliche Nutzung](/de/guides/stackkits/daily-use)).
-- **Cloud Kit:** Nutzt deine eingerichtete Domain über öffentliches HTTPS. Prüfe [OS-Kompatibilität](/de/stackkits/reference/os-compatibility) für den aktuellen Prüfstatus des Cloud Kits.
+- **Alle Kits (Basement Kit, Cloud Kit, Modern Homelab):** `remote-private` mit TLS-Zertifikat, Access Gate, Pocket-ID-Identität, Passkey und registriertem Gerät (über `*.kombify.me` oder eigene Domain, ohne VPN-App) ist der Standard. Prüfe [OS-Kompatibilität](/de/stackkits/reference/os-compatibility) für den aktuellen Prüfstatus pro Release.
+- **Optionaler Modus `local-only`:** Bei ausdrücklicher Wahl bleibt eine lokale Adresse wie `vault.lab.home` streng im Heimnetz ohne Tunnel, `*.kombify.me`-Registrierung oder Internetzugriff und benötigt Geräte-DNS sowie Vertrauen in die Heim-CA (siehe [Tägliche Nutzung](/de/guides/stackkits/daily-use)).
+- **Unauthentifizierte `public`-Freigabe:** Niemals Standard; erfordert eine ausdrückliche Freigabe pro Dienst.
 - **App-OIDC-Router-Regel (Vaultwarden):** Auf Routen, die durch Access-Gate-Forward-Authentifizierung geschützt sind, definiert Traefik einen Router höherer Priorität für Anfragen mit dem Header `Stackkit-App-OIDC`. Er entfernt diesen Header vor der Weiterleitung an Vaultwarden (behält aber Vaultwardens eigenen Header `Authorization: Bearer`) und verweigert `/admin` bei App-OIDC-Sitzungen immer.
 
 ## Prüfung
 
-1. Öffne in deinem Heimnetz (oder über deinen eingerichteten Fernzugang) `https://vault.<domain>` im Browser. Brich sofort ab, wenn der Browser eine Zertifikatswarnung zeigt – klicke niemals darüber hinweg. Prüfe zuerst [Geräte-DNS und Vertrauen](/de/guides/stackkits/daily-use).
+1. Öffne von einem registrierten Gerät aus (zu Hause oder unterwegs über deine Standardadresse mit `remote-private`, oder im Heimnetz im optionalen Modus `local-only`) `https://vault.<domain>` im Browser. Brich sofort ab, wenn der Browser eine Zertifikatswarnung zeigt – klicke niemals darüber hinweg. Prüfe bei `local-only` zuerst [Geräte-DNS und Vertrauen](/de/guides/stackkits/daily-use).
 2. Führe im Kit-Workspace `stackkit status --http --json` aus und vergleiche die aktive Tresor-Route mit der Adresse, die in deinem Client eingetragen ist.
 3. Prüfe, ob du die Anmeldeseite erreichst und eine Synchronisierung durchführen kannst. Eine erreichbare Anmeldeseite allein bestätigt noch nicht, dass eine native Bitwarden-App die Forward-Authentifizierung passieren kann – siehe [Clients](/de/guides/stackkits/use-cases/vault/architecture/interfaces).
 
