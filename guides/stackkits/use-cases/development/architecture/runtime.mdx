@@ -1,0 +1,37 @@
+---
+title: "Runtime"
+description: "Check container dependencies, health probes, host minimums and compute-tier limits for Dev, Remote and Workbench host."
+sidebarTitle: "Runtime"
+icon: server
+---
+
+## Components
+
+Each Dev workload runs on its own isolated Docker network under **Standalone Compose**. Gitea and Forgejo are single-container SQLite services, Apache Guacamole pairs a web container with an internal `guacd` daemon, and optional Workbench host runs as one Linux `amd64` container.
+
+| Service | Network & dependency | Health check | What to verify if it fails |
+| --- | --- | --- | --- |
+| **Gitea** (`gitea`) | `gitea-internal` · standalone rootless container | HTTP `GET /api/healthz` on `:3000` | Check both `gitea/data` and `gitea/config` mounts, free disk space and local owner reconciliation before restarting. |
+| **Forgejo** (`forgejo`) | `forgejo-internal` · standalone rootless container | HTTP `GET /api/healthz` on `:3000` | Check the `forgejo/data` mount, free disk space and local owner reconciliation. |
+| **guacd** (`guacd`) | `guacamole-internal` · starts first, outbound egress | TCP check on `:4822` | Confirm `guacd` is healthy and can reach the target computer’s SSH, RDP or VNC port. |
+| **Guacamole** (`guacamole`) | `guacamole-internal` · depends on `guacd` | HTTP `GET /` on `:8080` | Confirm `guacd` started first and the `remote-connection` setting is present in the plan. |
+| **Workbench host** (`workbench-host`) | `workbench-host-internal` · optional, outbound egress | HTTP health probe on `:3773` | Confirm the node is Linux `amd64` on the Standard profile and explicit Connect setup was completed. |
+
+### Sizing and compute profiles
+
+| Workload / add-on | Compute profiles | Host floor | Memory envelope | Runtime notes |
+| --- | --- | --- | --- | --- |
+| **Gitea** (`dev`) | Standard, High (`low` excluded) | 2 cores · 4 GB RAM · 20 GB disk | 256 MB reserved · 2 GB limit | Same runtime features on Standard and High; budget disk separately for repos and Git LFS. |
+| **Forgejo** (`dev`) | Standard, High (`low` excluded) | 2 cores · 4 GB RAM · 20 GB disk | 256 MB reserved · 2 GB limit | Same runtime footprint as Gitea in a single volume. |
+| **Apache Guacamole** (`remote`) | Low, Standard, High | 2 cores · 4 GB RAM · 20 GB disk | ~0.31 GB RAM reserved (measured); CPU headroom scales by tier | Target OS apps and browser rendering run on those devices, not on the gateway. |
+| **Workbench host** (`dev-workbench`) | **Standard only** (`low` & `high` excluded) | 2 cores · 4 GB RAM · 20 GB disk · **`amd64` only** | 512 MB reserved · 4 GB limit | Experimental; runtime acceptance pending; manual Connect and provider setup required. |
+
+**Sizing example.** Ten small source repositories take well under 1 GB, while adding firmware binaries, datasets or Git LFS assets can grow quickly. Keep a separate disk budget for repository growth and off-host snapshots; the 20 GB host floor covers only the platform baseline.
+
+## Check
+
+Check running container health through the [Service status reference](/stackkits/reference/cli/status). HTTP readiness only proves a process answers — confirm actual work by pushing a commit to `garden-sensors` over HTTPS or opening and closing a Guacamole session to `desk-pc`.
+
+[Service status reference](/stackkits/reference/cli/status) · [Gitea operator reference](/stackkits/apps/gitea)
+
+[Technology](/guides/stackkits/use-cases/development/architecture) · [Dev](/guides/stackkits/use-cases/development)

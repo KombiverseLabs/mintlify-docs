@@ -1,0 +1,39 @@
+---
+title: "Speicher"
+description: "Prüfe, welche Volumes Kopia für Roundcube und Stalwart sichert, was bei externen Anbietern bleibt und wie du die Wiederherstellung sicher testest."
+sidebarTitle: "Speicher"
+icon: database
+---
+
+## Komponenten
+
+Die Speicherverantwortung unterscheidet sich grundlegend danach, ob dein Kit nur den Webmail-Client betreibt oder auch die Postfächer deiner Domain hostet:
+
+| Workload | Volume & Container-Pfad | Von Kopia gesichert | Inhalt | Was beim Verlust des Hosts verloren wäre |
+| --- | --- | --- | --- | --- |
+| `mail` (Roundcube) | `roundcube-database` (`/var/roundcube/db`) | **Ja** (`quiesce-stop`) | Lokale SQLite-Datenbank: Benutzereinstellungen, Absender-Identitäten und Roundcube-Adressbuch | Lokale Einstellungen, Identitäten und nur in Roundcube gepflegte Kontakte (E-Mails bleiben beim Anbieter) |
+| `mail` (Roundcube) | `roundcube-mailbox` (`/var/roundcube/mailbox`) | **Ja** (`quiesce-stop`) | Hinterlegte IMAP- und SMTP-Server-Endpunkte (ohne Passwörter) | Gespeicherte Endpunktdatei (leicht über erneute Einrichtung wiederherstellbar) |
+| `mail` (Roundcube) | `roundcube-config` (`/var/roundcube/config`) & `roundcube-temp` (`/tmp/roundcube-temp`) | **Nein** | Statische gesteuerte Dateien und temporäre Uploads/Cache | Werden beim Anwenden automatisch neu erzeugt |
+| `mail-server` (Stalwart) | `stalwart-data` (`/var/lib/stalwart`) | **Ja** (`quiesce-stop`) | Maßgeblicher RocksDB-Speicher: **alle gehosteten Postfächer, Benutzerkonten, Ed25519-/RSA-DKIM-Schlüssel und Server-Einstellungen** | **Alle gehosteten E-Mails, Konten und DKIM-Schlüssel**, sofern kein geprüftes Off-Host-Kopia-Backup existiert |
+| `mail-server` (Stalwart) | `stalwart-config` (`/etc/stalwart`) | **Nein** | Schlanker Zeiger auf den Datenspeicher, beim Container-Start erzeugt | Wird beim Start automatisch neu geschrieben |
+
+### Was außerhalb der Container-Volumes bleibt
+
+- **Externe Anbieter-Postfächer (Roundcube):** Ein Kopia-Snapshot von Roundcube sichert niemals die E-Mails bei deinem externen Mail-Anbieter. Prüfe Export- oder Backup-Möglichkeiten beim Anbieter eigenständig.
+- **Verwahrte Geheimnisse:** Roundcubes `session-key` und Stalwarts Notfall-`admin-password` liegen in der Besitzer-Verwahrung, nicht in den Workload-Bundles.
+- **Externes DNS und Reverse-DNS:** Deine `A`-, `MX`-, `SPF`-, `DKIM`-, `DMARC`- und `PTR`-Einträge liegen bei deinem DNS- und Server-Anbieter und werden von StackKits weder geändert noch gesichert.
+
+## Prüfen
+
+Sowohl `mail` als auch `mail-server` deklarieren Kopia-Sicherung (`quiesce-stop`-Hook), aber **noch kein automatisierter Lebenszyklus-Lauf prüft die Wiederherstellung für einen der beiden Workloads**. Trenne vier Nachweisstufen klar voneinander:
+
+1. **Richtlinien-Prüfung:** Bestätige, dass `roundcube-database` und `roundcube-mailbox` (bzw. `stalwart-data`) in deiner Backup-Richtlinie stehen.
+2. **Abgeschlossener Off-Host-Snapshot:** Prüfe, dass ein Snapshot auf externem Speicher abgeschlossen wurde, der den Verlust des Hosts übersteht.
+3. **Isoliertes Entpacken:** Entpacke einen Test-Snapshot getrennt, bevor du dich bei einer aktiven Domain darauf verlässt.
+4. **Lauffähige wiederhergestellte App:** Gleiche Zugangsdaten und eventuelle Warteschlangen isoliert ab, bevor du externe Zustellung wieder verbindest, damit ein älterer Stand keinen alten Entwurf erneut sendet oder ein gesperrtes Konto wieder öffnet.
+
+Folge [Sichern und wiederherstellen](/de/guides/stackkits/back-up-and-restore), um Snapshots auf deiner Installation auszuführen und zu prüfen.
+
+[Sichern und wiederherstellen](/de/guides/stackkits/back-up-and-restore) · [Wartung](/de/guides/stackkits/use-cases/mail/architecture/maintenance)
+
+[Technik](/de/guides/stackkits/use-cases/mail/architecture) · [Mail](/de/guides/stackkits/use-cases/mail)

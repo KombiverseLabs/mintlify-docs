@@ -1,0 +1,34 @@
+---
+title: "Konfiguration"
+description: "Aktiviere mail oder mail-server unabhängig in deiner StackSpec, hinterlege verwahrte Geheimnisse und führe die bestätigte Einrichtung ohne Passwortspeicherung aus."
+sidebarTitle: "Konfiguration"
+icon: sliders
+---
+
+## Komponenten
+
+Die Einrichtung von Mail läuft in zwei getrennten Schritten: Zuerst wählst du den Workload (`mail`, `mail-server` oder beide) in deiner [StackSpec](/de/guides/stackkits/configure-stack-spec) und [prüfst den erzeugten Plan](/de/guides/stackkits/review-plan-and-apply); danach startest du die bestätigte Einrichtungsaktion mit einer privaten, nur für dich lesbaren Zugangsdaten-Datei.
+
+| Schritt | Private Mail (`mail` / Roundcube) | Eigener Mailserver (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| StackSpec-Workload | `mail` (Standard-Alternative `roundcube`) | `mail-server` (Standard-Alternative `stalwart`; nur Cloud Kit) |
+| Verwahrter Secret-Slot | `session-key` (leitet zur Laufzeit Roundcubes 24-Zeichen-Sitzungsschlüssel ab) | `admin-password` (Notfall-Administrator für Erststart und JMAP-Admin-API) |
+| Private Besitzer-Eingabe | IMAP- & SMTP-Host, Port, `ssl` oder `starttls`, Benutzername & Passwort | Domain, Name des ersten Postfachs, Passwort (ab 12 Zeichen), optionales TLS-Relay (Host, Port, `starttls`/`ssl`, Benutzer, Passwort), optional `requestCertificate: false` |
+| Was gespeichert wird | Nur die IMAP-/SMTP-Server-URIs in `roundcube-mailbox` – **niemals das Passwort** | Domain, Ed25519- & RSA-DKIM-Schlüssel, erstes Postfach und maskiertes Relay in Stalwart – StackKits protokolliert oder speichert keine Passwörter |
+| Was geprüft wird | Meldet sich einmal am Roundcube-Login an und wieder ab; stellt bei Fehler die vorherigen Server wieder her | Prüft lokal IMAPS-Login auf `993` und `EHLO`/`STARTTLS`/`AUTH` auf `587`, gibt alle DNS-Einträge aus und fordert ein Let’s-Encrypt-TLS-ALPN-01-Zertifikat an |
+| Bei der Einrichtung gesendete E-Mails | **Keine** | **Keine** |
+
+### Wichtige Konfigurationsregeln
+
+- **Expliziter TLS-Modus auf Sonderports:** Die Roundcube-Einrichtung wählt den TLS-Modus nur auf Standard-Ports automatisch (IMAP `993` `ssl`, `143` `starttls`; SMTP `465` `ssl`, `587` `starttls`) und verlangt auf jedem anderen Port eine ausdrückliche Angabe von `"ssl"` oder `"starttls"`.
+- **Kein freies Serverfeld auf der Anmeldeseite:** Bis die Besitzer-Einrichtung die Endpunktdatei schreibt, lehnt Roundcube jede Anmeldung mit einem klaren Hinweis ab, statt beliebige externe Mailserver abzufragen.
+- **Sichere Wiederholung und Relay-Wechsel:** Ein erneuter Lauf für Roundcube ersetzt die gespeicherten Endpunkte atomar. Ein erneuter Lauf für Stalwart ist idempotent – bestehende Domains und Postfächer werden erneut geprüft, ohne Passwörter zu ändern, und Relay-Änderungen greifen ohne Neustart.
+- **Katalog-Einstellungen vs. ausführbarer Zustand:** Der Katalog dokumentiert Übersichts-Einstellungen (`hosting`, `mail-domain`) zur Planung, während das tatsächliche Deployment über die Workloads `mail` bzw. `mail-server` und die zugehörigen Einrichtungsaktionen in der [CLI-Referenz für setup](/de/stackkits/reference/cli/setup) gesteuert wird.
+
+## Prüfen
+
+Prüfe vor dem Anwenden im Plan den gewählten Workload (`mail` vs. `mail-server`), den Ziel-Node (exklusiver Cloud-Node für `mail-server`), die Secret-Slots und veröffentlichte Ports. Prüfe nach Abschluss der bestätigten Einrichtung, dass die Anmeldung (und bei Stalwart die ausgegebenen DNS-Einträge) bestätigt wurden, ohne dass eine echte E-Mail versendet wurde.
+
+[Eine StackSpec konfigurieren](/de/guides/stackkits/configure-stack-spec) · [Plan prüfen und anwenden](/de/guides/stackkits/review-plan-and-apply) · [CLI-Referenz für setup](/de/stackkits/reference/cli/setup)
+
+[Technik](/de/guides/stackkits/use-cases/mail/architecture) · [Mail](/de/guides/stackkits/use-cases/mail)

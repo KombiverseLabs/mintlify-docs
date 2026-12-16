@@ -1,0 +1,35 @@
+---
+title: "Maintenance"
+description: "Distinguish beta catalog availability from lifecycle verification, narrow down mail delivery issues and plan safe upgrades or transitions."
+sidebarTitle: "Maintenance"
+icon: wrench
+---
+
+## Components
+
+Both `mail` (Roundcube) and `mail-server` (Stalwart) are published in the catalog as `beta` and apply-ready on Standalone Compose, with **automated lifecycle tests still `not tested`** in [application delivery compatibility](/stackkits/reference/application-delivery-compatibility). Treat upgrades and domain transitions with care and keep an independent backup copy before every change.
+
+### Isolate failures by layer
+
+| Symptom | First layer to check | Safe response |
+| --- | --- | --- |
+| Roundcube refuses all logins with a setup notice | Owner mailbox setup (`roundcube-mailbox`) | Complete owner mailbox endpoint setup; do not edit container files manually |
+| Roundcube reads inbox fine, but sending later fails | External provider’s SMTP host, port (`587`/`465`), TLS mode or app password | Check stored SMTP endpoint separately; leave IMAP and DNS untouched |
+| Stalwart web admin works, but mail apps get TLS warnings | Let’s Encrypt **TLS-ALPN-01** order on port `443` | Confirm `mail-server.<domain>` A record points to the Cloud node and wait for the pending order to finish |
+| Stalwart receives mail, but outbound messages stay queued | Outbound TCP port `25` block at the Cloud/VPS provider | Ask the provider to unblock port `25` or configure a verified TLS outbound relay (`587`/`465`) and update SPF |
+| Receiving providers reject or spam-folder Stalwart mail | Reverse DNS (`PTR`), `SPF`, `DKIM` selectors and `DMARC` alignment | Verify IPv4 `PTR` matches `mail-server.<domain>` and match every printed TXT record at your DNS host |
+| Device setup URL on Roundcube returns `404` | Owner mailbox setup state | Run owner mailbox setup so `mailbox.php` exists on the persistent volume |
+
+### Upgrades and switching providers
+
+- **Before upgrading:** Verify a fresh off-host Kopia snapshot exists (`roundcube-database` + `roundcube-mailbox` for Roundcube; `stalwart-data` for Stalwart) and review your [Day-2 operations](/stackkits/reference/day-2-operations) upgrade workflow.
+- **Switching guides never migrates mail:** Enabling or disabling `mail` never moves messages off an external provider, and enabling `mail-server` never imports existing mailboxes automatically. Keep your previous delivery path active until both inbound and outbound checks pass on a test mailbox.
+- **Replacing endpoints safely:** Re-running Roundcube setup swaps stored IMAP/SMTP servers and rolls back automatically if login verification fails. Re-running Stalwart setup updates an outbound relay without restarting the server and never overwrites an existing mailbox password.
+
+## Check
+
+After any update or restart, check each layer in order: first verify the web route health (`mail.<domain>` or `mail-server.<domain>` `/healthz/ready`), next verify IMAP sign-in and folder visibility, and for Stalwart confirm queue health and trusted mail TLS before resuming normal domain traffic. Check [application delivery compatibility](/stackkits/reference/application-delivery-compatibility) whenever you upgrade StackKits.
+
+[Day-2 operations](/stackkits/reference/day-2-operations) · [Troubleshooting](/guides/stackkits/troubleshooting) · [Storage](/guides/stackkits/use-cases/mail/architecture/storage)
+
+[Technology](/guides/stackkits/use-cases/mail/architecture) · [Mail](/guides/stackkits/use-cases/mail)

@@ -1,0 +1,34 @@
+---
+title: "Storage"
+description: "See which Personal AI volumes persist chats and workspaces, why Ollama model weights are excluded from backups and what recovery remains unverified."
+sidebarTitle: "Storage"
+icon: database
+---
+
+## Components
+
+Personal AI splits user-created state from large downloadable model weights so backup snapshots stay compact and switching chat apps preserves downloaded models.
+
+| Volume | Mount path | Holds | Backup policy |
+| --- | --- | --- | --- |
+| `open-webui-data` (`private-ai`) | `/app/backend/data` | Open WebUI SQLite database (`webui.db` + WAL), `uploads/`, `vector_db/` and `cache/` | **Declared backup source** (complete AI restore remains unverified) |
+| `anythingllm-storage` (`anythingllm`) | `/app/server/storage` | AnythingLLM workspaces, uploaded documents, LanceDB vectors and linked `.env` UI settings | **Declared backup source** (complete AI restore remains unverified) |
+| `ollama-models` (shared) | `/root/.ollama` | Downloaded Ollama model weights and manifests | **Excluded from backups**; survives container replacement and chat-volume restore |
+| `qdrant-storage` (only if `ai-vectors` is added) | `/qdrant/storage` | Qdrant vector collections | **Declared backup source** (only when Qdrant add-on is enabled) |
+
+### Recovery boundaries
+
+- **Container persistence is not backup recovery.** Chats and models survive normal container recreation, but a failed host disk or accidental volume removal destroys unbacked-up data.
+- **Automated lifecycle status is pending.** On the current release, Personal AI is `available, not yet lifecycle-verified` ([compatibility table](/stackkits/reference/application-delivery-compatibility)). No automated run certifies end-to-end backup and restore yet.
+- **How snapshots and emergency exports handle SQLite:** Coordinated snapshots stop the chat app and Ollama while capturing the chat volume, and restore activation replaces only the chat volume without touching `ollama-models`. For manual emergency exports, stop the `ai` workload first so the SQLite database and its WAL are copied at rest (the regenerable `cache/` subtree is omitted on emergency export).
+- **Plan for re-downloading models.** Keep the exact model tag and digest written down separately. If the host disk is lost, you must re-download weights from upstream, and availability depends on the upstream registry.
+
+## Check
+
+1. Keep a copy of any important prompt, draft or uploaded workspace document outside your AI container until you have verified an off-host backup and restore on a test setup.
+2. Check your backup configuration and off-host repository status using [Back up and restore](/guides/stackkits/back-up-and-restore) and the [backup CLI reference](/stackkits/reference/cli/backup).
+3. Record the model tag and digest of every Ollama model you rely on.
+
+[What persists where](/guides/stackkits/use-cases/personal-ai#what-persists-where) · [Back up and restore](/guides/stackkits/back-up-and-restore) · [Maintenance](/guides/stackkits/use-cases/personal-ai/architecture/maintenance)
+
+[Technology](/guides/stackkits/use-cases/personal-ai/architecture) · [Personal AI](/guides/stackkits/use-cases/personal-ai)

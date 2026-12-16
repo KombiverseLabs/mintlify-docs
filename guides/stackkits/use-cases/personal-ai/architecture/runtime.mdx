@@ -1,0 +1,38 @@
+---
+title: "Runtime"
+description: "Check host floors, container memory limits, startup order and experimental GPU accelerator profiles for Personal AI."
+sidebarTitle: "Runtime"
+icon: server
+---
+
+## Components
+
+Under **Standalone Compose**, **Ollama `0.34.0`** starts first inside the private `private-ai-internal` network and reports readiness through `ollama list` (which checks the daemon without pulling any model). Your chosen chat app—**Open WebUI `v0.11.3`** or **AnythingLLM `1.16.2`**—waits on Ollama before serving HTTP on its internal port. On `private-ai`, the optional **kombify AI connector** (`cloudflared:2026.9.3`) also waits on Ollama and degrades the workload without stopping local chat if the tunnel cannot reach kombify.
+
+| Component | Internal port &amp; health | Memory reservation / limit | Role |
+| --- | --- | --- | --- |
+| **Ollama** (`0.34.0`) | `:11434` · `ollama list` | `1 GiB` / `10 GiB` | Local model runner (`OLLAMA_KEEP_ALIVE=5m`; `OLLAMA_CONTEXT_LENGTH=8192` on `private-ai`) |
+| **Open WebUI** (`v0.11.3`) | `:8080` · `GET /health` | `512 MiB` / `2 GiB` | Default browser chat UI (`private-ai`) |
+| **AnythingLLM** (`1.16.2`) | `:3001` · `GET /api/ping` | `512 MiB` / `2 GiB` | Alternative workspace chat + LanceDB (`anythingllm`, `init: true`) |
+| **kombify AI connector** (`cloudflared:2026.9.3`, optional) | No listening port · loopback metrics | `—` / `256 MiB` | Outbound-only tunnel on `private-ai` when `kombify-connector` is enabled |
+
+### Host capacity and accelerator profiles
+
+| Profile / option | Declared floor | Recommended | Notes |
+| --- | --- | --- | --- |
+| `low` compute tier | **Not supported** | — | Excluded: CPU inference requires the `standard` hardware floor. |
+| `standard` / `high` (CPU) | 4 CPU cores, 12 GiB RAM, 40 GiB disk | 8 CPU cores, 16 GiB RAM, 80 GiB disk | `1.5 GiB` declared workload reservation; `high` uses the same CPU runtime as `standard`. |
+| `nvidia` accelerator (optional) | Separate from compute tier | Driver 550+ with CDI | Declared **experimental**; adds 1 CPU / 1 GiB RAM / 1 GiB disk reservation. |
+| `amd` accelerator (optional) | Separate from compute tier | ROCm `amdgpu` (`amd64` only) | Declared **experimental**; uses Ollama’s `-rocm` image and adds 1 CPU / 1 GiB RAM / 6 GiB disk reservation. |
+
+Allow space for model weights and container images on disk. Model weights and the active context must fit in Ollama’s memory limit. Docling and OpenHands can each use up to 6 GiB more.
+
+**ComfyUI** has a 28 GiB container limit. CPU processing is slow but works for upscaling. For text-to-image on the CPU, plan for 32 GB of host RAM. For NVIDIA acceleration, allow 8 GB of VRAM for images or 16 GB for video. External processing requires explicitly enabling API nodes and using your own Comfy.org account. Check what data leaves the host and what the provider charges before enabling them.
+
+## Check
+
+Verify host capacity before applying via [Choose a StackKit](/guides/stackkits/choosing-a-kit) and check live container health in [Node Hub](/guides/stackkits/node-hub) or [kit status](/stackkits/reference/cli/status). If answers stall or Ollama restarts while loading a model, pick a smaller quantized model or shorter context length.
+
+[Applications](/guides/stackkits/use-cases/personal-ai/architecture/applications) · [Configuration](/guides/stackkits/use-cases/personal-ai/architecture/configuration)
+
+[Technology](/guides/stackkits/use-cases/personal-ai/architecture) · [Personal AI](/guides/stackkits/use-cases/personal-ai)

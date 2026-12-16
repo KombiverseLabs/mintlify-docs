@@ -1,0 +1,49 @@
+---
+title: "Technology"
+description: "How TVs, phones and browsers reach Jellyfin, Emby, Navidrome and Audiobookshelf on your home server, from Traefik and identity down to read-only storage."
+sidebarTitle: "Technology"
+icon: layer-group
+---
+
+![Media deployment on a Basement Kit with Standalone Compose: household TVs, phones and browsers connect over HTTPS (TLS 1.2+) to Traefik at L2, protected by Access Gate and TinyAuth, with Pocket ID OIDC for Jellyfin browser SSO and Audiobookshelf. Inside L1 Docker networks, Traefik forwards media.domain to Jellyfin (default) or Emby on internal port 8096, optional media-music.domain to Navidrome on port 4533, and optional media-audiobooks.domain to Audiobookshelf on port 80. App config, data and metadata volumes are covered by Kopia snapshots, while read-only media libraries remain owner-custodied outside StackKits backups.](/images/guides/media/media-deployment.svg)
+
+## Deployment
+
+Read the diagram from top to bottom to see what runs on your devices, what the kit provides at L2, and what runs inside L1 Docker networks on a **Standard** or **High** host:
+
+- **Outside the server (household devices):** TVs, streaming boxes, mobile players and web browsers connect over HTTPS (`TLS 1.2+`). Codec decoding and playback happen on each client unless the server explicitly transcodes.
+- **L2 · Kit edge and identity:** **Traefik** terminates TLS and routes by hostname (`media.<domain>`, `media-music.<domain>`, `media-audiobooks.<domain>`), guarded by **Access Gate** and **TinyAuth** forward authentication on LAN browser routes. **Pocket ID** supplies OIDC browser sign-in for Jellyfin (through its bundled SSO plugin) and Audiobookshelf; Emby and Navidrome use app-local accounts.
+- **L3 · Main `media` workload (solid box):** **Jellyfin** (default) or **Emby** (alternative) listens internally on HTTP port `8096`. Enabling Media selects Jellyfin unless you explicitly choose Emby.
+- **L3 · Optional add-ons (dashed boxes):** **Navidrome** (`media-music`, internal port `4533`) and **Audiobookshelf** (`media-audiobooks`, internal port `80`) are selected independently; enabling Media never installs them automatically.
+- **L1 · Storage and backup boundary:** Application state volumes (`jellyfin-config` or `emby-config`, `navidrome-data`, `audiobookshelf-config` and `audiobookshelf-metadata`) are included in **Kopia** snapshots using a quiesce-stop hook. Media directories (`/media`, `/music`, `/audiobooks`) mount **read-only (`:ro`)** and stay excluded from StackKits backups, alongside Jellyfin’s disposable `/cache`.
+
+| If you want to… | What changes |
+| --- | --- |
+| [Compare apps and add-ons](/guides/stackkits/use-cases/media/architecture/applications) | Emby replaces Jellyfin on `media.<domain>`. Navidrome and Audiobookshelf add separate routes and containers. |
+| [Size the host](/guides/stackkits/use-cases/media/architecture/runtime) | Media requires a Standard or High compute profile; the Low profile omits Media. |
+| [Configure storage and rollout](/guides/stackkits/use-cases/media/architecture/configuration) | Point `storage.mediaRoot` at an existing host directory or keep a managed library volume before applying. |
+| [Check playback on clients](/guides/stackkits/use-cases/media/architecture/interfaces) | Verify native TV, phone and browser downloads and exact HTTPS addresses. |
+| [Protect your collection](/guides/stackkits/use-cases/media/architecture/storage) | Keep an independent off-host copy of media files alongside Kopia config backups. |
+
+## Components
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/guides/stackkits/use-cases/media/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/media/marks/jellyfin.svg" alt="" width="40" height="40" /><span><strong>Applications</strong><small>Jellyfin, Emby, Navidrome and Audiobookshelf</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/media/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>Runtime</strong><small>Containers, health probes and sizing</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/media/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>Configuration</strong><small>StackSpec, media paths and owner setup</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/media/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>Networking</strong><small>Hostnames, TLS, ports and clients</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/media/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>Access</strong><small>TinyAuth, Pocket ID and household users</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/media/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>Agents</strong><small>MCP status, local skills and limits</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/media/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>Clients</strong><small>TVs, phones, desktop and web apps</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/media/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>Dashboard</strong><small>Media page, tiles and household screens</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/media/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>Storage</strong><small>Backup coverage, exclusions and recovery</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/media/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>Maintenance</strong><small>Upgrades, symptoms and rollback limits</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## Check
+
+Play one short video (or audio track for an enabled add-on) from an actual household client, pause midway, and confirm the resume position appears on a second device. That verifies the live route and storage mount. [Test backup recovery separately](/guides/stackkits/use-cases/media/architecture/storage#recovery).
+
+[Media](/guides/stackkits/use-cases/media)

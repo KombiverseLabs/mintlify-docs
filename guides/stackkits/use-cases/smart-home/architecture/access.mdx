@@ -1,0 +1,39 @@
+---
+title: "Access"
+description: "Understand how Access Gate, TinyAuth, Pocket ID OIDC, local Home Assistant accounts and household dashboard grants work together."
+sidebarTitle: "Access"
+icon: lock
+---
+
+## Components
+
+Smart Home separates **reaching the route**, **signing in to Home Assistant**, **using optional bridge dashboards** and **viewing household dashboards in kombify**. Check each boundary independently.
+
+| Boundary | What it controls | Important rules &amp; limits |
+| --- | --- | --- |
+| **Route gate (L2)** | Access Gate checks the route policy; [TinyAuth](/stackkits/apps/tinyauth) enforces forward authentication on protected browser routes (`smart-home`, optional `zigbee` and `esphome`). | Optional Zigbee2MQTT and ESPHome frontends have no built-in user store, so TinyAuth protects them. |
+| **Pocket ID OIDC (`auth_oidc`)** | Bundled public PKCE client (`stackkit-smart-home`, callback `/auth/oidc/callback`, no client secret) restricted to Pocket ID `owners`, `admins` and `household` groups. | `admins` map to Home Assistant administrators; `household` maps to ordinary users. OIDC cannot create accounts before verified owner binding exists, and automatic username linking is disabled. |
+| **Local Home Assistant login** | Home Assistant’s own local accounts and owner flag (`is_owner`). | Always preserved alongside OIDC—the welcome screen never forces an OIDC redirect. Existing local accounts and `configuration.yaml` files are never overwritten or merged by username. |
+| **Household Cloud grant** | Live `homelab.app.smart-home` household capability in kombify Cloud. | Controls who sees connected Smart Home state on household dashboards; locks, alarms and covers remain strictly status-only. |
+| **Existing instance grant** | Separate authorization required to manage an observed `home-assistant-existing` instance. | Connecting an existing instance starts **observed**; disconnecting it never removes the original installation or its accounts. |
+
+### Owner binding and credential custody
+
+- During native Container rollout, StackKits creates or verifies the Home Assistant owner using private owner-only credentials stored locally in `.stackkit/setup/home-assistant-owner.json` and binds the signed Pocket ID issuer/subject to that owner.
+- Setup never resets an unknown password, bypasses multi-factor authentication (MFA) or regenerates missing credentials for an owner with completed setup history.
+- MFA and additional login challenges in Home Assistant remain manual owner actions.
+
+### Session revocation and native-client caveats
+
+- **Changing Pocket ID group membership does not immediately end an open Home Assistant session.** Role convergence (such as demoting an administrator to an ordinary household user) takes effect on the next verified OIDC sign-in. When immediate removal is required, revoke active sessions and refresh tokens directly inside Home Assistant.
+- **Browser SSO does not prove native mobile-app login through TinyAuth.** Test phone app connectivity separately and keep browser access available as a fallback.
+
+## Check
+
+1. Ask an ordinary household member (`household` group) to open Home Assistant in their own account and confirm they can view allowed dashboards without administrator settings.
+2. If you remove a person’s access, remove them from both the Pocket ID group / household grant **and** revoke their active sessions in Home Assistant, then verify they can no longer reload the overview.
+3. On any shared wall display, confirm it is signed in with a dedicated household member account (never the owner account) and that presence and security boundaries match [Smart Home safety](/guides/stackkits/use-cases/smart-home/safety).
+
+[Smart Home safety](/guides/stackkits/use-cases/smart-home/safety) · [Home Assistant access task](/guides/stackkits/use-cases/smart-home/home-assistant#ha-access) · [Agents](/guides/stackkits/use-cases/smart-home/architecture/agents)
+
+[Technology](/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/guides/stackkits/use-cases/smart-home)

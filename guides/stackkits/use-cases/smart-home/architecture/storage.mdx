@@ -1,0 +1,47 @@
+---
+title: "Storage"
+description: "Understand which Smart Home volumes StackKits covers, what external instances and native backups omit, and how to test recovery safely."
+sidebarTitle: "Storage"
+icon: database
+---
+
+## Components
+
+What your kit’s backup covers depends on whether you run **Home Assistant Container** or an **external alternative** (`home-assistant-haos`, `home-assistant-existing` or `home-assistant-imported`), and which optional bridges you selected.
+
+### Declared Container volumes
+
+| Workload | Persistent volume &amp; path | What it holds | Backup policy |
+| --- | --- | --- | --- |
+| **`smart-home`** (`home-assistant`) | `home-assistant-config` (`/config`) | `configuration.yaml`, SQLite recorder database, entity &amp; device registries, integrations, helpers and automations | Declared in kit Kopia backup (`quiesce-stop` hook). |
+| **`smart-home-mqtt`** (`mosquitto`, optional) | `mosquitto-data` (`/mosquitto/data`) | Broker persistence file (retained messages) and generated password file | Declared in kit backup when add-on is selected (`quiesce-stop` hook). |
+| **`smart-home-zigbee`** (`zigbee2mqtt`, optional) | `zigbee2mqtt-data` (`/app/data`) | Zigbee coordinator backup, paired device table and bridge config | Declared in kit backup when add-on is selected (`quiesce-stop` hook). |
+| **`smart-home-esphome`** (`esphome`, optional) | `esphome-config` (`/config`) | ESPHome device YAML configurations and secrets | Declared in kit backup when add-on is selected (`quiesce-stop` hook). |
+
+### External custody and common omissions
+
+- **HAOS, existing and imported instances:** Data custody remains with the external instance owner (for example your Home Assistant OS appliance VM or existing server). StackKits does not snapshot external VM disks or manage their storage.
+- **Native Home Assistant backups have limits:** A backup created inside Home Assistant can omit external databases, standalone MQTT brokers, separate Zigbee2MQTT data or physical USB radio coordinator state. Account for each selected bridge explicitly.
+- **Local setup custody:** Private owner-bootstrap files under `.stackkit/setup/` and optional `notify.kombify` tokens live only on the workspace host with owner-only permissions. Keep an encrypted backup copy **off the host** and store its recovery key separately.
+- **Coverage applies to future snapshots:** Changing backup settings or adding a bridge only affects snapshots taken afterward—verify the first new snapshot before relying on it. Removing an application leaves its persistent volume intact by default.
+
+## Check
+
+Check backup readiness, configured off-host destination and covered volumes using [Back up and restore](/guides/stackkits/back-up-and-restore) and the [backup CLI reference](/stackkits/reference/cli/backup). Confirm that:
+
+1. Your backup repository is configured **off the host** and reports ready without warnings.
+2. `home-assistant-config`—plus `mosquitto-data`, `zigbee2mqtt-data` and `esphome-config` for any optional bridges you selected—appear in the active coverage list.
+3. If you run an external HAOS, existing or imported instance, you have verified its own off-host encrypted backup and stored its recovery key outside the appliance.
+
+## Recovery
+
+Treat policy verification, a completed snapshot, staged extraction and a working restored Home Assistant as **four separate steps**:
+
+1. **Practice only in isolation.** Run a restore exercise following [Back up and restore](/guides/stackkits/back-up-and-restore) on a **separate test kit** with no competing live controller and no live USB radio attached. Activating a restore can replace every covered volume on that kit, including other apps—keep exercises off your live family server.
+2. **Use a harmless virtual marker.** On the test kit, create a virtual [Toggle helper](/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) (bound to zero hardware), take a snapshot, rename or remove the helper, stage the restore to verify extraction, and then activate the restore.
+3. **Verify the restored app.** Confirm the virtual helper reappears with its saved state. Remember that standalone Smart Home restore qualification is still pending in [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility), so a test proves recovery only for the specific kit and snapshot tested.
+4. **Never run two live controllers concurrently.** During any real migration or cutover, stop the original instance before transferring devices or USB radios and activating the target. Restoring a backup does **not** automatically re-pair physical devices or reapply revoked access—revalidate every device binding and active grant before resuming live automations.
+
+[Home Assistant backup task](/guides/stackkits/use-cases/smart-home/home-assistant#ha-backup) · [Back up and restore](/guides/stackkits/back-up-and-restore)
+
+[Technology](/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/guides/stackkits/use-cases/smart-home)

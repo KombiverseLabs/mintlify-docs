@@ -1,0 +1,32 @@
+---
+title: "Runtime"
+description: "Container topology, health probes, memory limits and compute-profile requirements for Media workloads."
+sidebarTitle: "Runtime"
+icon: server
+---
+
+## Components
+
+On **Standalone Compose**, each Media application runs as a single daemon container on its own isolated internal Docker network plus the shared `stackkit-routing` network so Traefik can reach its internal HTTP port. None of the four Media modules deploys an external SQL database or cache container; each stores its own embedded database inside its persistent application volume.
+
+| Service | Container & network | Internal HTTP health probe | Memory reservation / limit | Startup & runtime notes |
+| --- | --- | --- | --- | --- |
+| **Jellyfin** | `jellyfin` on `jellyfin-internal` | `GET /health` on port `8096` | `512m` / `2g` | Library stays idle at low CPU; playback, library scans and software transcoding create CPU and memory bursts. |
+| **Emby** | `emby` on `emby-internal` | `GET /emby/System/Ping` on port `8096` | `512m` / `2g` | Same main `media` slot as Jellyfin. Health is verified by StackKits’ HTTP probe against `/emby/System/Ping`. |
+| **Navidrome** | `navidrome` on `navidrome-internal` | `GET /ping` on port `4533` | `128m` / `512m` | Lightweight resident server; scans embedded audio tags from `/music`. |
+| **Audiobookshelf** | `audiobookshelf` on `audiobookshelf-internal` | `GET /healthcheck` on port `80` | `128m` / `1g` | Trusts the home CA bundle via `NODE_EXTRA_CA_CERTS` for Pocket ID OIDC discovery. |
+
+### Compute profiles and hardware limits
+
+- **Standard or High profile required:** All four Media modules declare `standard` and `high` compute profiles only. The `low` compute profile omits Media because video library indexing and transcoding bursts exceed low-tier budgets.
+- **Direct play vs. transcoding:** Measured idle memory for Jellyfin is modest (~210–230 MiB on a 4-core/8 GB host), but simultaneous streams or software video transcoding quickly raise CPU load and fill Jellyfin’s `/cache` volume.
+- **No automatic GPU setup:** StackKits owner setup does not discover host GPUs or configure hardware transcoding. Test **Direct Play** on your clients first; configure hardware acceleration separately only if your host and chosen app support it.
+- **Dedicated host fit:** Media storage and transcoding require a server you control (Basement Kit or Cloud Kit with attached storage); Media is not eligible for managed serverless hosting.
+
+## Check
+
+Check running container health and HTTP routes using the [service status command](/stackkits/reference/cli/status). After a host or container restart, play one video or audio track on a real client and confirm your resume position persists. If the container is healthy but a file stutters, check host CPU, free space on `/cache`, and whether the client is transcoding instead of using Direct Play.
+
+[Service status](/stackkits/reference/cli/status) · [Jellyfin reference](/stackkits/apps/jellyfin)
+
+[Technology](/guides/stackkits/use-cases/media/architecture) · [Media](/guides/stackkits/use-cases/media)

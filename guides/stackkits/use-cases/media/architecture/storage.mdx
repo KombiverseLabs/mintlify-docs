@@ -1,0 +1,56 @@
+---
+title: "Storage"
+description: "See which Media volumes Kopia snapshots cover, why original media files stay read-only and excluded, and how to practice recovery."
+sidebarTitle: "Storage"
+icon: database
+---
+
+![Media storage and backup custody boundary: application state volumes (/config, /data, /metadata) are covered by Kopia snapshots, Jellyfin /cache is disposable and excluded, and owner-custodied media libraries (/media, /music, /audiobooks) mount read-only and are excluded from StackKits backups.](/images/guides/media/media-storage.svg)
+
+## Components
+
+Media separates **application state** from **media bytes**. A Kopia snapshot preserves your accounts, library definitions, playlists, bookmarks and watch progress, but **never backs up your films, music or audiobooks**.
+
+### Volume coverage and exclusions
+
+| Application | Volume (container mount) | Backup coverage | Mount mode | What it holds |
+| --- | --- | --- | --- | --- |
+| **Jellyfin** | `jellyfin-config` (`/config`) | **Included** (quiesce-stop hook) | Read-write | Accounts, library metadata, watch/resume history and SSO plugin config |
+| **Jellyfin** | `jellyfin-cache` (`/cache`) | **Excluded** (cache) | Read-write | Disposable transcoding segments and temporary thumbnails |
+| **Jellyfin** | `storage.mediaRoot` or `jellyfin-library` (`/media`) | **Excluded** (owner-custodied) | **Read-only (`:ro`)** | Films, series and home videos—keep an independent off-host copy |
+| **Emby** | `emby-config` (`/config`) | **Included** (quiesce-stop hook) | Read-write | Accounts, library settings and watch history |
+| **Emby** | `storage.mediaRoot` or `emby-library` (`/media`) | **Excluded** (owner-custodied) | **Read-only (`:ro`)** | Films, series and home videos—keep an independent off-host copy |
+| **Navidrome** | `navidrome-data` (`/data`) | **Included** (quiesce-stop hook) | Read-write | SQLite database, users, starred tracks and playlists |
+| **Navidrome** | `storage.mediaRoot` or `navidrome-library` (`/music`) | **Excluded** (owner-custodied) | **Read-only (`:ro`)** | Music files—keep an independent off-host copy |
+| **Audiobookshelf** | `audiobookshelf-config` (`/config`) | **Included** (quiesce-stop hook) | Read-write | Users, listening progress, bookmarks and OIDC config |
+| **Audiobookshelf** | `audiobookshelf-metadata` (`/metadata`) | **Included** (quiesce-stop hook) | Read-write | Covers, chapter caches and parsed book metadata |
+| **Audiobookshelf** | `storage.mediaRoot` or `audiobookshelf-library` (`/audiobooks`) | **Excluded** (owner-custodied) | **Read-only (`:ro`)** | Audiobook and podcast files—keep an independent off-host copy |
+
+### Key custody rules
+
+- **Missing host directory fails closed:** If you set `storage.mediaRoot`, that absolute directory must already exist and be readable on the target Docker host. StackKits never creates an empty directory or changes host permissions.
+- **Removing a workload keeps volumes by default:** Removing a Media workload leaves its persistent volumes on disk unless you explicitly delete them, and never touches an owner-mounted host directory.
+- **Adapter differences:** On Coolify and Komodo, [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility) lists `media` without backup and restore. Use **Standalone Compose** if you rely on StackKits Kopia module backups.
+
+## Check
+
+Check repository readiness and covered volumes using the [backup status reference](/stackkits/reference/cli/backup#stackkit-backup-status). If Kopia is not configured yet, start with [Back up and restore](/guides/stackkits/back-up-and-restore).
+
+- Confirm `data.ready` is `true` and resolve any warnings before trusting a schedule.
+- In `data.coverage`, confirm each enabled app’s state volume appears (`jellyfin-config` or `emby-config`, `navidrome-data`, and both `audiobookshelf-config` and `audiobookshelf-metadata`).
+- Confirm your Kopia repository lives **off** the host holding primary data, and verify separately that your independent backup of `/media`, `/music` and `/audiobooks` is current and readable.
+
+## Recovery
+
+Practice recovery on a **separate test kit** with disposable sample files—never on your live household server. Follow [Back up and restore](/guides/stackkits/back-up-and-restore):
+
+1. On the test kit, add one harmless test video (or audio track), create a test playlist or bookmark, and verify playback. Keep an independent copy of the media file outside the kit.
+2. Take a fresh Kopia snapshot, then rename the playlist or delete the test bookmark in the app and confirm the change appears live.
+3. **Stage** the restore first to verify extraction—the changed state must remain live while staged.
+4. **Activate** the staged restore on the test kit only (activation replaces every covered volume on that kit, including other apps). After activation, sign in again, confirm the original playlist or bookmark is back, and verify the media file still plays from its read-only mount.
+
+**Verification scope:** Standalone Media is currently listed as `unverified` in [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility) pending a current-release lifecycle receipt, and Emby, Navidrome and Audiobookshelf have no automated restore receipts yet. A restore drill proves recovery only for the exact kit, snapshot and media copy you tested.
+
+[Jellyfin backup check](/guides/stackkits/use-cases/media/jellyfin#jf-backup) · [Your library and backups](/guides/stackkits/use-cases/media/library) · [Back up and restore](/guides/stackkits/back-up-and-restore)
+
+[Technology](/guides/stackkits/use-cases/media/architecture) · [Media](/guides/stackkits/use-cases/media)

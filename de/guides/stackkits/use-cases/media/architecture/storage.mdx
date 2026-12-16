@@ -1,0 +1,58 @@
+---
+title: "Speicher"
+description: "Sieh nach, welche Medien-Volumes durch Kopia gesichert werden, warum Originaldateien schreibgeschützt und ausgeschlossen bleiben und wie du Recovery übst."
+sidebarTitle: "Speicher"
+icon: database
+---
+
+![Speicher- und Sicherungsgrenzen für Medien: App-Zustands-Volumes (/config, /data, /metadata) sind über Kopia-Snapshots abgedeckt, Jellyfins /cache ist temporär und ausgeschlossen, und deine eigenen Mediatheken (/media, /music, /audiobooks) werden schreibgeschützt eingebunden und nicht von StackKits gesichert.](/images/guides/media/de/media-storage.svg)
+
+## Komponenten
+
+Medien trennt **Anwendungszustand** strikt von **Medien-Bytes**. Ein Kopia-Snapshot sichert Konten, Bibliotheksdefinitionen, Playlists, Lesezeichen und Wiedergabestand, **sichert aber niemals deine Filme, Musik oder Hörbücher**.
+
+### Volume-Abdeckung und Ausschlüsse
+
+| Anwendung | Volume (Container-Pfad) | Backup-Abdeckung | Mount-Modus | Inhalt |
+| --- | --- | --- | --- | --- |
+| **Jellyfin** | `jellyfin-config` (`/config`) | **Enthalten** (Quiesce-Stop-Hook) | Lesen/Schreiben | Konten, Bibliotheks-Metadaten, Wiedergabestand und SSO-Plugin-Konfiguration |
+| **Jellyfin** | `jellyfin-cache` (`/cache`) | **Ausgeschlossen** (Cache) | Lesen/Schreiben | Temporäre Transcoding-Segmente und Vorschaubilder |
+| **Jellyfin** | `storage.mediaRoot` oder `jellyfin-library` (`/media`) | **Ausgeschlossen** (eigene Verwahrung) | **Schreibgeschützt (`:ro`)** | Filme, Serien und Heimvideos – unabhängige Kopie außerhalb des Hosts halten |
+| **Emby** | `emby-config` (`/config`) | **Enthalten** (Quiesce-Stop-Hook) | Lesen/Schreiben | Konten, Bibliothekseinstellungen und Wiedergabeverlauf |
+| **Emby** | `storage.mediaRoot` oder `emby-library` (`/media`) | **Ausgeschlossen** (eigene Verwahrung) | **Schreibgeschützt (`:ro`)** | Filme, Serien und Heimvideos – unabhängige Kopie außerhalb des Hosts halten |
+| **Navidrome** | `navidrome-data` (`/data`) | **Enthalten** (Quiesce-Stop-Hook) | Lesen/Schreiben | SQLite-Datenbank, Benutzer, Favoriten und Playlists |
+| **Navidrome** | `storage.mediaRoot` oder `navidrome-library` (`/music`) | **Ausgeschlossen** (eigene Verwahrung) | **Schreibgeschützt (`:ro`)** | Musikdateien – unabhängige Kopie außerhalb des Hosts halten |
+| **Audiobookshelf** | `audiobookshelf-config` (`/config`) | **Enthalten** (Quiesce-Stop-Hook) | Lesen/Schreiben | Benutzer, Hörfortschritt, Lesezeichen und OIDC-Konfiguration |
+| **Audiobookshelf** | `audiobookshelf-metadata` (`/metadata`) | **Enthalten** (Quiesce-Stop-Hook) | Lesen/Schreiben | Cover, Kapitel-Caches und eingelesene Buch-Metadaten |
+| **Audiobookshelf** | `storage.mediaRoot` oder `audiobookshelf-library` (`/audiobooks`) | **Ausgeschlossen** (eigene Verwahrung) | **Schreibgeschützt (`:ro`)** | Hörbuch- und Podcast-Dateien – unabhängige Kopie außerhalb des Hosts halten |
+
+### Wichtige Verwahrungsregeln
+
+- **Fehlendes Host-Verzeichnis bricht sicher ab:** Wenn du `storage.mediaRoot` setzt, muss dieses absolute Verzeichnis auf dem Ziel-Docker-Host bereits existieren und lesbar sein. StackKits legt nie einen leeren Ordner an und ändert keine Rechte.
+- **Entfernen eines Workloads behält Volumes:** Das Entfernen eines Medien-Workloads löscht persistente Volumes standardmäßig nicht und berührt ein eingebundenes Host-Verzeichnis nie.
+- **Unterschiede nach Adapter:** Bei Coolify und Komodo führt die [Kompatibilität der Anwendungsbereitstellung](/de/stackkits/reference/application-delivery-compatibility) `media` ohne Backup und Wiederherstellung. Nutze **Standalone Compose**, wenn du dich auf Kopia-Modul-Backups von StackKits stützt.
+
+## Prüfung
+
+Prüfe Repository-Bereitschaft und abgedeckte Volumes über die [Backup-Status-Referenz](/de/stackkits/reference/cli/backup#stackkit-backup-status). Ist Kopia noch nicht eingerichtet, beginne bei [Sichern und Wiederherstellen](/de/guides/stackkits/back-up-and-restore).
+
+- Bestätige, dass `data.ready` auf `true` steht, und löse Warnungen vor dem Vertrauen auf einen Zeitplan.
+- Kontrolliere in `data.coverage`, ob jedes aktivierte App-Volume erscheint (`jellyfin-config` bzw. `emby-config`, `navidrome-data` sowie beide Volumes `audiobookshelf-config` und `audiobookshelf-metadata`).
+- Stelle sicher, dass dein Kopia-Repository **außerhalb** des primären Hosts liegt, und prüfe separat, dass deine unabhängige Kopie von `/media`, `/music` und `/audiobooks` aktuell und lesbar ist.
+
+<span id="recovery"></span>
+
+## Wiederherstellung
+
+Übe die Wiederherstellung auf einem **separaten Test-Kit** mit verzichtbaren Beispieldateien – niemals auf dem laufenden Haushaltsserver. Folge [Sichern und Wiederherstellen](/de/guides/stackkits/back-up-and-restore):
+
+1. Lege auf dem Test-Kit ein harmloses Testvideo (oder einen Audiotitel) ab, erstelle eine Test-Playlist oder ein Lesezeichen und prüfe die Wiedergabe. Bewahre eine unabhängige Kopie der Mediendatei außerhalb des Kits auf.
+2. Erstelle einen frischen Kopia-Snapshot, benenne anschließend die Playlist um oder lösche das Lesezeichen in der App und prüfe, dass die Änderung live sichtbar ist.
+3. **Stage** die Wiederherstellung zuerst, um das Entpacken zu prüfen – im Staging bleibt die geänderte Ansicht noch live.
+4. **Aktiviere** die gestagte Wiederherstellung nur auf dem Test-Kit (die Aktivierung ersetzt alle gesicherten Volumes auf diesem Kit, einschließlich anderer Apps). Melde dich danach erneut an, prüfe, ob ursprüngliche Playlist oder Lesezeichen zurück sind und ob die Mediendatei weiterhin vom schreibgeschützten Mount abgespielt wird.
+
+**Prüfumfang:** Eigenständiges Medien steht in der [Kompatibilität der Anwendungsbereitstellung](/de/stackkits/reference/application-delivery-compatibility) aktuell auf `unverified`, bis ein neuer Lifecycle-Beleg vorliegt; Emby, Navidrome und Audiobookshelf haben noch keinen automatisierten Restore-Nachweis. Eine Übung belegt Recovery nur für genau das getestete Kit, den Snapshot und die geprüfte Medienkopie.
+
+[Jellyfin-Sicherungsprüfung](/de/guides/stackkits/use-cases/media/jellyfin#jf-backup) · [Deine Mediathek und Sicherungen](/de/guides/stackkits/use-cases/media/library) · [Sichern und Wiederherstellen](/de/guides/stackkits/back-up-and-restore)
+
+[Technik](/de/guides/stackkits/use-cases/media/architecture) · [Medien](/de/guides/stackkits/use-cases/media)

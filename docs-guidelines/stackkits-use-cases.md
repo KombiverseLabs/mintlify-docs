@@ -47,10 +47,10 @@ new interactive guide a distinct progress ID shared by its translations.
 
 ### Use-case guide
 
-Draft and review the English experience first. Translate only after the owner
-accepts the English content and navigation. Keep existing translations in place
-during review. Share a verified, hosted Mintlify URL for owner review.
-Reserve local preview addresses for internal checks.
+Draft in English first and publish the German version alongside it. Keep the
+other languages and their navigation unchanged until the next localization pass.
+Share a verified, hosted Mintlify URL for owner review. Reserve local preview
+addresses for internal checks.
 
 Use one word per sidebar entry. Keep the intent root, each
 app, **Guides** and the shared **Technology** group accessible in that order.
@@ -285,7 +285,8 @@ instead of recreating the interactive steps here.
 - A new independent user goal needs an intent entry, a guide and a first
   task. Background services belong in context unless someone operates them.
 - Recheck linked pages, search terms, links into headings, navigation and
-  translated copies in every served locale after English approval. Keep generated references intact.
+  the German version together. Verify that navigation sync preserves the other
+  locales. Keep generated references intact.
   Try starting from the overview, an app name and a direct task link.
   Check the first useful action and the return path from each. Verify live
   navigation and search after publication.

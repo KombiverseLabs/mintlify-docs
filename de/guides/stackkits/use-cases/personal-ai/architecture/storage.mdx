@@ -1,0 +1,34 @@
+---
+title: "Speicher"
+description: "Sieh dir an, welche Volumes von Persönliche KI Chats und Workspaces bewahren, warum Ollama-Modellgewichte von Backups ausgeschlossen sind und was unverifiziert bleibt."
+sidebarTitle: "Speicher"
+icon: database
+---
+
+## Komponenten
+
+Persönliche KI trennt eigene Nutzdaten bewusst von großen, erneut ladbaren Modellgewichten, damit Snapshots kompakt bleiben und ein Wechsel der Chat-App heruntergeladene Modelle bewahrt.
+
+| Volume | Mount-Pfad | Inhalt | Backup-Verhalten |
+| --- | --- | --- | --- |
+| `open-webui-data` (`private-ai`) | `/app/backend/data` | Open-WebUI-SQLite-Datenbank (`webui.db` + WAL), `uploads/`, `vector_db/` und `cache/` | **Deklarierte Backup-Quelle** (vollständige KI-Wiederherstellung bleibt unverifiziert) |
+| `anythingllm-storage` (`anythingllm`) | `/app/server/storage` | AnythingLLM-Workspaces, hochgeladene Dokumente, LanceDB-Vektoren und verlinkte `.env`-UI-Einstellungen | **Deklarierte Backup-Quelle** (vollständige KI-Wiederherstellung bleibt unverifiziert) |
+| `ollama-models` (gemeinsam) | `/root/.ollama` | Heruntergeladene Ollama-Modellgewichte und Manifeste | **Von Backups ausgeschlossen**; überdauert Container-Austausch und Chat-Restore |
+| `qdrant-storage` (nur bei `ai-vectors`) | `/qdrant/storage` | Qdrant-Vektor-Collections | **Deklarierte Backup-Quelle** (nur wenn das Qdrant-Add-on aktiviert ist) |
+
+### Grenzen bei Backup und Wiederherstellung
+
+- **Container-Persistenz ersetzt kein Backup.** Chats und Modelle überdauern das normale Neuerstellen von Containern, doch ein Festplattenausfall oder versehentliches Löschen von Volumes zerstört ungesicherte Daten.
+- **Automatisierte Lifecycle-Prüfung steht noch aus.** Im aktuellen Release ist Persönliche KI `available, not yet lifecycle-verified` ([Kompatibilitätstabelle](/de/stackkits/reference/application-delivery-compatibility)). Kein automatisierter Lauf belegt bisher Ende-zu-Ende-Backup und -Restore.
+- **Umgang mit SQLite bei Snapshots und Notfall-Export:** Koordinierte Snapshots stoppen Chat-App und Ollama während der Sicherung des Chat-Volumes, und eine Restore-Aktivierung ersetzt nur dieses Volume, ohne `ollama-models` anzutasten. Stoppe vor einem manuellen Notfall-Export zuerst den `ai`-Workload, damit SQLite-Datenbank und WAL im Ruhezustand kopiert werden (das regenerierbare `cache/`-Unterverzeichnis wird beim Notfall-Export ausgelassen).
+- **Erneutes Herunterladen von Modellen einplanen.** Notiere dir Modell-Tag und Digest separat. Bei Verlust der Host-Platte lädst du die Gewichte erneut aus der Upstream-Quelle; die Verfügbarkeit hängt von dieser Quelle ab.
+
+## Prüfen
+
+1. Bewahre eine Kopie wichtiger Prompts, Entwürfe oder hochgeladener Workspace-Dokumente außerhalb des KI-Containers auf, bis du ein Off-Host-Backup samt Restore auf einer Testumgebung geprüft hast.
+2. Prüfe deine Backup-Konfiguration und dein Off-Host-Repository über [Sichern und wiederherstellen](/de/guides/stackkits/back-up-and-restore) sowie die [Backup-CLI-Referenz](/de/stackkits/reference/cli/backup).
+3. Notiere dir Tag und Digest jedes Ollama-Modells, das du verwendest.
+
+[Was wo bestehen bleibt](/de/guides/stackkits/use-cases/personal-ai#was-wo-bestehen-bleibt) · [Sichern und wiederherstellen](/de/guides/stackkits/back-up-and-restore) · [Wartung](/de/guides/stackkits/use-cases/personal-ai/architecture/maintenance)
+
+[Technik](/de/guides/stackkits/use-cases/personal-ai/architecture) · [Persönliche KI](/de/guides/stackkits/use-cases/personal-ai)

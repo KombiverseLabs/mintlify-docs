@@ -1,0 +1,52 @@
+---
+title: "Storage"
+description: "See which Dev volumes Kopia snapshots cover, why Apache Guacamole is stateless and how to practice a repository restore."
+sidebarTitle: "Storage"
+icon: database
+---
+
+![Dev storage and backup custody boundary: Gitea covers both gitea/data and gitea/config together with writes stopped; Forgejo covers its single forgejo/data volume with writes stopped; Apache Guacamole is stateless with no persistent volumes (backupRestore false) while project files stay on the target computer; optional Workbench host covers state and excludes archive-cache.](/images/guides/development/dev-storage.svg)
+
+## Components
+
+A Git clone on your laptop preserves commit history, but it leaves out issues, pull requests, user accounts, repository settings and un-fetched Git LFS objects. On **Standalone Compose**, StackKits stops the single SQLite writer (`quiesce-stop`) before taking a Kopia snapshot so database metadata and repository files stay consistent.
+
+### Volume coverage and exclusions
+
+| Workload / add-on | Volume (container mount) | Backup class | Coverage | Notes |
+| --- | --- | --- | --- | --- |
+| **Gitea** (`dev`) | `gitea/data` (`/var/lib/gitea`) | `user-content` | **Included** (quiesce-stop) | SQLite database, Git repositories, LFS objects and attachments. |
+| **Gitea** (`dev`) | `gitea/config` (`/etc/gitea`) | `config` | **Included** (quiesce-stop) | `app.ini` and persisted application keys/configuration. Must be captured and restored together with `gitea/data`. |
+| **Forgejo** (`dev`) | `forgejo/data` (`/var/lib/gitea`) | `user-content` | **Included** (quiesce-stop) | SQLite database, Git repositories, LFS objects and `app.ini` (`custom/conf`) in one volume. |
+| **Apache Guacamole** (`remote`) | None | — | **Excluded (`backupRestore: false`)** | Stateless gateway. Connection intent re-renders from your StackSpec; back up your target computer (`desk-pc`) separately. |
+| **Workbench host** (`dev-workbench`) | `state` (`/var/lib/workbench-host`) | Persistent | **Included** (quiesce-stop) | Workspace and runtime state for the optional experimental add-on. |
+| **Workbench host** (`dev-workbench`) | `archive-cache` (`/var/cache/workbench-host`) | Cache | **Excluded** | Disposable cache only. |
+
+### Key storage rules
+
+- **Capture Gitea’s two volumes together:** A live copy of the SQLite file alone is not a valid recovery point. Both `gitea/data` and `gitea/config` must be captured and activated together with writes stopped.
+- **No cross-layout swaps:** Rootless and rootful Gitea layouts differ, and Gitea and Forgejo volumes are not interchangeable by swapping container images.
+- **Removing a workload keeps volumes by default:** Removing `dev` leaves persistent data volumes on disk unless you explicitly delete them.
+
+## Check
+
+Check repository readiness and covered volumes through the [backup status reference](/stackkits/reference/cli/backup#stackkit-backup-status). If Kopia is not configured yet, start with [Back up and restore](/guides/stackkits/back-up-and-restore).
+
+- Confirm `data.ready` is `true` and resolve any warnings before trusting a schedule.
+- In `data.coverage`, verify that **both** `gitea/data` and `gitea/config` appear for Gitea — or `forgejo/data` for Forgejo — and that your Kopia repository lives **off** the host holding primary data.
+- If you run `remote` (Guacamole), expect it to be skipped by node backup and restore; confirm your target computer (`desk-pc`) has its own off-host backup.
+
+## Recovery
+
+Practice recovery on a **separate test kit** with disposable data — never on your live server. Follow [Back up and restore](/guides/stackkits/back-up-and-restore):
+
+1. On the test kit, create a disposable private repository named `restore-test`, push one commit and open one test issue (so you test both Git blobs and SQLite metadata). Keep an independent mirror clone outside the kit.
+2. Take a fresh Kopia snapshot, then close the test issue and push a second dummy commit. Confirm those new changes appear live.
+3. **Stage** the restore first to verify extraction — the second commit and closed issue must still appear live while staged.
+4. **Activate** the staged restore on the test kit only (activation replaces every covered volume on that kit, including other apps). After activation, sign in again, confirm the test issue is open again, clone `restore-test` freshly over HTTPS and compare the commit and file contents with your independent copy.
+
+**Verification scope:** Automated lifecycle runs in [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility) do not cover `dev` restore yet (`not tested`), and `remote` is stateless (`backupRestore: false`). A drill proves recovery only for the exact kit, release and snapshot you tested.
+
+[Gitea backup check](/guides/stackkits/use-cases/development/gitea#gt-backup) · [Forgejo backup check](/guides/stackkits/use-cases/development/forgejo#fj-backup) · [Back up and restore](/guides/stackkits/back-up-and-restore)
+
+[Technology](/guides/stackkits/use-cases/development/architecture) · [Dev](/guides/stackkits/use-cases/development)

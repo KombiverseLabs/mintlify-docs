@@ -1,0 +1,42 @@
+---
+title: "Runtime"
+description: "Understand Home Assistant Container dependencies, optional add-on boundaries, external appliance ownership and host sizing."
+sidebarTitle: "Runtime"
+icon: server
+---
+
+## Components
+
+On **Standalone Compose**, **Home Assistant Container** runs as a single always-on container with its own built-in SQLite recorder inside `/config`—no separate database or cache container is required. Optional add-ons (**Eclipse Mosquitto**, **Zigbee2MQTT** and **ESPHome**) are deployed only when explicitly selected.
+
+![Home Assistant Container runs standalone with its persistent /config volume. Optional add-ons stay separate: Mosquitto joins Home Assistant's private network only with home-assistant-link enabled; Zigbee2MQTT depends on a real USB stick at /dev/zigbee, an MQTT broker and shared secret custody; ESPHome runs independently for ESP32 and ESP8266 firmware.](/images/guides/smart-home/smart-home-bridges.svg)
+
+| Service | When it runs | Health check &amp; storage | What to check if it fails |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | Always when `smart-home` uses default `home-assistant` | HTTP `/` on internal port `8123`; persistent `/config` (`home-assistant-config`) | Check Traefik route, `/config` mount and free disk space before restarting. |
+| **Eclipse Mosquitto** | Only if `smart-home-mqtt` is selected | Internal HTTP systree probe (`:8080`) + authenticated MQTT (`:1883`); `/mosquitto/data` | Confirm node secret custody for `mqtt-password` and `home-assistant-link` if HA cannot reach it. |
+| **Zigbee2MQTT** | Only if `smart-home-zigbee` is selected | HTTP `/` on internal port `8080`; `/app/data` | Confirm the physical USB adapter path (`/dev/zigbee`), MQTT broker reachability and shared broker secret. |
+| **ESPHome** | Only if `smart-home-esphome` is selected | HTTP `/` on internal port `6052`; `/config` (`esphome-config`) | Firmware compiles spike RAM and CPU; check available memory if builds fail. |
+| **HAOS / Existing / Imported** | When selecting an external alternative | Contract check (`home-assistant-instance`); guest/host owned externally | Diagnose directly on the external appliance or Proxmox host; StackKits does not manage its guest runtime. |
+
+### Sizing and resource footprints
+
+Home Assistant is an always-on, active-resident workload. Plan host headroom for your kit core services plus any optional bridges you select:
+
+| Component | Declared container reservation / limit | Compute profiles | Notes |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | 512 MiB reservation · 2 GiB limit | `low`, `standard`, `high` | Measured idle baseline sits around ~420–440 MiB RAM on constrained 2-CPU hosts before adding large histories or integrations. |
+| **Eclipse Mosquitto** | 32 MiB reservation · 128 MiB limit | `low`, `standard`, `high` | Lightweight broker; persistence file keeps retained messages across graceful restarts. |
+| **Zigbee2MQTT** | 128 MiB reservation · 512 MiB limit | `standard`, `high` | Requires a real host USB serial device passed through to the workload. |
+| **ESPHome** | 256 MiB reservation · 2 GiB limit | `standard`, `high` | Memory bursts occur during firmware compilation for ESP32/ESP8266 boards. |
+| **Home Assistant OS VM** | Dedicated appliance guest (minimum 2 CPU cores, 4 GiB RAM, 32 GiB disk) | `standard` | Sized and hosted by the external provisioning owner (see [Home Assistant on kombify](/guides/stackkits/home-assistant-os)). |
+
+Because `low` profile hosts have limited RAM, keep extra bridges (`zigbee2mqtt`, `esphome`) and heavy integrations on `standard` or `high` hosts.
+
+## Check
+
+Check container and route status using the approved [status reference](/stackkits/reference/cli/status) and [Node Hub](/guides/stackkits/node-hub). After a planned restart, verify that a harmless virtual [Toggle helper](/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) retains its state rather than testing physical hardware. For Mosquitto, verify authenticated publish/subscribe and anonymous denial separately—an HTTP health probe alone does not prove MQTT delivery.
+
+[Applications](/guides/stackkits/use-cases/smart-home/architecture/applications) · [OS compatibility](/stackkits/reference/os-compatibility)
+
+[Technology](/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/guides/stackkits/use-cases/smart-home)

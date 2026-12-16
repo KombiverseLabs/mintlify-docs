@@ -1,0 +1,39 @@
+---
+title: "Storage"
+description: "Check which volumes Kopia backs up for Roundcube and Stalwart, what stays at external providers and how to test recovery safely."
+sidebarTitle: "Storage"
+icon: database
+---
+
+## Components
+
+Storage responsibility differs sharply depending on whether your kit runs only the webmail client or also hosts your domain’s mailboxes:
+
+| Workload | Volume & container path | Backed up by Kopia | What it contains | What would be lost if the host disappeared |
+| --- | --- | --- | --- | --- |
+| `mail` (Roundcube) | `roundcube-database` (`/var/roundcube/db`) | **Yes** (`quiesce-stop`) | Local SQLite database: user preferences, sender identities and Roundcube address book | Local preferences, identities and Roundcube-only contacts (external mailbox messages stay at your provider) |
+| `mail` (Roundcube) | `roundcube-mailbox` (`/var/roundcube/mailbox`) | **Yes** (`quiesce-stop`) | Owner-stored IMAP and SMTP server endpoints (no passwords) | Stored endpoint file (easily re-created via owner setup) |
+| `mail` (Roundcube) | `roundcube-config` (`/var/roundcube/config`) & `roundcube-temp` (`/tmp/roundcube-temp`) | **No** | Static governed files and temporary uploads/cache | Recreated automatically on re-apply |
+| `mail-server` (Stalwart) | `stalwart-data` (`/var/lib/stalwart`) | **Yes** (`quiesce-stop`) | Authoritative RocksDB store: **all hosted mailboxes, user accounts, Ed25519/RSA DKIM keys and server settings** | **Every hosted email, account and DKIM key** unless a verified off-host Kopia backup exists |
+| `mail-server` (Stalwart) | `stalwart-config` (`/etc/stalwart`) | **No** | Thin data-store pointer written at container startup | Recreated automatically on startup |
+
+### What stays outside container volumes
+
+- **External provider mailboxes (Roundcube):** A Kopia snapshot of Roundcube never backs up the emails held by your external mail provider. Verify provider-side export or backup coverage independently.
+- **Owner custody secrets:** Roundcube’s `session-key` and Stalwart’s fallback `admin-password` live in owner secret custody rather than inside workload bundles.
+- **External DNS and reverse DNS:** Your `A`, `MX`, `SPF`, `DKIM`, `DMARC` and `PTR` records live at your DNS and server providers and are never backed up or modified by StackKits.
+
+## Check
+
+Both `mail` and `mail-server` declare Kopia backup support (`quiesce-stop` hook), but **no automated lifecycle run covers restore for either workload yet**. Keep four levels of proof separate:
+
+1. **Policy check:** Confirm `roundcube-database` and `roundcube-mailbox` (or `stalwart-data`) appear in your backup policy.
+2. **Completed off-host snapshot:** Verify a snapshot finished on off-host storage that survives losing the server.
+3. **Staged extraction:** Extract a test snapshot in isolation before trusting it with a live domain.
+4. **Working restored app:** Reconcile credentials and queued mail in isolation before reconnecting external delivery so an older snapshot never resends an old draft or re-enables a revoked account.
+
+Follow [Back up and restore](/guides/stackkits/back-up-and-restore) to run and verify snapshots on your installation.
+
+[Back up and restore](/guides/stackkits/back-up-and-restore) · [Maintenance](/guides/stackkits/use-cases/mail/architecture/maintenance)
+
+[Technology](/guides/stackkits/use-cases/mail/architecture) · [Mail](/guides/stackkits/use-cases/mail)

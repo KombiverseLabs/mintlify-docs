@@ -1,0 +1,39 @@
+---
+title: "Konfiguration"
+description: "Wähle Smart Home und optionale Brücken in deiner StackSpec aus, prüfe den Plan und schließe die verifizierte Owner-Einrichtung ab."
+sidebarTitle: "Konfiguration"
+icon: sliders
+---
+
+## Komponenten
+
+Dieser Ablauf richtet **Home Assistant Container** mit **Standalone Compose** auf einem verifizierten [Basement Kit](/de/stackkits/kits/basement-kit) ein. Wenn du stattdessen eine eigene **Home-Assistant-OS**-VM auf Proxmox VE möchtest, lies zuerst [kombify auf Proxmox VE betreiben](/de/guides/stackkits/proxmox) und [Home Assistant auf kombify](/de/guides/stackkits/home-assistant-os).
+
+| Phase | Was StackKits vorbereitet | Was du sehen solltest |
+| --- | --- | --- |
+| **1 · Auswählen** | Speichert `smart-home` (`home-assistant` oder eine externe Alternative) sowie explizit gewählte Add-ons in `stack-spec.yaml` | Eine Smart-Home-Auswahl mit Ziel-Host, Alternative und optionalen Schaltern (`kombify-notify`, `home-assistant-link`). |
+| **2 · Verwahrung** | Erstellt lokale verschlüsselte Secret-Slots (z. B. `mqtt-password` bei Mosquitto oder Zigbee2MQTT), ohne Klartextpasswörter in `stack-spec.yaml` zu schreiben | Bestätigung der lokalen Verwahrung; bricht sicher ab, falls Verwahrung fehlt oder ungültig ist. |
+| **3 · Generieren &amp; Planen** | Löst Container, Traefik-Routen, Pocket-ID-`auth_oidc`-Client (`stackkit-smart-home`), schreibgeschützte Basiskonfiguration und persistente Volumes auf | Nur erwartete Änderungen; vorhandene Speicherpfade und andere Workloads bleiben unberührt. |
+| **4 · Anwenden &amp; Owner-Setup** | Rollout des Workloads sowie Owner-Einrichtung bzw. -Prüfung mit privaten Zugangsdaten in `.stackkit/setup/home-assistant-owner.json` | Verifizierte Bindung des Owners an Pocket ID, ohne bestehende `configuration.yaml`-Dateien zu überschreiben oder Telemetrie zu aktivieren. |
+| **5 · Prüfen** | Prüft Container-Status und HTTPS-Erreichbarkeit | Smart Home erscheint im [Node Hub](/de/guides/stackkits/node-hub). Persönliche Einstellungen ergänzt du direkt in Home Assistant. |
+
+### Wichtige Konfigurationsentscheidungen
+
+1. **Workload auswählen:** Nutze den freigegebenen Ablauf zum [Hinzufügen eines Anwendungsfalls](/de/stackkits/reference/cli/use-cases#stackkit-use-cases-add) oder bearbeite `stack-spec.yaml` nach [StackSpec konfigurieren](/de/guides/stackkits/configure-stack-spec). Starte mit `home-assistant` allein, sofern du nicht gezielt `home-assistant-existing`, `home-assistant-haos` oder `home-assistant-imported` brauchst.
+2. **Vorhandene Instanzen unverändert lassen:** Wenn du eine bestehende Installation anbindest, bleibt ihre Konfiguration erhalten. Enthält eine bestehende `configuration.yaml` kein `auth_oidc: !include stackkit-oidc.yaml`, stoppt das Setup mit einem Hinweis, statt deine YAML-Datei zu überschreiben.
+3. **Optionale Brücken gezielt ergänzen:**
+   - Aktiviere `smart-home-mqtt` (`mosquitto`) nur für MQTT-Geräte oder Zigbee2MQTT. Damit Mosquitto auf demselben Host dem privaten Netz von Home Assistant Container beitritt, ohne Port `1883` im LAN zu öffnen, setze `workloads.smart-home-mqtt.settings.home-assistant-link: true`.
+   - Aktiviere `smart-home-zigbee` (`zigbee2mqtt`) nur, wenn ein echter USB-Zigbee-Stick (`/dev/zigbee`), ein MQTT-Server und geteilte Broker-Zugangsdaten vorhanden sind.
+   - Aktiviere `smart-home-esphome` (`esphome`) nur, wenn du Firmware für ESP32-/ESP8266-Geräte erstellst.
+4. **Optionale Hinweise im Companion Feed (`kombify-notify`):** Standardmäßig aus. Aktiviere `workloads.smart-home.settings.kombify-notify: true` nur, wenn Home-Assistant-Automationen kurze Textmeldungen über `notify.kombify` an den lokalen Node-Agent senden sollen.
+5. **Validieren, Secrets verankern, generieren und Plan prüfen:** Folge [Plan prüfen und anwenden](/de/guides/stackkits/review-plan-and-apply), der [lokalen Secret-Verwaltung](/de/stackkits/reference/cli/secrets) und dem [Day-2-Betrieb](/de/stackkits/reference/day-2-operations). Bearbeite generierte Compose-Dateien niemals direkt auf dem Host und lege keine Passwörter oder `HOMEASSISTANT_TOKEN` in `stack-spec.yaml` oder `.stackkit/`-Dateien ab.
+
+## Prüfung
+
+Führe auf einem neuen Host zuerst die [Vorbereitungsprüfungen](/de/stackkits/reference/cli/prepare) aus. Öffne nach erfolgreichem Anwenden und HTTP-Check über den [CLI-Durchlauf](/de/guides/stackkits/cli-walkthrough) und die [Setup-Referenz](/de/stackkits/reference/cli/setup) **Smart Home** im [Node Hub](/de/guides/stackkits/node-hub) und führe den sicheren [virtuellen Schalter-Test](/de/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) durch.
+
+Vergleiche dein Setup mit der [Anwendungskompatibilität](/de/stackkits/reference/application-delivery-compatibility) und der [OS-Kompatibilität](/de/stackkits/reference/os-compatibility): Eigenständiges Smart Home ist im projizierten Release derzeit als `unverified` eingestuft – prüfe jeden Schritt selbst.
+
+[Netzwerk](/de/guides/stackkits/use-cases/smart-home/architecture/network) · [Home Assistant auf kombify](/de/guides/stackkits/home-assistant-os) · [Day-2-Betrieb](/de/stackkits/reference/day-2-operations)
+
+[Technik](/de/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/de/guides/stackkits/use-cases/smart-home)

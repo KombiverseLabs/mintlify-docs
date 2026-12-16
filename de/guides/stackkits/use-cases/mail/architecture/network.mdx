@@ -1,0 +1,42 @@
+---
+title: "Netzwerk"
+description: "Vergleiche Roundcubes reine HTTPS-Route mit Stalwarts offenen Mail-Ports, fester IPv4, Reverse-DNS, TLS-ALPN-01-Durchleitung und Versand-Relay."
+sidebarTitle: "Netzwerk"
+icon: network-wired
+---
+
+## Komponenten
+
+Das Netzwerk zieht die schärfste Trennlinie zwischen Private Mail und Eigenem Mailserver. Roundcube braucht nur eine normale HTTPS-Webroute und ausgehende Verbindungen zu deinem bestehenden Anbieter; Stalwart erfordert einen dedizierten Cloud-Node mit direkten öffentlichen Mail-Ports, passendem Vorwärts- und Reverse-DNS sowie einem sauberen SMTP-Ausgangsweg.
+
+| Grenze | Private Mail (`mail` / Roundcube) | Eigener Mailserver (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| Web-Route (HTTPS) | `https://mail.<domain>` → Traefik → HTTP `80` (`mail-internal`) | `https://mail-server.<domain>` → Traefik → HTTP `8080` (`mail-server-internal`) |
+| Veröffentlichte Mail-Ports | **Keine** | TCP `25` (SMTP), `465` (SMTPS), `587` (Submission/STARTTLS), `993` (IMAPS), `4190` (ManageSieve) |
+| Zertifikatsweg | Normales Kit-HTTPS über Traefik | Web-Admin über Traefik; Mail-TLS über Let’s Encrypt **TLS-ALPN-01** (Traefik leitet auf TCP `443` nur `acme-tls/1` an Stalwart durch) |
+| IP-Anforderung | Läuft hinter Heim-NAT oder Cloud-IP | **Feste öffentliche IPv4 Pflicht**; reines IPv6 wird abgelehnt, damit IPv4-Sender nicht abgewiesen werden |
+| Heim-Kit-Eignung | Unterstützt (`local`, `remote-private`, `public`) | **Abgelehnt** (Heim-Kits veröffentlichen ausgehend über ein Zugangsnetz ohne direkt erreichbare MX-IPv4 und ohne TLS-ALPN-01-Durchleitung) |
+| Ausgehender Verkehr | Ausgehendes IMAP (`993`/`143`) und SMTP (`465`/`587`) zum Anbieter | Direktes ausgehendes SMTP (`25`) **oder** optionales geprüftes TLS-Relay (`587` STARTTLS / `465` SSL) |
+| DNS- & PTR-Einträge | **Keine** | Du pflegst `A`, `MX`, `SPF`, `DKIM`, `DMARC`, optional `SRV` sowie IPv4-`PTR` beim Server-Anbieter |
+
+### Autoconfig-Endpunkte von Roundcube
+
+Sobald die Besitzer-Einrichtung die IMAP- und SMTP-Server hinterlegt hat, liefert `https://mail.<domain>` drei geheimnisfreie Geräte-Endpunkte (alle mit `Cache-Control: no-store` und `X-Content-Type-Options: nosniff`):
+
+- `/mail/config-v1.1.xml?emailaddress=<adresse>` (sowie `/.well-known/autoconfig/mail/config-v1.1.xml`) — Mozilla-Autoconfig-XML als Vorlage für Thunderbird und FairEmail.
+- `/mail.mobileconfig?email=<adresse>` — unsigniertes Apple-Konfigurationsprofil für iPhone, iPad und Mac.
+- `/autodiscover/autodiscover.xml` — Outlook-POX-Autodiscover-Endpunkt.
+
+Da Mail-Apps Autoconfig unter der Domain deines externen Anbieters suchen und nicht unter deiner Kit-Domain, liegt DNS-basierte Erkennung außerhalb des Umfangs von Private Mail; du öffnest den Profillink direkt oder überträgst die Werte manuell.
+
+### Hinweise zu verwalteten IONOS-Cloud-Nodes und Port 25
+
+Wenn Homelab einen kombify-verwalteten IONOS-Cloud-Mail-Node bereitstellt, richtet es eine reservierte öffentliche IPv4, Reverse-DNS (`PTR`) über die IONOS-DNS-Reverse-Record-API sowie eine NIC-Firewall für TCP `25`, `465`, `587`, `993`, `4190` und `443` ein. Ob ausgehender Port `25` bei einem Cloud-Anbieter oder verwalteten Node freigegeben ist, hängt von der Live-Richtlinie des Anbieters ab; ist Port `25` gesperrt, konfiguriere ein geprüftes TLS-Relay und ergänze dessen SPF-Eintrag in deiner Domain.
+
+## Prüfen
+
+Prüfe bei Roundcube, dass `https://mail.<domain>` per TLS lädt und der Autoconfig-Endpunkt deine gespeicherten IMAP- und SMTP-Server ohne Passwort zurückgibt. Prüfe bei Stalwart, dass externe `A`- und `PTR`-Abfragen exakt auf `mail-server.<domain>` zeigen, die TCP-Ports `25`, `465`, `587`, `993`, `4190` und `443` den Cloud-Node erreichen und das Let’s-Encrypt-Zertifikat das anfangs selbstsignierte Mail-Zertifikat abgelöst hat, bevor du MX-Einträge umstellst.
+
+[DNS- und Server-Voraussetzungen](/de/guides/stackkits/use-cases/mail/dns) · [Clients](/de/guides/stackkits/use-cases/mail/architecture/interfaces)
+
+[Technik](/de/guides/stackkits/use-cases/mail/architecture) · [Mail](/de/guides/stackkits/use-cases/mail)

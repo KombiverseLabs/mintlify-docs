@@ -1,0 +1,34 @@
+---
+title: "Networking"
+description: "How Traefik routes your AI address to Open WebUI or AnythingLLM, why Ollama stays private and how the optional outbound connector works."
+sidebarTitle: "Networking"
+icon: network-wired
+---
+
+## Components
+
+Local DNS resolves `ai.<domain>` to your kit. **Traefik** terminates HTTPS on port `443`, applies **Access Gate** and **TinyAuth** forward-auth on home-network browser routes, and forwards HTTP internally to your active chat interface. Replace `example.org` with the domain shown in your [Node Hub](/guides/stackkits/node-hub).
+
+![Inbound HTTPS traffic on port 443 reaches Traefik and Access Gate, which routes ai.example.org to Open WebUI on port 8080 or AnythingLLM on port 3001. Both talk to Ollama on http://ollama:11434 inside private-ai-internal, which has no host-published port. Ollama uses outbound egress only for requested model pulls. The optional kombify AI connector on private-ai dials out via Cloudflare Tunnel and forwards only model listing and chat completion paths.](/images/guides/personal-ai/ai-routes.svg)
+
+| Service | Exposure | Internal port / URL | Outbound access |
+| --- | --- | --- | --- |
+| **Open WebUI** (`private-ai`) | Routed HTTPS `ai.<domain>` behind kit login | `:8080` → `http://ollama:11434` | Offline flags enabled (`OFFLINE_MODE=true`, `HF_HUB_OFFLINE=1`) |
+| **AnythingLLM** (`anythingllm`) | Routed HTTPS `ai.<domain>` behind kit login | `:3001` → `http://ollama:11434` | Telemetry disabled (`DISABLE_TELEMETRY=true`) |
+| **Ollama** | **Unpublished** (`private-ai-internal` only) | `:11434` | Outbound bridge for owner-requested model downloads |
+| **kombify AI connector** (optional, `private-ai`) | **No inbound port or route**; metrics on `127.0.0.1:20241` | Connects to `http://ollama:11434` | Outbound Cloudflare Tunnel to kombify AI (list, details and chat completions only) |
+| **Internal add-ons** (`SearXNG`, `Tika`, `Docling`, `Qdrant`) | **No initial route**. Internal by default, with optional `local` or `remote-private` access. | `:8080`, `:9998`, `:5001`, `:6333` | Only `SearXNG` sends web-search queries outbound; `Qdrant` has no egress |
+| **LiteLLM** (`ai-gateway`) | Private HTTPS (`local` or `remote-private`). Apps authenticate directly to LiteLLM with its master key. | `:4000` | No outbound access |
+| **Browser add-ons** (`ComfyUI`, `Hermes`, `OpenHands`, `Paperclip`) | Private HTTPS routes behind kit sign-in when selected | `:8188`, `:9119`, `:8000`, `:3100` | Paperclip has no outbound access. ComfyUI disables external API nodes by default. |
+
+### Why Ollama stays unpublished
+
+Ollama’s HTTP API has no built-in user authentication. Keeping it strictly on `private-ai-internal` with no host-published port prevents other devices on your LAN or the internet from calling `:11434` directly. If you need an authenticated OpenAI-compatible API endpoint for local tools on your network, evaluate the separately selectable **LiteLLM** (`ai-gateway`) add-on guarded by its custodied master key instead of publishing Ollama.
+
+## Check
+
+Open `https://ai.<domain>` on your home network and verify a valid HTTPS padlock with no certificate override. Confirm from another device on your LAN that port `11434` is not reachable on the host. If you enabled the optional kombify AI connector, use **Check connection** in **Settings → AI access** to verify the outbound tunnel status.
+
+[Access boundaries](/guides/stackkits/use-cases/personal-ai/architecture/access) · [Daily use &amp; local trust](/guides/stackkits/daily-use#use-it-from-a-phone-or-another-computer)
+
+[Technology](/guides/stackkits/use-cases/personal-ai/architecture) · [Personal AI](/guides/stackkits/use-cases/personal-ai)

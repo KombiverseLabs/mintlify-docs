@@ -1,0 +1,54 @@
+---
+title: "Speicher"
+description: "Welche Volumes Kopia bei Entwicklung sichert, warum Apache Guacamole zustandslos bleibt und wie du die Wiederherstellung übst."
+sidebarTitle: "Speicher"
+icon: database
+---
+
+![Speicher- und Sicherungsgrenzen im Anwendungsfall Entwicklung: Gitea sichert gitea/data und gitea/config gemeinsam bei angehaltenen Schreibvorgängen; Forgejo sichert sein einzelnes Volume forgejo/data mit Schreibstopp; Apache Guacamole ist zustandslos ohne persistente Volumes (backupRestore false), während Projektdateien auf dem Zielrechner bleiben; das optionale Add-on Workbench host sichert state und schließt archive-cache aus.](/images/guides/development/de/dev-storage.svg)
+
+## Komponenten
+
+Ein Git-Klon auf deinem Laptop bewahrt die Commit-Historie, lässt aber Issues, Pull Requests, Konten, Repository-Einstellungen und nicht abgerufene Git-LFS-Dateien aus. Unter **Standalone Compose** stoppt StackKits den einzelnen SQLite-Schreiber (`quiesce-stop`), bevor Kopia einen Snapshot anlegt, damit Datenbank und Repository-Dateien zusammenpassen.
+
+### Volume-Abdeckung und Ausnahmen
+
+| Workload / Add-on | Volume (Container-Pfad) | Sicherungsklasse | Abdeckung | Hinweise |
+| --- | --- | --- | --- | --- |
+| **Gitea** (`dev`) | `gitea/data` (`/var/lib/gitea`) | `user-content` | **Abgedeckt** (Schreibstopp) | SQLite-Datenbank, Git-Repositories, LFS-Objekte und Anhänge. |
+| **Gitea** (`dev`) | `gitea/config` (`/etc/gitea`) | `config` | **Abgedeckt** (Schreibstopp) | `app.ini` sowie gespeicherte Anwendungsschlüssel und Konfiguration. Muss gemeinsam mit `gitea/data` gesichert und wiederhergestellt werden. |
+| **Forgejo** (`dev`) | `forgejo/data` (`/var/lib/gitea`) | `user-content` | **Abgedeckt** (Schreibstopp) | SQLite-Datenbank, Git-Repositories, LFS-Objekte und `app.ini` (`custom/conf`) in einem Volume. |
+| **Apache Guacamole** (`remote`) | Keines | — | **Ausgenommen (`backupRestore: false`)** | Zustandsloses Gateway. Verbindungsziel wird aus der StackSpec neu erzeugt; sichere deinen Zielrechner (`arbeits-pc`) separat. |
+| **Workbench host** (`dev-workbench`) | `state` (`/var/lib/workbench-host`) | Persistent | **Abgedeckt** (Schreibstopp) | Workspace- und Laufzeitzustand des optionalen experimentellen Add-ons. |
+| **Workbench host** (`dev-workbench`) | `archive-cache` (`/var/cache/workbench-host`) | Cache | **Ausgenommen** | Nur entbehrlicher Cache. |
+
+### Wichtige Speicherregeln
+
+- **Beide Gitea-Volumes zusammen sichern:** Eine laufende Kopie der SQLite-Datei allein ist kein gültiger Wiederherstellungspunkt. Sowohl `gitea/data` als auch `gitea/config` müssen bei gestoppten Schreibvorgängen gemeinsam gesichert und aktiviert werden.
+- **Keine direkten Image-Wechsel über Layouts hinweg:** Rootless- und Rootful-Gitea haben unterschiedliche Verzeichnisstrukturen, und Gitea- sowie Forgejo-Volumes lassen sich nicht einfach durch Tauschen des Container-Images übernehmen.
+- **Beim Entfernen bleiben Volumes standardmäßig erhalten:** Das Entfernen von `dev` löscht persistente Daten-Volumes nur, wenn du das ausdrücklich anforderst.
+
+## Prüfung
+
+Prüfe die Einsatzbereitschaft des Sicherungsziels und die abgedeckten Volumes über die [Backup-Status-Referenz](/de/stackkits/reference/cli/backup#stackkit-backup-status). Ist Kopia noch nicht eingerichtet, beginne mit [Sichern und wiederherstellen](/de/guides/stackkits/back-up-and-restore).
+
+- Vergewissere dich, dass `data.ready` auf `true` steht, und kläre Warnungen vor dem Vertrauen auf Zeitpläne.
+- Prüfe unter `data.coverage`, dass bei Gitea **beide** Volumes (`gitea/data` und `gitea/config`) – oder bei Forgejo `forgejo/data` – enthalten sind und dein Kopia-Ziel **außerhalb** des primären Hosts liegt.
+- Wenn `remote` (Guacamole) läuft, wird es bei Node-Sicherung und -Wiederherstellung planmäßig übersprungen; prüfe separat, dass dein Zielrechner (`arbeits-pc`) eine eigene externe Sicherung hat.
+
+<span id="recovery"></span>
+
+## Wiederherstellung
+
+Übe die Wiederherstellung auf einem **separaten Test-Kit** mit Wegwerfdaten – niemals auf deinem laufenden Server. Folge [Sichern und wiederherstellen](/de/guides/stackkits/back-up-and-restore):
+
+1. Lege auf dem Test-Kit ein privates Wegwerf-Repository `restore-test` an, pushe einen Commit und öffne ein Test-Issue (so prüfst du Git-Daten und SQLite-Metadaten gemeinsam). Halte außerhalb des Kits einen eigenen Mirror-Klon bereit.
+2. Erstelle einen frischen Kopia-Snapshot, schließe danach das Test-Issue und pushe einen zweiten Dummy-Commit. Prüfe, dass die neuen Änderungen live sichtbar sind.
+3. **Bereite (Stage)** die Wiederherstellung zuerst vor, um das Entpacken zu prüfen – der zweite Commit und das geschlossene Issue müssen dabei noch live sichtbar bleiben.
+4. **Aktiviere** die vorbereitete Wiederherstellung nur auf dem Test-Kit (die Aktivierung ersetzt alle abgedeckten Volumes dieses Kits, auch anderer Apps). Melde dich anschließend wieder an, prüfe, ob das Test-Issue wieder offen ist, klone `restore-test` frisch über HTTPS und vergleiche Commit und Dateiinhalt mit deiner unabhängigen Kopie.
+
+**Prüfumfang:** Die automatisierten Lebenszyklus-Läufe in [Anwendungskompatibilität](/de/stackkits/reference/application-delivery-compatibility) decken die Wiederherstellung für `dev` noch nicht ab (`not tested`), und `remote` ist zustandslos (`backupRestore: false`). Eine Übung beweist die Wiederherstellung nur für genau das getestete Kit, Release und diesen Snapshot.
+
+[Gitea-Sicherung prüfen](/de/guides/stackkits/use-cases/development/gitea#gt-backup) · [Forgejo-Sicherung prüfen](/de/guides/stackkits/use-cases/development/forgejo#fj-backup) · [Sichern und wiederherstellen](/de/guides/stackkits/back-up-and-restore)
+
+[Technik](/de/guides/stackkits/use-cases/development/architecture) · [Entwicklung](/de/guides/stackkits/use-cases/development)

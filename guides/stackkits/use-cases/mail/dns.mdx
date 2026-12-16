@@ -1,0 +1,53 @@
+---
+title: "DNS and server requirements"
+description: "Decide whether to keep your existing mail provider or take on a dedicated Cloud node, DNS records, reverse DNS and outbound relay for Stalwart."
+sidebarTitle: "DNS"
+icon: globe
+keywords: ["DNS", "MX", "SPF", "DKIM", "DMARC", "PTR", "reverse DNS", "port 25", "smarthost", "relay", "Cloud node"]
+---
+
+Keeping your existing mail provider with [Roundcube](/guides/stackkits/use-cases/mail/roundcube) requires **no DNS changes, no fixed public IPv4 and no open mail ports**. Everything below applies only if you separately choose the optional `mail-server` workload with [Stalwart](/guides/stackkits/use-cases/mail/stalwart).
+
+## Compare the two decisions
+
+| Question | Keep existing provider (`mail` / Roundcube) | Run own mail server (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| Where does it run? | Basement Kit at home or Cloud node | Dedicated Cloud node only; home nodes are refused |
+| Shared with other apps? | Yes, alongside other kit workloads | No; `mail-server` requires an exclusive node (platform services stay) |
+| DNS or MX changes needed? | None; StackKits touches nothing in DNS | You publish A, MX, SPF, DKIM, DMARC and optional SRV at your DNS provider |
+| Server-provider requirements | Normal outbound internet access to IMAP/SMTP | Fixed public IPv4 (no IPv6-only), matching PTR record, open TCP 25, 465, 587, 993, 4190, 443 |
+| Outbound delivery reputation | Handled by your external mail provider | Direct SMTP on port 25 (if unblocked) or your own verified TLS relay |
+| Who holds authoritative mail? | Your external provider | Stalwart’s `stalwart-data` RocksDB volume on the dedicated node |
+
+## Provider requirements for Stalwart
+
+Before enabling `mail-server`, confirm these four server-provider facts:
+
+1. **Dedicated Cloud node, never a home kit.** Home kits publish routes outbound through an external access fabric, so a home server cannot act as a direct-inbound MX host at its own fixed public IPv4 and lacks router TLS-ALPN-01 passthrough.
+2. **Fixed public IPv4 address.** Setup refuses a mail hostname without a public IPv4 `A` record, because IPv6-only mail hosts lose messages from IPv4-only senders.
+3. **Reverse DNS (PTR) control.** Your VPS or cloud provider must let you set the PTR record of the node’s IPv4 to `mail-server.<domain>`. On kombify-managed IONOS Cloud mail nodes, Homelab provisions the reserved IPv4, the PTR record through the IONOS DNS reverse-record API and the NIC firewall rules automatically.
+4. **Outbound port 25 policy.** Many cloud providers block outbound port 25 on new nodes until you request an exception—and outbound port 25 allowance on managed IONOS Cloud nodes still requires live confirmation. If port 25 stays blocked, configure a **TLS outbound relay (smarthost)** on port 587 (`starttls`) or 465 (`ssl`). Stalwart requires verified TLS certificates on relays with no plaintext fallback.
+
+## DNS records you publish yourself
+
+StackKits **never edits your DNS zone**. The owner-approved domain setup action prints the exact records for your domain so you can review and publish them in order:
+
+| Record | Where you set it | Purpose |
+| --- | --- | --- |
+| `A` (`mail-server.<domain>`) | DNS provider (first, before setup) | Maps the mail host to the node’s fixed public IPv4 so setup and Let’s Encrypt TLS-ALPN-01 succeed |
+| `PTR` (node’s fixed IPv4) | Server / VPS provider | Maps the IPv4 back to `mail-server.<domain>` so receiving mail servers accept your mail |
+| `MX` (`<domain>`) | DNS provider (after mailbox & cert checks) | Routes incoming domain mail to `mail-server.<domain>` |
+| `SPF` (`TXT` on domain & mail host) | DNS provider | Lists authorized senders; include your relay provider’s SPF mechanism if sending via smarthost |
+| `DKIM` (`TXT` per printed selector) | DNS provider | Publishes Stalwart’s generated Ed25519 and RSA signing keys |
+| `DMARC` (`TXT` at `_dmarc.<domain>`) | DNS provider | Tells receivers how to verify alignment and handle failing mail |
+| `SRV` (IMAPS, submission, submissions) | DNS provider (optional) | Helps mail apps discover encrypted ports automatically |
+
+## Safe cutover order
+
+Do not point an active domain’s `MX` record at Stalwart until:
+
+1. The `A` record, reverse DNS (`PTR`), `SPF`, `DKIM` and `DMARC` records are live.
+2. Stalwart reports a trusted Let’s Encrypt certificate on `mail-server.<domain>`.
+3. You have tested a [Kopia backup](/guides/stackkits/use-cases/mail/architecture/storage) of `stalwart-data` and verified a manual two-way test message on a disposable or test domain first.
+
+[Stalwart guide](/guides/stackkits/use-cases/mail/stalwart#st-dns) · [Networking details](/guides/stackkits/use-cases/mail/architecture/network) · [Mail overview](/guides/stackkits/use-cases/mail)

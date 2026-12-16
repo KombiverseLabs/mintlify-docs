@@ -1,0 +1,34 @@
+---
+title: "Netzwerk"
+description: "So leitet Traefik deine KI-Adresse an Open WebUI oder AnythingLLM weiter. Ollama bleibt intern. Der optionale Connector verbindet sich nach außen."
+sidebarTitle: "Netzwerk"
+icon: network-wired
+---
+
+## Komponenten
+
+Lokales DNS löst `ai.<domain>` auf dein Kit auf. **Traefik** terminiert HTTPS auf Port `443`, wendet **Access Gate** und **TinyAuth**-Forward-Auth auf Browser-Routen im Heimnetz an und leitet HTTP intern an deine aktive Chat-Oberfläche weiter. Ersetze `example.org` durch die Domain aus deinem [Node Hub](/de/guides/stackkits/node-hub).
+
+![Eingehender HTTPS-Verkehr auf Port 443 erreicht Traefik und Access Gate, die ai.example.org an Open WebUI auf Port 8080 oder AnythingLLM auf Port 3001 weiterleiten. Beide sprechen intern über http://ollama:11434 im Netzwerk private-ai-internal ohne veröffentlichten Host-Port mit Ollama. Ollama nutzt ausgehenden Zugriff nur für angeforderte Modell-Downloads. Der optionale kombify-AI-Connector bei private-ai baut nur ausgehend einen Cloudflare-Tunnel auf und leitet nur Modellliste und Chat-Anfragen weiter.](/images/guides/personal-ai/de/ai-routes.svg)
+
+| Dienst | Erreichbarkeit | Interner Port / Ziel | Ausgehender Zugriff |
+| --- | --- | --- | --- |
+| **Open WebUI** (`private-ai`) | Geroutetes HTTPS `ai.<domain>` hinter Kit-Login | `:8080` → `http://ollama:11434` | Offline-Flags aktiv (`OFFLINE_MODE=true`, `HF_HUB_OFFLINE=1`) |
+| **AnythingLLM** (`anythingllm`) | Geroutetes HTTPS `ai.<domain>` hinter Kit-Login | `:3001` → `http://ollama:11434` | Telemetrie deaktiviert (`DISABLE_TELEMETRY=true`) |
+| **Ollama** | **Nicht veröffentlicht** (nur `private-ai-internal`) | `:11434` | Ausgehende Bridge für vom Owner angeforderte Modell-Downloads |
+| **kombify-KI-Connector** (optional, `private-ai`) | **Kein eingehender Port oder Route**; Metriken auf `127.0.0.1:20241` | Verbindet zu `http://ollama:11434` | Ausgehender Cloudflare-Tunnel zu kombify AI (nur Liste, Details und Chat-Completions) |
+| **Interne Add-ons** (`SearXNG`, `Tika`, `Docling`, `Qdrant`) | **Keine voreingestellte Route**. Anfangs intern, optional über `local` oder `remote-private` erreichbar. | `:8080`, `:9998`, `:5001`, `:6333` | Nur `SearXNG` sendet Websuchen ausgehend; `Qdrant` hat keinen Egress |
+| **LiteLLM** (`ai-gateway`) | Privates HTTPS (`local` oder `remote-private`). Apps melden sich mit dem Master-Key direkt bei LiteLLM an. | `:4000` | Keine ausgehenden Verbindungen |
+| **Browser-Erweiterungen** (`ComfyUI`, `Hermes`, `OpenHands`, `Paperclip`) | Bei Auswahl private HTTPS-Routen mit Kit-Anmeldung | `:8188`, `:9119`, `:8000`, `:3100` | Paperclip hat keinen ausgehenden Zugriff. Bei ComfyUI sind externe API-Nodes standardmäßig aus. |
+
+### Warum Ollama keinen Host-Port öffnet
+
+Die HTTP-API von Ollama besitzt keine eingebaute Benutzerauthentifizierung. Indem sie strikt in `private-ai-internal` ohne veröffentlichten Host-Port bleibt, können andere Geräte im LAN oder Internet Port `11434` nicht direkt ansprechen. Wenn du für lokale Tools im Heimnetz einen authentifizierten OpenAI-kompatiblen API-Endpoint brauchst, prüfe das separat auswählbare Add-on **LiteLLM** (`ai-gateway`) mit verwahrtem Master-Key statt Ollama zu veröffentlichen.
+
+## Prüfen
+
+Öffne `https://ai.<domain>` im Heimnetz und prüfe ein gültiges HTTPS-Schloss ohne Zertifikatsausnahme. Bestätige von einem anderen Gerät im LAN, dass Port `11434` auf dem Host nicht erreichbar ist. Bei aktiviertem optionalen kombify-KI-Connector prüfst du den Tunnel über **Check connection** unter **Settings → AI access**.
+
+[Zugriffsgrenzen](/de/guides/stackkits/use-cases/personal-ai/architecture/access) · [Tägliche Nutzung &amp; lokales Vertrauen](/de/guides/stackkits/daily-use)
+
+[Technik](/de/guides/stackkits/use-cases/personal-ai/architecture) · [Persönliche KI](/de/guides/stackkits/use-cases/personal-ai)

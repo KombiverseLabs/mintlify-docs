@@ -1,0 +1,35 @@
+---
+title: "Wartung"
+description: "Unterscheide Beta-Katalogstatus von Lebenszyklus-Nachweisen, grenze Zustellprobleme sauber ein und plane sichere Updates oder Wechsel."
+sidebarTitle: "Wartung"
+icon: wrench
+---
+
+## Komponenten
+
+Sowohl `mail` (Roundcube) als auch `mail-server` (Stalwart) sind im Katalog als `beta` und anwendungsbereit für Standalone Compose veröffentlicht, während **automatisierte Lebenszyklus-Tests in der [Kompatibilität der Anwendungsbereitstellung](/de/stackkits/reference/application-delivery-compatibility) noch auf `not tested` stehen**. Plane Updates und Domain-Umstellungen sorgfältig und halte vor jeder Änderung ein unabhängiges Backup bereit.
+
+### Fehler nach Ebene eingrenzen
+
+| Symptom | Erste Prüfebene | Sichere Maßnahme |
+| --- | --- | --- |
+| Roundcube lehnt jede Anmeldung mit Einrichtungshinweis ab | Besitzer-Postfach-Einrichtung (`roundcube-mailbox`) | Postfach-Endpunkt-Einrichtung abschließen; keine Container-Dateien von Hand ändern |
+| Roundcube liest den Posteingang, aber späteres Senden scheitert | SMTP-Host, Port (`587`/`465`), TLS-Modus oder App-Passwort beim externen Anbieter | Gespeicherten SMTP-Endpunkt getrennt prüfen; IMAP und DNS unverändert lassen |
+| Stalwart-Web-Admin lädt, aber Mail-Apps zeigen TLS-Warnungen | Let’s-Encrypt-Auftrag per **TLS-ALPN-01** auf Port `443` | Prüfen, ob der `A`-Eintrag `mail-server.<domain>` auf den Cloud-Node zeigt, und Abschluss des Auftrags abwarten |
+| Stalwart empfängt Mails, aber ausgehende bleiben in der Warteschlange | Sperre von ausgehendem TCP-Port `25` beim Cloud-/VPS-Anbieter | Freischaltung von Port `25` anfragen oder ein geprüftes TLS-Relay (`587`/`465`) einrichten und SPF ergänzen |
+| Empfangende Anbieter lehnen Stalwart-Mails ab oder sortieren sie als Spam ein | Reverse-DNS (`PTR`), `SPF`, `DKIM`-Selektoren und `DMARC`-Ausrichtung | Prüfen, dass IPv4-`PTR` exakt auf `mail-server.<domain>` steht und alle TXT-Einträge beim DNS-Host exakt übereinstimmen |
+| Geräte-Einrichtungslink auf Roundcube liefert `404` | Zustand der Postfach-Einrichtung | Postfach-Einrichtung ausführen, damit `mailbox.php` auf dem persistenten Volume liegt |
+
+### Updates und Anbieterwechsel
+
+- **Vor jedem Update:** Vergewissere dich, dass ein aktueller Off-Host-Kopia-Snapshot vorliegt (`roundcube-database` + `roundcube-mailbox` bei Roundcube; `stalwart-data` bei Stalwart), und nutze den Update-Ablauf aus [Day-2-Betrieb](/de/stackkits/reference/day-2-operations).
+- **Anleitungen zu wechseln überträgt keine Postfächer:** Das Aktivieren oder Entfernen von `mail` verschiebt keine Nachrichten bei einem externen Anbieter, und `mail-server` importiert bestehende Postfächer nicht automatisch. Lass den bisherigen Zustellweg aktiv, bis Eingangs- und Ausgangstests an einem Test-Postfach gelingen.
+- **Endpunkte gefahrlos tauschen:** Ein erneuter Roundcube-Einrichtungslauf tauscht gespeicherte IMAP-/SMTP-Server aus und rollt bei fehlgeschlagener Login-Prüfung automatisch zurück. Ein erneuter Stalwart-Lauf aktualisiert ein Versand-Relay ohne Neustart und überschreibt kein bestehendes Postfach-Passwort.
+
+## Prüfen
+
+Prüfe nach jedem Update oder Neustart Schicht für Schicht: zuerst den Zustand der Web-Route (`mail.<domain>` bzw. `mail-server.<domain>` `/healthz/ready`), dann IMAP-Anmeldung und Ordneransicht und bei Stalwart zusätzlich Warteschlange und vertrauenswürdiges Mail-TLS, bevor regulärer Domain-Verkehr wieder darüber läuft. Prüfe die [Kompatibilität der Anwendungsbereitstellung](/de/stackkits/reference/application-delivery-compatibility) nach jedem StackKits-Upgrade.
+
+[Day-2-Betrieb](/de/stackkits/reference/day-2-operations) · [Fehlerbehebung](/de/guides/stackkits/troubleshooting) · [Speicher](/de/guides/stackkits/use-cases/mail/architecture/storage)
+
+[Technik](/de/guides/stackkits/use-cases/mail/architecture) · [Mail](/de/guides/stackkits/use-cases/mail)

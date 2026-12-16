@@ -1,0 +1,50 @@
+---
+title: "Technology"
+description: "How Private Mail (Roundcube) connects to an existing mailbox and how optional Own Mail Server (Stalwart) runs on a dedicated Cloud node."
+sidebarTitle: "Technology"
+icon: layer-group
+---
+
+![Mail deployment topology showing two independent StackKits workloads: Private Mail (Roundcube) on a Basement or Cloud Kit behind Traefik connecting outbound over IMAP and SMTP to an existing external provider with Kopia backing up SQLite preferences and server endpoints; and optional Own Mail Server (Stalwart) on a dedicated Cloud node with fixed public IPv4, Traefik web admin and TLS-ALPN-01 passthrough on port 443, published TCP ports 25, 465, 587, 993 and 4190, owner-published DNS and PTR records, optional TLS outbound relay, and Kopia backing up Stalwart's full RocksDB store.](/images/guides/mail/mail-deployment.svg)
+
+## Deployment
+
+Read the diagram as two independent columns, from top to bottom. Enabling **Private Mail** (`mail`) installs only the left side; **Own Mail Server** (`mail-server`) is a separate opt-in on a dedicated Cloud node on the right:
+
+- **Clients and external networks (outside hosts):** Browsers and native mail apps connect over HTTPS (`mail.<domain>`) to Roundcube or over encrypted IMAPS/submission to your provider or Stalwart. External DNS records (`A`, `MX`, `SPF`, `DKIM`, `DMARC`, optional `SRV`) and server-provider reverse DNS (`PTR`) always stay outside StackKits.
+- **L2 · Kit edge:** **Traefik** terminates TLS for `mail.<domain>` (forwarding HTTP port `80` inside `mail-internal` to Roundcube with forward-auth protection) and, on a dedicated Cloud mail node, routes `mail-server.<domain>` web administration to port `8080` while passing only TLS-ALPN-01 certificate challenges on port `443` through to Stalwart.
+- **L3 · Private Mail (`mail`, left column):** **Roundcube Webmail** runs on a Basement or Cloud Kit across `low`, `standard` and `high` compute profiles (`128 MiB` RAM reservation, SQLite database), opens no public SMTP port, touches no DNS and connects outbound to your existing IMAP and SMTP servers while serving device setup documents.
+- **L3 · Own Mail Server (`mail-server`, right column, optional):** **Stalwart Mail Server** runs exclusively on a dedicated Cloud node (`512 MiB` RAM reservation, RocksDB store) with a fixed public IPv4 and published TCP ports `25`, `465`, `587`, `993` and `4190`. Home nodes are refused. Outbound mail leaves directly on port `25` or through an optional verified TLS relay.
+- **L1 · Storage and backup boundary:** **Kopia** backs up Roundcube’s `roundcube-database` and `roundcube-mailbox` volumes (not your external provider’s emails), and on a Stalwart node backs up the entire `stalwart-data` RocksDB volume (mailboxes, accounts, DKIM keys and settings) using a quiesce-stop hook.
+
+| If you want to… | What changes |
+| --- | --- |
+| [Compare Mail choices](/guides/stackkits/use-cases/mail/architecture/applications) | Compare Roundcube and Stalwart with recorded-only mailcow and managed Paperwork. |
+| [Size the host or node](/guides/stackkits/use-cases/mail/architecture/runtime) | Both workloads fit `low`, `standard` and `high`, but Stalwart requires an exclusive Cloud node. |
+| [Review setup and secrets](/guides/stackkits/use-cases/mail/architecture/configuration) | Private owner setup files supply mailbox or domain credentials once without storing passwords in StackSpec or bundles. |
+| [Inspect ports, DNS and relays](/guides/stackkits/use-cases/mail/architecture/network) | Roundcube needs zero DNS changes; Stalwart publishes five mail ports and requires A, MX, SPF, DKIM, DMARC and PTR. |
+| [Show unread counts on a dashboard](/guides/stackkits/use-cases/mail/architecture/dashboard) | The Cloud Mail tile reads Paperwork, Stalwart JMAP or generic IMAP and enforces count-only privacy on shared views. |
+| [Check backup and restore scope](/guides/stackkits/use-cases/mail/architecture/storage) | Separate client-only state (Roundcube) from authoritative mailbox custody (Stalwart). |
+
+## Components
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/guides/stackkits/use-cases/mail/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/mail/marks/roundcube.svg" alt="" width="40" height="40" /><span><strong>Applications</strong><small>Roundcube, Stalwart, mailcow and Paperwork</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/mail/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>Runtime</strong><small>Compute tiers, memory and exclusive nodes</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/mail/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>Configuration</strong><small>Workloads, custody secrets and owner setup</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/mail/architecture/network"><img noZoom className="uc-logo uc-traefik" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>Networking</strong><small>Routes, mail ports, DNS, PTR and relays</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/mail/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>Access</strong><small>Route guard, native login and admin visibility</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/mail/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>Agents</strong><small>Skills, MCP, JMAP API and send approval</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/mail/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>Clients</strong><small>Apps, setup links and Cloud visibility</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/mail/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>Dashboard</strong><small>Mail tile sources, sizes and privacy</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/mail/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>Storage</strong><small>Volumes, custody and recovery limits</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/guides/stackkits/use-cases/mail/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>Maintenance</strong><small>Beta status, delivery checks and updates</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## Check
+
+Verify your active path from an independent device before relying on it: for Roundcube, open a message and save a draft without sending; for Stalwart, confirm DNS, PTR, trusted TLS and a manual two-way test message before pointing a live domain’s MX record. Because neither workload has an automated lifecycle test run yet, [verify backup and restore](/guides/stackkits/use-cases/mail/architecture/storage) on disposable data first.
+
+[Mail](/guides/stackkits/use-cases/mail)

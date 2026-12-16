@@ -1,0 +1,37 @@
+---
+title: "Networking"
+description: "See how Traefik routes Smart Home and optional add-ons over HTTPS, why MQTT and notify.kombify stay private, and where external instances connect."
+sidebarTitle: "Networking"
+icon: network-wired
+---
+
+## Components
+
+Local DNS resolves your kit’s hostnames to your [Basement Kit](/stackkits/kits/basement-kit). [Traefik](/stackkits/apps/traefik) terminates HTTPS (`TLS 1.2+`) and forwards browser and API traffic to internal container ports bound to loopback only. Replace `example.org` with the domain shown in your [Node Hub](/guides/stackkits/node-hub). A home address is private; reaching it away from home requires a separately configured remote connection.
+
+![Traefik terminates HTTPS on your home domain and routes smart-home to Home Assistant on internal port 8123, optional smart-home-zigbee to Zigbee2MQTT on port 8080, and optional smart-home-esphome to ESPHome on port 6052 behind Access Gate and TinyAuth. Eclipse Mosquitto stays on private MQTT port 1883 without an HTTPS route. Optional kombify notify uses a private container gateway bridge to the host node agent on port 18741. External HAOS, existing and imported instances keep their own bound address.](/images/guides/smart-home/smart-home-network.svg)
+
+| Destination or path | Internal port &amp; protocol | Exposure &amp; notes |
+| --- | --- | --- |
+| `https://smart-home.example.org` | HTTP `8123` (Home Assistant Container) | Main web UI, REST (`/api`), WebSocket (`/api/websocket`), native MCP (`/api/mcp`) and OIDC callback (`/auth/oidc/callback`). Omit `:8123` from client URLs. |
+| `https://smart-home-zigbee.example.org` | HTTP `8080` (optional Zigbee2MQTT) | Rendered only when `smart-home-zigbee` is selected. Protected by Access Gate and TinyAuth. |
+| `https://smart-home-esphome.example.org` | HTTP `6052` (optional ESPHome) | Rendered only when `smart-home-esphome` is selected. Protected by Access Gate and TinyAuth. |
+| Private MQTT listener | TCP `1883` (optional Mosquitto) | Private to its internal Docker network by default. Setting `home-assistant-link: true` joins Home Assistant’s private network without publishing TCP `1883` on the LAN. Exposing a LAN listener is a separate explicit setting. **HTTPS routes do not encrypt MQTT transport.** |
+| Opt-in `notify.kombify` bridge | Private host gateway TCP `18741` | Rendered only when `kombify-notify: true` is enabled. Binds only the container routing gateway address (never wildcard or public) with a local bearer token. |
+| External HAOS / existing / imported | Instance’s own bound address | Publishes no StackKits reverse-proxy origin and never reuses `smart-home.<domain>`. |
+
+### Local discovery and network boundaries
+
+- Home Assistant Container trusts `X-Forwarded-*` headers from Traefik through its generated baseline configuration and sets `external_url` when the delivery host is known.
+- Automatic local device discovery (mDNS/LAN discovery) and physical USB radios require the local host network of a [Basement Kit](/stackkits/kits/basement-kit); a [Cloud Kit](/stackkits/kits/cloud-kit) cannot reach devices on your home LAN.
+- A separate Compose project cannot assume a `mosquitto` hostname without an admitted network link.
+
+## Check
+
+1. On home Wi-Fi, open your Smart Home HTTPS address in a browser. Stop immediately at any certificate warning and verify [device DNS and local trust](/guides/stackkits/daily-use#use-it-from-a-phone-or-another-computer).
+2. Confirm installed route and HTTP health using the approved [status reference](/stackkits/reference/cli/status) and compare the active route with the address saved in your browser or phone app.
+3. Confirm that opening `smart-home.<domain>` does not expose raw port `8123` or private MQTT port `1883` publicly.
+
+[Clients &amp; addresses](/guides/stackkits/use-cases/smart-home/architecture/interfaces) · [Access boundaries](/guides/stackkits/use-cases/smart-home/architecture/access)
+
+[Technology](/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/guides/stackkits/use-cases/smart-home)

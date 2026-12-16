@@ -1,0 +1,44 @@
+---
+title: "Konfiguration"
+description: "Medien und optionale Musik- oder Hörbuch-Add-ons in der StackSpec wählen, Medienpfad binden und Owner-Setup abschließen."
+sidebarTitle: "Konfiguration"
+icon: sliders
+---
+
+## Komponenten
+
+Dieser Aufbau nutzt **Standalone Compose** auf einem verifizierten [Basement Kit](/de/stackkits/kits/basement-kit) (oder [Cloud Kit](/de/stackkits/kits/cloud-kit)) im Profil **Standard** oder **High**. Keines der vier Medien-Module verlangt Klartext-Passwörter in `stack-spec.yaml`; das Owner-Setup arbeitet stattdessen mit privaten Workspace-Zugangsdateien oder lokaler Owner-Verwahrung.
+
+| Schritt | Was StackKits vorbereitet | Was du sehen solltest |
+| --- | --- | --- |
+| **1 · Auswählen** | Trägt `media` (Standard `jellyfin` oder Alternative `emby`) sowie optional `media-music` / `media-audiobooks` in `stack-spec.yaml` ein | Gewählte Workloads und Adapter `standalone-compose`; keine Medien-Passwörter in der Datei |
+| **2 · Medienpfad** | Liest optional `storage.mediaRoot` (vorhandener absoluter Pfad am Ziel-Host) oder behält ein vom Plan verwaltetes Volume | Schreibgeschützter Mount unter `/media`, `/music` oder `/audiobooks`; bricht sauber ab, wenn ein angegebener Host-Ordner fehlt |
+| **3 · Generieren &amp; Planen** | Löst Container, HTTPS-Routen, Pocket-ID-Clients (für Jellyfin und Audiobookshelf) und persistente Volumes auf | Nur erwartete Änderungen; andere Workloads und Speicherpfade bleiben unberührt |
+| **4 · Anwenden &amp; Prüfen** | Startet Container, prüft Lesbarkeit der Medienquelle am Host und führt HTTP-Prüfungen aus | Medien (und optional Musik / Hörbücher) erscheinen im [Node Hub](/de/guides/stackkits/node-hub) |
+| **5 · Owner-Setup** | Richtet den App-Administrator ein oder verifiziert ihn und konfiguriert, wo unterstützt, OIDC und den ersten Scan | Verifizierte Owner-Anmeldung; Haushaltskonten und Client-Wiedergabe danach prüfen |
+
+### Medien auswählen und ausrollen
+
+1. **Mit einer verifizierten Basis starten.** Auf einem neuen Host lies zuerst [Bevor du beginnst](/de/guides/stackkits/before-you-start) und prüfe die [Host-Voraussetzungen](/de/stackkits/reference/cli/prepare).
+2. **Workload(s) hinzufügen.** Nutze in einem bestehenden Workspace [Anwendungsfall hinzufügen](/de/stackkits/reference/cli/use-cases#stackkit-use-cases-add) mit `media` – und füge bei Bedarf getrennt `media-music` (Navidrome) oder `media-audiobooks` (Audiobookshelf) hinzu. Möchtest du Emby statt Jellyfin, wähle `emby` als Alternative für `media` in [deiner StackSpec](/de/guides/stackkits/configure-stack-spec).
+3. **Speicherort der Mediendateien festlegen.**
+   - Für ein vorhandenes Verzeichnis lege und befülle den Ordner zuerst auf dem **Ziel-Docker-Host**, prüfe die Leserechte und setze `storage.mediaRoot` in [deiner StackSpec](/de/guides/stackkits/configure-stack-spec) auf den absoluten Pfad. StackKits bindet ihn schreibgeschützt ein, legt fehlende Ordner nie an und ändert keine Rechte – fehlt der Ordner, schlägt das Apply bewusst fehl.
+   - Lasse `storage.mediaRoot` weg, wenn du stattdessen ein vom Plan verwaltetes Bibliotheks-Volume nutzen willst.
+   - Denke daran, dass `storage.mediaRoot` immer einen Pfad auf dem Runtime-Host bezeichnet, nie auf einem entfernten Laptop.
+4. **Validieren, Plan prüfen und anwenden.** Folge [Plan prüfen und anwenden](/de/guides/stackkits/review-plan-and-apply) (und der [lokalen Secret-Einrichtung](/de/stackkits/reference/cli/secrets), falls deine Änderungen Secret-Referenzen ergänzt haben). Stoppe bei Validierungsfehlern, falschem Medienpfad oder unerwarteten Änderungen an anderen Workloads.
+5. **Owner-Setup für jede aktivierte App abschließen:**
+   - **Jellyfin:** [Richte das Owner-Konto ein](/de/stackkits/apps/jellyfin#das-owner-konto-einrichten). Für Pocket ID musst du den Assistenten vorher im Browser abschließen oder den Befehl wählen, der ihn bei der Einrichtung beendet. Danach kannst du auf einem vom Plan verwalteten Bibliotheks-Volume eine [Testdatei importieren](/de/stackkits/reference/cli/setup). Sie liegt unter `/media/Imports`.
+   - **Emby:** Öffne `https://media.<domain>` aus dem Node Hub und schließe den integrierten Web-Startassistenten von Emby ab.
+   - **Navidrome und Audiobookshelf:** Apply führt das automatische Owner-Setup mit lokaler Verwahrung aus; um einen bestehenden Administrator zu prüfen oder das Setup (inklusive `/audiobooks`-Scan und Pocket-ID-OIDC) erneut zu starten, folge der [CLI-Setup-Referenz](/de/stackkits/reference/cli/setup) mit einer privaten Zugangsdatei.
+
+Bearbeite erzeugte Compose-Dateien nie direkt auf dem Host – nimm alle Änderungen über `stack-spec.yaml` und den regulären StackKits-Ablauf vor.
+
+## Prüfung
+
+Öffne nach bestandener Verifikation jeden aktivierten Dienst im [Node Hub](/de/guides/stackkits/node-hub), melde dich an, richte deine Bibliothek unter dem schreibgeschützten Mount ein, lege ein Haushaltskonto ohne Admin-Rechte an und teste die Wiedergabe einer eigenen Datei auf einem echten Gerät.
+
+**Prüfumfang:** Prüfe den aktuellen Stand in der [Kompatibilität der Anwendungsbereitstellung](/de/stackkits/reference/application-delivery-compatibility) und der [OS-Kompatibilität](/de/stackkits/reference/os-compatibility). Eigenständiges Medien steht aktuell auf `unverified`, solange kein aktueller Lifecycle-Beleg vorliegt; Coolify und Komodo führen `media` ohne Backup und Wiederherstellung, und automatisierte Läufe testen weder Emby, Navidrome und Audiobookshelf noch TV-/Handy-Wiedergabe oder Transcoding-Qualität.
+
+[Jellyfin-Referenz](/de/stackkits/apps/jellyfin) · [CLI-Setup-Referenz](/de/stackkits/reference/cli/setup) · [Netzwerk](/de/guides/stackkits/use-cases/media/architecture/network)
+
+[Technik](/de/guides/stackkits/use-cases/media/architecture) · [Medien](/de/guides/stackkits/use-cases/media)

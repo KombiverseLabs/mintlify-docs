@@ -1,0 +1,30 @@
+---
+title: "Runtime"
+description: "Size your host, compare Roundcube and Stalwart container footprints, and understand Stalwart's exclusive Cloud node requirement."
+sidebarTitle: "Runtime"
+icon: server
+---
+
+## Components
+
+Both executable Mail workloads run as single-container services through Standalone Compose (`beta`, apply-ready, not yet lifecycle-verified) and are included across all three compute tiers (`low`, `standard` and `high`). Neither workload changes its container reservation between tiers; the `high` tier does not automatically add a mail server.
+
+| Workload & module | Container runtime & store | Memory reservation / limit | Host floor (`low` / `standard` & `high`) | Node placement rule |
+| --- | --- | --- | --- | --- |
+| `mail` · `stackkits-roundcube-runtime` | Roundcube Apache + local SQLite database | `128 MiB` / `256 MiB` | 2 cores, 2 GB RAM, 10 GB disk (`low`); 2 cores, 4 GB RAM, 20 GB disk (`standard`, `high`) | Shared Basement or Cloud node |
+| `mail-server` · `stackkits-stalwart-runtime` | Single Rust Stalwart binary + embedded RocksDB | `512 MiB` / `1 GiB` | 2 cores, 2 GB RAM, 10 GB disk (`low`); 2 cores, 4 GB RAM, 20 GB disk (`standard`, `high`) | **Exclusive Cloud node**; no other app workloads; home nodes refused |
+
+### Startup, health checks and hardening
+
+- **Roundcube (`roundcube` on `mail-internal`):** Starts through a governed entrypoint script, mounts the custody-derived session encryption key via environment, exposes internal HTTP port `80` with an HTTP `/` health check, runs with `noNewPrivileges` and `capDrop: ALL`, and stays idle between browser requests.
+- **Stalwart (`stalwart` on `mail-server-internal`):** Writes its thin RocksDB pointer at `/etc/stalwart/config.json`, loads the custody-held fallback administrator secret (`admin-password`), seeds stdout tracing and the TCP `587` submission listener on first start via its local JMAP management API, and serves HTTP readiness at `/healthz/ready` on internal port `8080`. It runs with `noNewPrivileges` and `capDrop: ALL` and reserves `512 MiB` for RocksDB caches and built-in spam filtering.
+- **Exclusive node contract for Stalwart:** A dedicated worker node in a multi-node Cloud Kit—or a single-node Cloud Kit whose only application workload is `mail-server`—satisfies the exclusive-node rule. Core platform services (edge router, monitoring, backup) remain on the node, while all other application workloads must be placed on separate nodes.
+- **Why mailcow needs far more memory:** Although recorded only (not executable), mailcow’s multi-container architecture (Nginx, Postfix, Dovecot, Rspamd, SOGo, PHP-FPM, MariaDB and Redis) starts at a 6 GB RAM host floor, compared with Stalwart’s `512 MiB` reservation.
+
+## Check
+
+Confirm the container reports healthy before running owner mailbox or domain setup: Roundcube must answer HTTP `200` on its internal `/` probe, and Stalwart must answer ready on `/healthz/ready` (port `8080`) on an exclusive Cloud node with sufficient free disk space for expected mailbox growth and Kopia snapshots. Check host status through your [Day-2 operations](/stackkits/reference/day-2-operations) workflow.
+
+[Configuration](/guides/stackkits/use-cases/mail/architecture/configuration) · [Networking](/guides/stackkits/use-cases/mail/architecture/network)
+
+[Technology](/guides/stackkits/use-cases/mail/architecture) · [Mail](/guides/stackkits/use-cases/mail)

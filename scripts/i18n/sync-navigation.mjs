@@ -34,7 +34,7 @@ function localize(node, code, labels, previous) {
       .filter((n) => !n.openapi || allowedOpenApiReferences.some((ref) =>
         ref.source === n.openapi.source && ref.directory === `${code}/${n.openapi.directory}`))
       .map((n) => {
-        const prior = previous?.find((item) => n.root ? item.root === `${code}/${n.root}` :
+        const prior = previous?.find((item) => n.root ? (typeof item === "string" ? item : item.root) === `${code}/${n.root}` :
           n.tab ? item.tab === (labels[n.tab] ?? n.tab) : false);
         return localize(n, code, labels, prior);
       })

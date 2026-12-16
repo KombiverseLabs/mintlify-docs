@@ -1,0 +1,49 @@
+---
+title: "Speicher"
+description: "Welche Smart-Home-Volumes StackKits sichert, was externe Instanzen und native Backups auslassen und wie du Recovery sicher testest."
+sidebarTitle: "Speicher"
+icon: database
+---
+
+## Komponenten
+
+Was die Sicherung deines Kits abdeckt, hängt davon ab, ob du **Home Assistant Container** oder eine **externe Alternative** (`home-assistant-haos`, `home-assistant-existing` oder `home-assistant-imported`) betreibst und welche optionalen Brücken du gewählt hast.
+
+### Deklarierte Container-Volumes
+
+| Workload | Persistentes Volume &amp; Pfad | Inhalt | Sicherungsrichtlinie |
+| --- | --- | --- | --- |
+| **`smart-home`** (`home-assistant`) | `home-assistant-config` (`/config`) | `configuration.yaml`, SQLite-Recorder-Datenbank, Entitäts- und Geräteregister, Integrationen, Helfer und Automationen | Im Kopia-Backup des Kits deklariert (`quiesce-stop`-Hook). |
+| **`smart-home-mqtt`** (`mosquitto`, optional) | `mosquitto-data` (`/mosquitto/data`) | Broker-Persistenzdatei (Retained-Nachrichten) und generierte Passwortdatei | Im Kit-Backup deklariert, wenn gewählt (`quiesce-stop`-Hook). |
+| **`smart-home-zigbee`** (`zigbee2mqtt`, optional) | `zigbee2mqtt-data` (`/app/data`) | Zigbee-Koordinator-Backup, gekoppelte Geräteliste und Brückenkonfiguration | Im Kit-Backup deklariert, wenn gewählt (`quiesce-stop`-Hook). |
+| **`smart-home-esphome`** (`esphome`, optional) | `esphome-config` (`/config`) | ESPHome-Geräte-YAML-Konfigurationen und Secrets | Im Kit-Backup deklariert, wenn gewählt (`quiesce-stop`-Hook). |
+
+### Externe Verwahrung und typische Lücken
+
+- **HAOS-, vorhandene und importierte Instanzen:** Die Datenhoheit bleibt beim externen Instanz-Owner (etwa der Home-Assistant-OS-Appliance-VM oder dem vorhandenen Server). StackKits erstellt keine Snapshots externer VM-Laufwerke.
+- **Grenzen nativer Home-Assistant-Backups:** Ein direkt in Home Assistant erstelltes Backup kann externe Datenbanken, eigenständige MQTT-Broker, separate Zigbee2MQTT-Daten oder den Zustand eines USB-Funkkoordinators auslassen. Berücksichtige jede gewählte Brücke ausdrücklich.
+- **Lokale Setup-Verwahrung:** Private Owner-Dateien unter `.stackkit/setup/` und optionale `notify.kombify`-Tokens liegen nur mit Owner-Rechten auf dem Workspace-Host. Bewahre eine verschlüsselte Sicherung **außerhalb des Hosts** auf und lagere den Wiederherstellungsschlüssel getrennt.
+- **Abdeckung gilt für künftige Snapshots:** Änderungen an Backup-Regeln oder neue Brücken wirken erst ab dem nächsten Snapshot – prüfe den ersten neuen Snapshot, bevor du dich darauf verlässt. Beim Entfernen einer Anwendung bleiben ihre persistenten Volumes standardmäßig erhalten.
+
+## Prüfung
+
+Prüfe Backup-Bereitschaft, externes Sicherungsziel und abgedeckte Volumes über [Sichern und wiederherstellen](/de/guides/stackkits/back-up-and-restore) sowie die [Backup-CLI-Referenz](/de/stackkits/reference/cli/backup). Bestätige dabei:
+
+1. Dein Backup-Repository liegt **außerhalb des Hosts** und meldet Bereitschaft ohne Warnungen.
+2. `home-assistant-config` – sowie `mosquitto-data`, `zigbee2mqtt-data` und `esphome-config` für jede gewählte Brücke – stehen in der aktiven Abdeckung.
+3. Bei einer externen HAOS-, vorhandenen oder importierten Instanz hast du deren eigenes verschlüsseltes Off-Host-Backup geprüft und den Schlüssel außerhalb der Appliance aufbewahrt.
+
+<span id="recovery"></span>
+
+## Wiederherstellung
+
+Trenne Richtlinienprüfung, abgeschlossenen Snapshot, isoliertes Staging und eine funktionierende wiederhergestellte App als **vier eigene Schritte**:
+
+1. **Nur isoliert üben.** Führe eine Wiederherstellungsübung nach [Sichern und wiederherstellen](/de/guides/stackkits/back-up-and-restore) auf einem **separaten Test-Kit** ohne konkurrierende Live-Zentrale und ohne angeschlossenen Live-USB-Funkstick durch. Das Aktivieren kann jedes abgedeckte Volume auf diesem Kit ersetzen – übe niemals auf dem produktiven Familienserver.
+2. **Harmlosen virtuellen Marker nutzen.** Lege auf dem Test-Kit einen virtuellen [Schalter-Helfer](/de/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) (ohne Hardware) an, erstelle einen Snapshot, benenne den Helfer um oder lösche ihn, stelle in das isolierte Staging wieder her und aktiviere die Wiederherstellung erst nach Prüfung.
+3. **Wiederhergestellte App prüfen.** Bestätige, dass der virtuelle Helfer mit seinem gespeicherten Zustand zurückkehrt. Beachte, dass die Restore-Qualifizierung für eigenständiges Smart Home in der [Anwendungskompatibilität](/de/stackkits/reference/application-delivery-compatibility) noch aussteht – eine Übung beweist die Wiederherstellung nur für das konkret getestete Kit und diesen Snapshot.
+4. **Nie zwei Live-Zentralen gleichzeitig betreiben.** Stoppe bei jedem echten Umzug die alte Instanz vollständig, bevor du Geräte oder USB-Funksticks überträgst und das Ziel aktivierst. Eine Wiederherstellung koppelt physische Geräte **nicht** automatisch neu und stellt widerrufene Zugriffe nicht wieder her – prüfe alle Gerätebindungen und Berechtigungen erneut, bevor physische Automationen wieder laufen.
+
+[Aufgabe Sicherung](/de/guides/stackkits/use-cases/smart-home/home-assistant#ha-backup) · [Sichern und wiederherstellen](/de/guides/stackkits/back-up-and-restore)
+
+[Technik](/de/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/de/guides/stackkits/use-cases/smart-home)

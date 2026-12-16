@@ -1,0 +1,32 @@
+---
+title: "Laufzeit"
+description: "Container-Aufbau, Health-Checks, Speicherlimits und Compute-Profile für Medien-Workloads."
+sidebarTitle: "Laufzeit"
+icon: server
+---
+
+## Komponenten
+
+Unter **Standalone Compose** läuft jede Medien-Anwendung als einzelner Daemon-Container in einem eigenen isolierten Docker-Netzwerk plus dem gemeinsamen Netzwerk `stackkit-routing`, über das Traefik den internen HTTP-Port erreicht. Keines der vier Medien-Module startet eine externe SQL-Datenbank oder einen separaten Cache-Container; jede App hält ihre eingebettete Datenbank in ihrem persistenten Anwendungs-Volume.
+
+| Dienst | Container &amp; Netzwerk | Interner HTTP-Health-Check | Speicher-Reservierung / Limit | Laufzeit-Hinweise |
+| --- | --- | --- | --- | --- |
+| **Jellyfin** | `jellyfin` in `jellyfin-internal` | `GET /health` auf Port `8096` | `512m` / `2g` | Im Leerlauf niedrige CPU-Last; Wiedergabe, Bibliotheks-Scans und Software-Transcoding erzeugen Lastspitzen. |
+| **Emby** | `emby` in `emby-internal` | `GET /emby/System/Ping` auf Port `8096` | `512m` / `2g` | Belegt denselben `media`-Slot wie Jellyfin. Zustand wird per HTTP-Probe gegen `/emby/System/Ping` geprüft. |
+| **Navidrome** | `navidrome` in `navidrome-internal` | `GET /ping` auf Port `4533` | `128m` / `512m` | Sparsamer Musikserver; liest eingebettete Audio-Tags aus `/music`. |
+| **Audiobookshelf** | `audiobookshelf` in `audiobookshelf-internal` | `GET /healthcheck` auf Port `80` | `128m` / `1g` | Vertraut dem Heim-CA-Bündel über `NODE_EXTRA_CA_CERTS` für Pocket-ID-OIDC. |
+
+### Compute-Profile und Hardware-Grenzen
+
+- **Standard- oder High-Profil nötig:** Alle vier Medien-Module deklarieren ausschließlich die Profile `standard` und `high`. Das `low`-Profil schließt Medien aus, weil Indexierung und Transcoding-Spitzen den Rahmen kleiner Hosts sprengen.
+- **Direct Play statt Transcoding:** Im Leerlauf benötigt Jellyfin moderaten Speicher (gemessen rund 210–230 MiB auf einem 4-Kern-/8-GB-Host), doch gleichzeitige Streams oder Software-Transcoding lassen CPU-Last und das `/cache`-Volume schnell wachsen.
+- **Keine automatische GPU-Einrichtung:** Das Owner-Setup von StackKits sucht keine Host-GPUs und konfiguriert kein Hardware-Transcoding. Prüfe auf deinen Clients zuerst **Direct Play** und richte Hardware-Beschleunigung nur gezielt ein, wenn Host und App sie unterstützen.
+- **Eigener Host erforderlich:** Medienspeicher und Transcoding erfordern einen eigenen Server (Basement Kit oder Cloud Kit mit Speicher); Medien ist nicht für Managed Serverless vorgesehen.
+
+## Prüfung
+
+Prüfe laufende Container und HTTP-Routen über die [Status-Referenz](/de/stackkits/reference/cli/status). Spiele nach einem Neustart ein Video oder einen Audiotitel auf einem echten Client ab und kontrolliere, dass deine Fortsetzen-Position erhalten bleibt. Läuft der Container gesund, aber die Wiedergabe ruckelt, prüfe CPU-Auslastung, freien Platz auf `/cache` und ob der Client transkodiert statt Direct Play zu nutzen.
+
+[Dienststatus](/de/stackkits/reference/cli/status) · [Jellyfin-Referenz](/de/stackkits/apps/jellyfin)
+
+[Technik](/de/guides/stackkits/use-cases/media/architecture) · [Medien](/de/guides/stackkits/use-cases/media)

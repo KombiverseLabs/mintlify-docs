@@ -1,0 +1,51 @@
+---
+title: "Agents"
+description: "Separate StackKits lifecycle MCP from Home Assistant's native /api/mcp server, explicit entity exposure, approval-gated actions and opt-in notices."
+sidebarTitle: "Agents"
+icon: plug
+---
+
+import { UseCaseGuide } from "/snippets/use-case-guide.jsx";
+
+## Components
+
+Smart Home keeps **kit operations** strictly separate from **Home Assistant entity access**. StackKits never invents a second Home Assistant MCP server; Home Assistant itself owns its native MCP surface.
+
+| Request or capability | Surface &amp; endpoint | Authority &amp; boundary |
+| --- | --- | --- |
+| Check whether Smart Home is running or inspect kit status | **StackKits MCP** (`/mcp`, token-authenticated) | Reads kit lifecycle, status and setup evidence. Does **not** read Home Assistant entities or control devices. |
+| Read exposed entities, areas or draft an automation plan | **Home Assistant native MCP** (`/api/mcp`, Streamable HTTP) | Read-only. Requires the owner to enable the official [Home Assistant MCP Server integration](https://www.home-assistant.io/integrations/mcp_server/) and choose which entities are exposed. |
+| Read health, state snapshots or live events | **Home Assistant REST** (`/api`) &amp; **WebSocket** (`/api/websocket`) | Read-only status and live state using Home Assistant authentication. |
+| Run an audited service call on an exposed entity | **Home Assistant native MCP** (`/api/mcp`) or scoped product API | **Gated write—requires explicit approval** for the specific target and action. A loaded MCP integration alone does not grant write authority, automation editing, Supervisor access or backup capability. |
+| Send a short automation notice to the Companion Feed | Opt-in **`notify.kombify`** (private host bridge `:18741`) | Off by default (`kombify-notify: true`). Carries **only the author’s short text** (max 280 characters, 30 notices/hour per node)—never attaches entity states, locks, cameras, presence or sensor history. |
+
+### Token custody and boundaries
+
+- For a native Container rollout, StackKits writes a client connection template (`.stackkit/agent/home-assistant.mcp.json`) pointing to `https://smart-home.<domain>/api/mcp`. External or HAOS instances use their own bound address instead.
+- Authentication to `/api/mcp` uses Home Assistant OAuth/IndieAuth or an owner-created long-lived token. **StackKits never writes `HOMEASSISTANT_TOKEN` into `.stackkit/` files**, and setup credentials stay in private local custody only.
+- Agent authentication, entity exposure and allowed actions are **three separate grants**. Report missing capabilities explicitly rather than assuming every Home Assistant service or pairing step is available over MCP.
+- Smart Home remains the owner of device automations; a general automation workflow must not duplicate its schedules.
+
+## Check
+
+Test read-only kit visibility first without granting any Home Assistant entity access:
+
+<div id="sh-agents-check" className="uc not-prose">
+<UseCaseGuide id="sh-agents-check" />
+
+<div className="uc-prompt">
+<img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="Kubi" width="40" height="40" />
+
+<div>
+<div className="uc-prompt-head"><strong>Ask Companion</strong><button type="button" data-uc-copy="" data-done="Copied" data-manual="Select and copy the quote"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 8h11v13H9z M15 5V3H4v13h2" /></svg>Copy prompt</button><small role="status"></small></div>
+<div><p className="uc-quote">Show our Smart Home workload status and whether any optional MQTT, Zigbee or ESPHome add-ons are enabled. Make no changes and do not touch any devices.</p></div>
+<div><small>Paste it in Companion yourself. Nothing is sent here.</small></div>
+</div>
+</div>
+</div>
+
+Compare the reply with your [Node Hub](/guides/stackkits/node-hub) and [kit status](/stackkits/reference/cli/status). This check grants no Home Assistant entity access and sends no device command.
+
+[Connect MCP](/stackkits/reference/mcp-connector) · [Home Assistant MCP integration](https://www.home-assistant.io/integrations/mcp_server/) · [More Smart Home prompts](/guides/stackkits/use-cases/smart-home/companion)
+
+[Technology](/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/guides/stackkits/use-cases/smart-home)

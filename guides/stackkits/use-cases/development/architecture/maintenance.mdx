@@ -1,0 +1,36 @@
+---
+title: "Maintenance"
+description: "Prepare safely for Dev and Remote updates, diagnose common symptoms and understand migration and rollback limits."
+sidebarTitle: "Maintenance"
+icon: wrench
+---
+
+## Components
+
+Before upgrading StackKits or a Dev application image, record your installed CLI version, free disk space on the repository volume, the latest successful off-host Kopia snapshot and its covered volumes. Compare your setup with [Application delivery compatibility](/stackkits/reference/application-delivery-compatibility) and pick one existing repository (such as `garden-sensors`) with an issue for your post-update check.
+
+| What you see | Check first | What to keep intact |
+| --- | --- | --- |
+| Node Hub opens, `dev.<domain>` or `remote.<domain>` does not | [DNS, TLS certificate and route health](/guides/stackkits/use-cases/development/architecture/network), then container status | Keep existing hostnames and volume mounts while diagnosing. |
+| Browser opens Gitea/Forgejo, but `git clone` fails before login | Client local CA trust and DNS resolution | Fix the OS or Git CA store — never disable TLS verification permanently. |
+| Git prompts for SSH key or times out on port 22 | Remote URL protocol | Switch the remote to **HTTPS**; SSH is intentionally disabled. |
+| Repositories or issues disappeared after a restart or move | [Volume mounts](/guides/stackkits/use-cases/development/architecture/storage) (`gitea/data` + `gitea/config` or `forgejo/data`) | Stop writes immediately so a newly created empty volume does not mask an unmounted disk. |
+| Guacamole sign-in loads, but `desk-pc` fails to connect | Target computer power, firewall rules and `guacd` egress to SSH/RDP/VNC | Check the target machine before changing StackKit routes. |
+| Optional `dev-workbench` fails placement or startup | Confirm Linux `amd64` host, Standard compute profile and explicit Connect enrollment | Leave `dev` repositories untouched while diagnosing the optional add-on. |
+| Actions tab missing or workflows never execute | Expected behavior | Actions are disabled and no CI runner is installed with Dev. |
+
+### Migration and rollback limits
+
+- **No in-place downgrade across schema migrations:** Reinstalling an older Gitea or Forgejo container image cannot reverse a SQLite schema migration. Restore a pre-upgrade quiesced snapshot on a verified path instead.
+- **No automatic swap between Gitea and Forgejo:** Switching the `dev` alternative does not convert volumes or databases between the two apps.
+- **Rootless vs rootful layouts:** Do not point a rootful Gitea image at rootless StackKits volumes; the directory layouts are incompatible.
+
+## Check
+
+1. Record your CLI version and inspect container and HTTP route health using [Day-two operations](/stackkits/reference/day-2-operations) and the [Service status reference](/stackkits/reference/cli/status).
+2. Open `garden-sensors`, verify an older commit and issue still load, and push one small test commit over HTTPS from a real client. If `remote` is enabled, open and close one session to `desk-pc`.
+3. If data is missing or a database migration error appears, pause further upgrades, preserve the last known-good snapshot and check [Troubleshooting](/guides/stackkits/troubleshooting).
+
+[Day-two operations](/stackkits/reference/day-2-operations) · [Practice recovery](/guides/stackkits/use-cases/development/architecture/storage#recovery)
+
+[Technology](/guides/stackkits/use-cases/development/architecture) · [Dev](/guides/stackkits/use-cases/development)

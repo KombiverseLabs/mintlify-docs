@@ -1,0 +1,42 @@
+---
+title: "Networking"
+description: "Compare Roundcube's HTTPS-only footprint against Stalwart's published mail ports, fixed IPv4, reverse DNS, TLS-ALPN-01 passthrough and outbound relay."
+sidebarTitle: "Networking"
+icon: network-wired
+---
+
+## Components
+
+Networking is the sharpest boundary between Private Mail and Own Mail Server. Roundcube needs only a normal HTTPS web route and outbound connections to your external provider; Stalwart requires a dedicated Cloud node with direct public mail listeners, matching forward and reverse DNS, and a clean outbound SMTP path.
+
+| Boundary | Private Mail (`mail` / Roundcube) | Own Mail Server (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| Web route (HTTPS) | `https://mail.<domain>` → Traefik → HTTP `80` (`mail-internal`) | `https://mail-server.<domain>` → Traefik → HTTP `8080` (`mail-server-internal`) |
+| Published mail ports | **None** | TCP `25` (SMTP), `465` (SMTPS), `587` (Submission/STARTTLS), `993` (IMAPS), `4190` (ManageSieve) |
+| Certificate path | Standard kit HTTPS via Traefik | Web admin via Traefik; mail TLS via Let’s Encrypt **TLS-ALPN-01** (Traefik passes only `acme-tls/1` on TCP `443` to Stalwart) |
+| IP address requirement | Works behind home NAT or Cloud IP | **Fixed public IPv4 required**; IPv6-only refused so IPv4-only senders are not dropped |
+| Home kit eligibility | Supported (`local`, `remote-private`, `public`) | **Refused** (home kits publish outbound through an access fabric and lack direct-inbound MX IPv4 + TLS-ALPN-01 passthrough) |
+| Outbound traffic | Outbound IMAP (`993`/`143`) and SMTP (`465`/`587`) to your provider | Direct outbound SMTP (`25`) **or** optional verified TLS relay (`587` STARTTLS / `465` SSL) |
+| DNS & PTR records | **None** | Owner publishes `A`, `MX`, `SPF`, `DKIM`, `DMARC`, optional `SRV`, plus IPv4 `PTR` at server provider |
+
+### Autoconfig endpoints served by Roundcube
+
+After owner setup stores the IMAP and SMTP endpoints, `https://mail.<domain>` serves three secret-free device setup endpoints (all sent with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`):
+
+- `/mail/config-v1.1.xml?emailaddress=<address>` (and `/.well-known/autoconfig/mail/config-v1.1.xml`) — Mozilla autoconfig XML for Thunderbird and FairEmail reference.
+- `/mail.mobileconfig?email=<address>` — unsigned Apple configuration profile for iPhone, iPad and Mac.
+- `/autodiscover/autodiscover.xml` — Outlook POX autodiscover endpoint.
+
+Because mail apps query autoconfig under your external provider’s domain rather than your kit’s domain, DNS-based automatic discovery is out of scope for Private Mail; you open the profile link directly or copy the settings manually.
+
+### Managed IONOS Cloud notes and outbound port 25
+
+When Homelab provisions a kombify-managed IONOS Cloud mail node, it configures a reserved public IPv4, reverse DNS (`PTR`) via the IONOS DNS reverse-record API and a NIC firewall opening TCP `25`, `465`, `587`, `993`, `4190` and `443`. Whether outbound port `25` is open on a given cloud provider or managed node depends on live provider policy; if port `25` is blocked, add a verified TLS smarthost relay in setup and include the relay provider in your domain’s SPF record.
+
+## Check
+
+For Roundcube, confirm `https://mail.<domain>` loads over TLS and that the autoconfig endpoint returns your stored IMAP and SMTP hostnames without exposing any password. For Stalwart, verify external `A` and `PTR` lookups both match `mail-server.<domain>`, confirm TCP `25`, `465`, `587`, `993`, `4190` and `443` reach the Cloud node, and confirm the Let’s Encrypt certificate replaces the initial self-signed mail certificate before switching MX records.
+
+[DNS and server requirements](/guides/stackkits/use-cases/mail/dns) · [Clients](/guides/stackkits/use-cases/mail/architecture/interfaces)
+
+[Technology](/guides/stackkits/use-cases/mail/architecture) · [Mail](/guides/stackkits/use-cases/mail)

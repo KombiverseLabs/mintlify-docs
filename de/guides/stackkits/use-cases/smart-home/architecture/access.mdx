@@ -1,0 +1,39 @@
+---
+title: "Zugriff"
+description: "Wie Access Gate, TinyAuth, Pocket ID OIDC, lokale Home-Assistant-Konten und Haushalts-Grants zusammenspielen."
+sidebarTitle: "Zugriff"
+icon: lock
+---
+
+## Komponenten
+
+Smart Home trennt **den Zugang zur Route**, **die Anmeldung in Home Assistant**, **optionale Brücken-Oberflächen** und **Haushalts-Dashboards in kombify**. Prüfe jede Grenze einzeln.
+
+| Grenze | Was sie steuert | Wichtige Regeln &amp; Grenzen |
+| --- | --- | --- |
+| **Routen-Schutz (L2)** | Access Gate prüft die Routenrichtlinie; [TinyAuth](/de/stackkits/apps/tinyauth) erzwingt Forward-Auth auf geschützten Browser-Routen (`smart-home`, optional `zigbee` und `esphome`). | Die optionalen Oberflächen von Zigbee2MQTT und ESPHome haben keine eigene Benutzerverwaltung und werden deshalb über TinyAuth geschützt. |
+| **Pocket ID OIDC (`auth_oidc`)** | Gebündelter öffentlicher PKCE-Client (`stackkit-smart-home`, Callback `/auth/oidc/callback`, ohne Client-Secret), beschränkt auf die Pocket-ID-Gruppen `owners`, `admins` und `household`. | `admins` erhalten Administratorrechte in Home Assistant, `household` reguläre Benutzerrechte. OIDC legt vor der verifizierten Owner-Bindung keine Konten an, und automatisches Verknüpfen nach Benutzernamen ist deaktiviert. |
+| **Lokaler Home-Assistant-Login** | Eigene lokale Konten und das Owner-Flag (`is_owner`) von Home Assistant. | Bleibt neben OIDC immer verfügbar – die Startseite erzwingt keine OIDC-Weiterleitung. Bestehende lokale Konten und `configuration.yaml`-Dateien werden nie überschrieben oder automatisch zusammengeführt. |
+| **Haushalts-Grant in Cloud** | Aktive Berechtigung `homelab.app.smart-home` in kombify Cloud. | Steuert, wer verbundene Smart-Home-Werte auf Haushaltsdashboards sieht; Schlösser, Alarme und Abdeckungen bleiben reine Statusanzeigen. |
+| **Grant für vorhandene Instanz** | Eigene Freigabe zum Verwalten einer beobachteten `home-assistant-existing`-Instanz. | Das Verbinden startet im Status **beobachtet**; das Trennen entfernt niemals die ursprüngliche Installation oder ihre Konten. |
+
+### Owner-Bindung und Verwahrung von Zugangsdaten
+
+- Beim nativen Container-Rollout legt StackKits den Home-Assistant-Owner mit privaten, nur für den Owner lesbaren Zugangsdaten unter `.stackkit/setup/home-assistant-owner.json` an bzw. prüft ihn und bindet die signierte Pocket-ID-Identität an genau diesen Owner.
+- Das Setup setzt kein unbekanntes Passwort zurück, umgeht keine Mehrfaktor-Authentifizierung (MFA) und erzeugt für einen bereits eingerichteten Owner keine neuen Zugangsdaten.
+- MFA und zusätzliche Anmeldeprüfungen in Home Assistant bleiben manuelle Owner-Schritte.
+
+### Sitzungswiderruf und Hinweise zu nativen Apps
+
+- **Eine Änderung in Pocket ID beendet keine bereits aktive Home-Assistant-Sitzung sofort.** Rollenänderungen (z. B. das Herabstufen eines Admins auf `household`) greifen bei der nächsten verifizierten OIDC-Anmeldung. Für sofortigen Entzug müssen aktive Sitzungen und Refresh-Tokens direkt in Home Assistant widerrufen werden.
+- **Browser-SSO belegt noch nicht die native App-Anmeldung über TinyAuth.** Prüfe die Handy-App getrennt und behalte den Browser als verlässlichen Zugang.
+
+## Prüfung
+
+1. Bitte ein reguläres Haushaltsmitglied (Gruppe `household`), Home Assistant im eigenen Konto zu öffnen, und bestätige, dass freigegebene Ansichten ohne Admin-Einstellungen erscheinen.
+2. Wenn du jemandem den Zugriff entziehst, entferne die Person sowohl aus der Pocket-ID-Gruppe bzw. dem Haushalts-Grant **als auch** aus den aktiven Sitzungen in Home Assistant und prüfe, dass ein Neuladen scheitert.
+3. Prüfe auf gemeinsamen Wandbildschirmen, dass ein eigenes Haushaltsmitgliedskonto (niemals das Owner-Konto) angemeldet ist und Anwesenheits- sowie Sicherheitsregeln aus [Sicherheit im Smart Home](/de/guides/stackkits/use-cases/smart-home/safety) greifen.
+
+[Sicherheit im Smart Home](/de/guides/stackkits/use-cases/smart-home/safety) · [Aufgabe Zugriff](/de/guides/stackkits/use-cases/smart-home/home-assistant#ha-access) · [Agenten](/de/guides/stackkits/use-cases/smart-home/architecture/agents)
+
+[Technik](/de/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/de/guides/stackkits/use-cases/smart-home)

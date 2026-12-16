@@ -1,0 +1,42 @@
+---
+title: "Laufzeit"
+description: "Verstehe Abhängigkeiten von Home Assistant Container, Grenzen optionaler Add-ons, externe Appliances und die passende Host-Größe."
+sidebarTitle: "Laufzeit"
+icon: server
+---
+
+## Komponenten
+
+Unter **Standalone Compose** läuft **Home Assistant Container** als einzelner dauerhaft aktiver Container mit eigenem SQLite-Recorder in `/config` – es ist kein separater Datenbank- oder Cache-Container nötig. Optionale Erweiterungen (**Eclipse Mosquitto**, **Zigbee2MQTT** und **ESPHome**) starten nur, wenn du sie ausdrücklich auswählst.
+
+![Home Assistant Container läuft allein mit seinem persistenten Volume /config. Optionale Erweiterungen bleiben getrennt: Mosquitto tritt dem privaten Netz von Home Assistant nur mit home-assistant-link bei; Zigbee2MQTT benötigt einen echten USB-Stick unter /dev/zigbee, einen MQTT-Broker und geteilte Secret-Verwahrung; ESPHome läuft unabhängig für ESP32- und ESP8266-Firmware.](/images/guides/smart-home/de/smart-home-bridges.svg)
+
+| Dienst | Wann er läuft | Gesundheitsprüfung &amp; Speicher | Was du bei Problemen prüfst |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | Immer, wenn `smart-home` den Standard `home-assistant` nutzt | HTTP `/` auf internem Port `8123`; persistentes `/config` (`home-assistant-config`) | Prüfe Traefik-Route, `/config`-Mount und freien Speicherplatz vor einem Neustart. |
+| **Eclipse Mosquitto** | Nur bei Auswahl von `smart-home-mqtt` | Interne HTTP-Systree-Prüfung (`:8080`) + authentifiziertes MQTT (`:1883`); `/mosquitto/data` | Prüfe die lokale Verwahrung von `mqtt-password` und `home-assistant-link`, falls Home Assistant den Broker nicht erreicht. |
+| **Zigbee2MQTT** | Nur bei Auswahl von `smart-home-zigbee` | HTTP `/` auf internem Port `8080`; `/app/data` | Prüfe den physischen USB-Pfad (`/dev/zigbee`), die Erreichbarkeit des MQTT-Brokers und das geteilte Broker-Secret. |
+| **ESPHome** | Nur bei Auswahl von `smart-home-esphome` | HTTP `/` auf internem Port `6052`; `/config` (`esphome-config`) | Firmware-Builds erhöhen RAM- und CPU-Last kurzzeitig; prüfe freien Speicher bei Build-Abbrüchen. |
+| **HAOS / Vorhanden / Importiert** | Bei Wahl einer externen Alternative | Vertragsprüfung (`home-assistant-instance`); Gast/Host extern verwaltet | Diagnose direkt auf der externen Appliance oder dem Proxmox-Host; StackKits steuert diese Laufzeit nicht. |
+
+### Dimensionierung und Ressourcenbedarf
+
+Home Assistant läuft rund um die Uhr aktiv im Speicher. Plane ausreichend Reserve für die Kerndienste deines Kits sowie eventuelle optionale Brücken ein:
+
+| Komponente | Deklarierte Container-Reservierung / Limit | Rechenprofile | Hinweise |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | 512 MiB Reservierung · 2 GiB Limit | `low`, `standard`, `high` | Gemessener Leerlaufbedarf liegt bei ca. 420–440 MiB RAM auf kompakten 2-CPU-Hosts, bevor größere Verläufe oder Integrationen dazukommen. |
+| **Eclipse Mosquitto** | 32 MiB Reservierung · 128 MiB Limit | `low`, `standard`, `high` | Sehr schlanker Broker; die Persistenzdatei bewahrt Retained-Nachrichten über geordnete Neustarts hinweg. |
+| **Zigbee2MQTT** | 128 MiB Reservierung · 512 MiB Limit | `standard`, `high` | Erfordert einen echten USB-Funkstick am Host, der an den Workload durchgereicht wird. |
+| **ESPHome** | 256 MiB Reservierung · 2 GiB Limit | `standard`, `high` | Beim Kompilieren von Firmware für ESP32/ESP8266 entstehen vorübergehende Speicherspitzen. |
+| **Home Assistant OS VM** | Eigene Appliance-VM (mindestens 2 CPU-Kerne, 4 GiB RAM, 32 GiB Speicher) | `standard` | Größe und Betrieb liegen beim externen Bereitsteller (siehe [Home Assistant auf kombify](/de/guides/stackkits/home-assistant-os)). |
+
+Da `low`-Hosts knappen Arbeitsspeicher haben, gehören zusätzliche Brücken (`zigbee2mqtt`, `esphome`) und umfangreiche Integrationen auf `standard`- oder `high`-Hosts.
+
+## Prüfung
+
+Prüfe Container- und Routenzustand über die freigegebene [Status-Referenz](/de/stackkits/reference/cli/status) und den [Node Hub](/de/guides/stackkits/node-hub). Kontrolliere nach einem geplanten Neustart, ob ein harmloser virtueller [Schalter-Helfer](/de/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) seinen Zustand behält, statt echte Hardware zu schalten. Prüfe bei Mosquitto authentifiziertes Publish/Subscribe und die Ablehnung anonymer Clients getrennt – eine erfolgreiche HTTP-Prüfung allein beweist keine MQTT-Zustellung.
+
+[Anwendungen](/de/guides/stackkits/use-cases/smart-home/architecture/applications) · [OS-Kompatibilität](/de/stackkits/reference/os-compatibility)
+
+[Technik](/de/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/de/guides/stackkits/use-cases/smart-home)

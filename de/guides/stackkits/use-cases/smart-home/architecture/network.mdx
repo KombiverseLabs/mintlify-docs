@@ -1,0 +1,37 @@
+---
+title: "Netzwerk"
+description: "Wie Traefik Smart Home und optionale Erweiterungen per HTTPS routet, warum MQTT und notify.kombify privat bleiben und wo externe Instanzen erreichbar sind."
+sidebarTitle: "Netzwerk"
+icon: network-wired
+---
+
+## Komponenten
+
+Das lokale DNS löst die Hostnamen deines Kits auf dein [Basement Kit](/de/stackkits/kits/basement-kit) auf. [Traefik](/de/stackkits/apps/traefik) terminiert HTTPS (`TLS 1.2+`) und leitet Browser- sowie API-Verkehr an interne Container-Ports weiter, die nur auf Loopback gebunden sind. Ersetze `example.org` durch die Domain aus deinem [Node Hub](/de/guides/stackkits/node-hub). Eine lokale Adresse ist privat; für den Zugriff von unterwegs brauchst du eine separat eingerichtete Fernverbindung.
+
+![Traefik terminiert HTTPS auf deiner Heimdomain und leitet smart-home an Home Assistant auf Port 8123, optional smart-home-zigbee an Zigbee2MQTT auf Port 8080 und optional smart-home-esphome an ESPHome auf Port 6052 hinter Access Gate und TinyAuth weiter. Eclipse Mosquitto bleibt auf dem privaten MQTT-Port 1883 ohne HTTPS-Route. Optionales notify.kombify nutzt eine private Gateway-Brücke zum lokalen Node-Agent auf Port 18741. Externe HAOS-, vorhandene und importierte Instanzen behalten ihre eigene Adresse.](/images/guides/smart-home/de/smart-home-network.svg)
+
+| Ziel oder Pfad | Interner Port &amp; Protokoll | Freigabe &amp; Hinweise |
+| --- | --- | --- |
+| `https://smart-home.example.org` | HTTP `8123` (Home Assistant Container) | Haupt-Web-UI, REST (`/api`), WebSocket (`/api/websocket`), natives MCP (`/api/mcp`) und OIDC-Callback (`/auth/oidc/callback`). Lass `:8123` in Client-Adressen weg. |
+| `https://smart-home-zigbee.example.org` | HTTP `8080` (optionales Zigbee2MQTT) | Nur vorhanden, wenn `smart-home-zigbee` gewählt wurde. Geschützt durch Access Gate und TinyAuth. |
+| `https://smart-home-esphome.example.org` | HTTP `6052` (optionales ESPHome) | Nur vorhanden, wenn `smart-home-esphome` gewählt wurde. Geschützt durch Access Gate und TinyAuth. |
+| Privater MQTT-Listener | TCP `1883` (optionales Mosquitto) | Standardmäßig privat im internen Docker-Netz. Mit `home-assistant-link: true` tritt Mosquitto dem privaten Netz von Home Assistant bei, ohne TCP `1883` im LAN zu veröffentlichen. Ein LAN-Listener ist eine eigene Einstellung. **HTTPS-Routen verschlüsseln keinen MQTT-Verkehr.** |
+| Optional: `notify.kombify`-Brücke | Privates Host-Gateway TCP `18741` | Nur aktiv bei `kombify-notify: true`. Bindet ausschließlich die private Container-Gateway-Adresse (nie Wildcard oder öffentlich) mit lokalem Bearer-Token. |
+| Externes HAOS / vorhanden / importiert | Eigene gebundene Adresse der Instanz | Veröffentlicht keine StackKits-Proxy-Route und nutzt niemals `smart-home.<domain>`. |
+
+### Lokale Erkennung und Netzwerkgrenzen
+
+- Home Assistant Container vertraut über die generierte Basiskonfiguration den `X-Forwarded-*`-Headern von Traefik und setzt `external_url`, sobald der Zielhost bekannt ist.
+- Automatische lokale Geräteerkennung (mDNS/LAN-Discovery) und physische USB-Funksticks benötigen das lokale Host-Netz eines [Basement Kit](/de/stackkits/kits/basement-kit); ein [Cloud Kit](/de/stackkits/kits/cloud-kit) erreicht keine Geräte im Heim-LAN.
+- Ein anderes Compose-Projekt darf keinen `mosquitto`-Hostnamen annehmen, solange keine zugelassene Netzwerkverknüpfung besteht.
+
+## Prüfung
+
+1. Öffne deine Smart-Home-HTTPS-Adresse im Heim-WLAN im Browser. Stoppe sofort bei jeder Zertifikatswarnung und prüfe [Geräte-DNS und lokales Vertrauen](/de/guides/stackkits/daily-use#vom-smartphone-oder-einem-anderen-computer-nutzen).
+2. Prüfe aktive Routen und HTTP-Zustand über die freigegebene [Status-Referenz](/de/stackkits/reference/cli/status) und vergleiche die Route mit der Adresse in Browser oder App.
+3. Stelle sicher, dass beim Öffnen von `smart-home.<domain>` weder der rohe Port `8123` noch der private MQTT-Port `1883` öffentlich erreichbar sind.
+
+[Clients &amp; Adressen](/de/guides/stackkits/use-cases/smart-home/architecture/interfaces) · [Zugriffsgrenzen](/de/guides/stackkits/use-cases/smart-home/architecture/access)
+
+[Technik](/de/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/de/guides/stackkits/use-cases/smart-home)
