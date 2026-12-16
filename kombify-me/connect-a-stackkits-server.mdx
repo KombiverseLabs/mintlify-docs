@@ -1,56 +1,78 @@
 ---
 title: "Use an address with a StackKits server"
-description: "What a StackKits server needs before you can configure kombify.me reach"
+description: "How Basement Kit sets up automatic kombify.me remote access, own domains, and explicit local-only mode"
 sidebarTitle: "StackKits server"
 icon: "server"
 ---
 
-A StackKits server works on its own. By default across all kits, `remote-private`
-access uses a `*.kombify.me` zone or your own domain secured by TLS certificate,
-Pocket ID identity, passkey and enrolled device with zero VPN app needed. If you
-explicitly choose the optional `local-only` (`lab.home`) zone, your devices use
-the local resolver and the homelab CA; that zone cannot be published through the
-reach connector, so use an optional private VPN add-on if you want to keep
-`lab.home`.
+Remote access is the default for every Basement Kit homelab. A fresh install
+without an explicit domain automatically registers a `<base>.kombify.me`
+address at kombify Me using your owner email (no kombify account required),
+waits for you to open and confirm the verification link in your inbox, enables tunnel-mode
+reach, waits until verified HTTPS is live, and prints a one-time Owner passkey
+link. Local names remain usable at home alongside remote names.
 
-## Choose the name before initializing a new kit
+## How the default chain works
 
-For kombify.me reach on a home server, you need an already allocated
-`<base>.kombify.me` installation zone and its matching `kbi_` Me registration
-key. Choose that zone before initializing the kit so the identity host is
-`id.<base>.kombify.me`. The shared parent `kombify.me` is not an allocated zone.
-This differs from the flat `{base}-{app}.kombify.me` names in the
-[standalone address guide](/kombify-me/get-your-first-address).
+When you run the Basement Kit installer or [initialize Basement Kit](/stackkits/reference/cli/init) without
+`--domain` and without `--local-only`:
 
-<Note>
-  The installer check for a registration staged before Init is not yet a
-  released install path. Its scope is to verify and use an existing
-  registration on a fresh Basement install without an explicit domain. It
-  does not add automatic registration from kombify Cloud or change the address
-  of an existing installation.
-</Note>
+1. [Reach registration enrollment](/stackkits/reference/cli/reach#stackkit-reach-registration) generates an Ed25519 keypair for this
+   homelab, signs a single-use challenge from kombify Me (`POST /auth/challenge`
+   -> `POST /auth/register`) with your owner email, and saves the Ed25519 key
+   and `kbi_` key `0600` in Owner custody. A
+   second homelab or a reinstall with the same owner email uses the same flow
+   with a fresh Ed25519 key and its own email confirmation (up to the
+   account's enrollment cap).
+2. You open the verification link sent to your email and confirm. The installer
+   polls `GET /auth/me` until `enrollment.status` becomes `active`, then
+   allocates `<base>.kombify.me` via `POST /subdomains/auto-register` and
+   records the homelab's sign-in origin before passkeys exist. Passkeys bind to
+   the sign-in host, so changing the identity hostname later requires new
+   passkey enrollment.
+3. After [applying the StackKit](/stackkits/reference/cli/apply), the installer enables tunnel-mode reach
+   ([reach enable](/stackkits/reference/cli/reach#stackkit-reach-enable)) and waits until verified HTTPS
+   responds on the new address before printing your Hub and one-time Owner
+   passkey link.
 
-[The connect command](/stackkits/reference/cli/connect) installs and pairs Guard
-so you can see your server's state in kombify Cloud. It does not allocate a Me
-registration, rewrite your identity host or enable remote reach. If you already
-use `lab.home`, do not treat a reinstall or pairing as a migration: changing
-the identity hostname requires new passkey enrollment.
+User-tier services are reachable privately away from home (`remote-private`,
+identity- and device-bound through the Access Gate remote listener). Privileged
+routes (server and identity administration, secrets, vault, recovery) remain
+LAN-bound unless you explicitly opt in.
 
-## Enable reach on a home server with an allocated zone
+**No silent fallback to `lab.home`.** If verification does not arrive, kombify
+Me is unreachable, or the run is non-interactive without a verified registration
+in custody, setup stops with two clear ways forward: finish verification and
+re-run to resume (or stage a registration / pass `--domain`), or choose
+local-only mode explicitly with `--local-only` (`STACKKIT_LOCAL_ONLY=1`).
 
-Apply the Basement Kit with that exact zone first. Then work in the kit
-workspace on the server:
+## Explicit local-only mode (`lab.home`)
 
-1. [Store the registration](/stackkits/reference/cli/reach#stackkit-reach-registration-set).
-   Pass the allocated base label and the path to a private file containing the
-   matching key. This saves the key in local Owner custody; it does not allocate
-   a name.
-2. [Enable reach](/stackkits/reference/cli/reach#stackkit-reach-enable) as root
+If you explicitly choose `--local-only` (or `STACKKIT_LOCAL_ONLY=1`), nothing
+leaves your LAN: no outbound Me registration, no tunnel, and no remote reach
+path. Services run on `*.lab.home` with the local resolver and Owner CA.
+`lab.home` cannot be published through the reach connector; use private VPN
+access if you want to keep a local-only homelab reachable away from home.
+
+## Manual CLI staging and reach controls
+
+For automated or non-interactive CLI setups where you manage the steps yourself:
+
+1. [Enroll or stage the registration](/stackkits/reference/cli/reach#stackkit-reach-registration)
+   using the enrollment flow or by staging an existing key file in Owner custody.
+2. [Initialize](/stackkits/reference/cli/init), [generate](/stackkits/reference/cli/generate),
+   and [apply](/stackkits/reference/cli/apply) Basement Kit.
+3. [Enable reach](/stackkits/reference/cli/reach#stackkit-reach-enable) as root
    with `--kombify-me`. This starts the tunnel to the kit's remote listener,
    where remote access checks still apply.
-3. [Check reach status](/stackkits/reference/cli/reach#stackkit-reach-status),
-   then test the printed HTTPS address from the network you want to use.
+4. [Check reach status](/stackkits/reference/cli/reach#stackkit-reach-status),
+   then open the printed HTTPS address once verified HTTPS is live.
 
-Cloud Kit uses its public edge, not this Basement Kit connector. See the
+[The connect command](/stackkits/reference/cli/connect) installs and pairs Guard
+so you can see your server's state in kombify Cloud. It does not change your
+existing homelab address or expose additional routes. If you already use
+`lab.home`, do not treat a reinstall or pairing as a migration: changing the
+identity hostname requires new passkey enrollment. Cloud Kit uses its public
+edge rather than this Basement Kit connector. See the
 [reach command reference](/stackkits/reference/cli/reach) for other tunnel
 options and how to disable reach.

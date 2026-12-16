@@ -4,8 +4,8 @@ description: "Select optional kit use cases. Reference for the stackkit use-case
 sidebarTitle: "use-cases"
 generated: true
 generated_by: "stackkit docs emit-cli-reference"
-content_hash: "sha256:3824186e3530255675e20526dc42ae3b01b30d4e0bf31e2456ba0ffb4a270c26"
-source_hash: "2ada2a94e461e585775977624a7b28d0861403b7"
+content_hash: "sha256:0f7690c5c42d6ba0cda1df12f5aa051fb958fd31ba3ccbdf3b480dcbef5b5b5b"
+source_hash: "88a65f49539a016ba6e957a211bb5991c92677be"
 ---
 Select optional kit use cases.
 
@@ -13,7 +13,7 @@ Select optional kit use cases.
 stackkit use-cases [flags]
 ```
 
-Subcommands: [`stackkit use-cases add`](#stackkit-use-cases-add), [`stackkit use-cases configure`](#stackkit-use-cases-configure), [`stackkit use-cases pick`](#stackkit-use-cases-pick), [`stackkit use-cases upgrade`](#stackkit-use-cases-upgrade)
+Subcommands: [`stackkit use-cases add`](#stackkit-use-cases-add), [`stackkit use-cases configure`](#stackkit-use-cases-configure), [`stackkit use-cases inspect-update`](#stackkit-use-cases-inspect-update), [`stackkit use-cases list`](#stackkit-use-cases-list), [`stackkit use-cases observe-release`](#stackkit-use-cases-observe-release), [`stackkit use-cases pick`](#stackkit-use-cases-pick), [`stackkit use-cases platform`](#stackkit-use-cases-platform), [`stackkit use-cases upgrade`](#stackkit-use-cases-upgrade)
 
 ## stackkit use-cases add
 
@@ -65,6 +65,57 @@ stackkit use-cases configure <slug> [flags]
 | `--setting` | stringArray | — | Public setting key=JSON; repeat to merge named settings |
 | `--storage-profile` | string | — | Catalog module storage profile; omission retains selection |
 
+## stackkit use-cases inspect-update
+
+Check the installed application before proposing an update.
+
+Read a managed application's applied plan, owner intent, recovery prerequisites and running image. This local observation does not select a target, authorize an update or start a service.
+
+```bash
+stackkit use-cases inspect-update <slug> [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emit the installed application observation as JSON |
+
+## stackkit use-cases list
+
+Compare recommended applications, alternatives and optional add-ons.
+
+Read the bundled catalog without inspecting a host or changing a StackSpec. Recommendations follow each workload's default. Kit policy filters workloads. Resolve and verify a particular selection separately to check its prerequisites.
+
+```bash
+stackkit use-cases list [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Print the use-case catalog choices as JSON |
+| `--kit` | string | — | Filter by basement-kit, cloud-kit or modern-homelab |
+
+**Examples**
+
+```bash
+stackkit use-cases list --kit basement-kit
+stackkit use-cases list --json
+```
+
+## stackkit use-cases observe-release
+
+Check the running application after a managed update reply was lost.
+
+Read the latest owner-signed operation for a tested application release by its exact capability digest. Check the applied plan, Compose image, running container, platform manifest and health. An unresolved result leaves recovery on hold. This command never starts, updates or rolls back an application.
+
+```bash
+stackkit use-cases observe-release <slug> [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--capability-sha256` | string | — | **Required.** Digest of the original signed capability file, including its exact encoding |
+| `--json` | bool | — | Emit the release observation as JSON |
+
 ## stackkit use-cases pick
 
 Interactively select optional use cases.
@@ -104,6 +155,18 @@ stackkit use-cases pick --kit basement-kit --print
 stackkit use-cases pick --kit cloud-kit --inventory inventory.yaml --node cloud-node --print
 ```
 
+## stackkit use-cases platform
+
+Print the embedded Layer 1/2 platform catalog as JSON.
+
+```bash
+stackkit use-cases platform [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--kit` | string | — | Limit platform services to this kit |
+
 ## stackkit use-cases upgrade
 
 Move one application to a newer release of its entry image, keeping its prior data for a rollback.
@@ -112,7 +175,7 @@ Move one selected application to a newer release of its entry image, without tou
 
 The command stops only that application, copies each of its governed volumes into a retained volume, reads the copy back as a file-tree digest, records an owner-signed checkpoint and selects the target release. The application stays stopped until generate and apply start the target release.
 
-`--apply` runs the whole update on this node: checkpoint, generate, apply and live verify. When generate, apply or verify fails, it rolls back to the prior release and data, applies again and finalizes that rollback. With `--json` the result names update_outcome (updated, rolled_back, rollback_failed or refused), reason_code and the prior and target version and digest.
+`--apply` gives checkpoint, generate, apply and live verify 20 of the command's 30 minutes. On a confirmed failure it rolls back to the prior release and data, applies again and finalizes that rollback. On cancellation or timeout, check `--status` and confirm the interrupted work has stopped before choosing `--rollback` &lt;operation-id&gt; `--apply` `--owner-approve`. With `--json` the result names update_outcome (updated, rolled_back, rollback_failed or refused), reason_code and the prior and target version and digest.
 
 `--rollback` &lt;operation-id&gt; stops the application again, verifies the retained copy, copies it back, proves the live data equals the checkpoint and selects the prior release; the next apply starts the prior release on exactly that data, and data written since the checkpoint is discarded. Rolling back a checkpoint that never completed releases it and restarts the unchanged application. With `--apply` the rollback runs to its end on this node: generate, apply and live verify start the prior release, and the rollback is finalized; a rollback whose data is already restored only converges and finalizes. With `--json` the result is the same stackkit.application-update-result/v1 (update_outcome rolled_back, reason_code rollback_requested, or rollback_failed). While an operation is open, apply starts only the release it expects (or a later StackKits default that supersedes it); without one, apply refuses every move to an earlier release. `--finalize` &lt;operation-id&gt; removes the retained data once the change is accepted (or after the rollback was applied). A new forward change of the same application accepts the release it moves from: an open, completed checkpoint whose target release is applied is finalized under the same lock, after the new change is admitted and before its own checkpoint starts. `--rollback` and `--finalize` take the use case slug as an optional expectation and refuse a record of another use case. `--status` reads a record.
 
@@ -126,6 +189,7 @@ stackkit use-cases upgrade [slug] [flags]
 | --- | --- | --- | --- |
 | `--accept-untested` | bool | — | Accept a release the catalog has not tested (inside the module's release track only) |
 | `--apply` | bool | — | Run checkpoint, generate, apply and live verify, rolling back automatically on failure; with `--rollback`, run the rollback to its finalized end |
+| `--automatic` | bool | — | Apply a new tested in-track update with a signed Homelab deadline and installed manifest digest. Requires `--apply`, `--digest` and `--capability`. Excludes `--owner-approve`, `--accept-untested` and `--operation-id` |
 | `--capability` | string | — | Homelab application-release.update capability file; required on a Homelab-managed node |
 | `--digest` | string | — | Exact sha256 manifest digest of the `--to` release; required for a release outside the catalog |
 | `--expected-spec-hash` | string | — | Require the current canonical spec hash |
