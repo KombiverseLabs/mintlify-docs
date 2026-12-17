@@ -66,7 +66,7 @@ export function validateCatalog(document, tag) {
   if (!Array.isArray(document.catalog.useCases)) throw new Error('catalog.useCases must be an array')
   sortedUnique(document.catalog.useCases.map(item => item.id), 'catalog use-case IDs')
   for (const useCase of document.catalog.useCases) {
-    keys(useCase, ['id', 'title', 'description', 'components', 'computeTiers', 'settings', 'capabilities', 'docs', 'workloadRef', 'defaultAlternative', 'alternatives', 'addOns', 'bundles', 'mainUseCase'], `useCase ${useCase.id ?? '?'}`)
+    keys(useCase, ['id', 'title', 'description', 'components', 'computeTiers', 'settings', 'capabilities', 'docs', 'workloadRef', 'defaultAlternative', 'alternatives', 'addOns', 'bundles', 'mainUseCase', 'templates', 'firstSteps'], `useCase ${useCase.id ?? '?'}`)
     string(useCase.id, 'useCase.id', /^[a-z][a-z0-9-]+$/)
     string(useCase.title, `${useCase.id}.title`)
     string(useCase.description, `${useCase.id}.description`)
@@ -89,12 +89,67 @@ export function validateCatalog(document, tag) {
     if (useCase.workloadRef !== undefined) string(useCase.workloadRef, `${useCase.id}.workloadRef`, CONTRACT_ID)
     if (useCase.defaultAlternative !== undefined || useCase.alternatives !== undefined) validateAlternatives(useCase, `useCase ${useCase.id}`)
     if (useCase.mainUseCase !== undefined) validateMainUseCase(useCase.mainUseCase, `${useCase.id}.mainUseCase`)
+    validateStarts(useCase)
   }
   validateKitCores(document.catalog.kitCores)
   return document
 }
 
 const CONTRACT_ID = /^[a-z][a-z0-9-]+$/
+
+function validateCopy(value, label) {
+  keys(value, ['de', 'en'], label)
+  string(value.de, `${label}.de`)
+  string(value.en, `${label}.en`)
+}
+
+/**
+ * StackKits v0.63.9 (internal/usecasecatalog Template and FirstStep, the
+ * projections of foundation.#UseCaseTemplate and #UseCaseFirstStep) adds
+ * ready-made starts and the first steps after a rollout to a use case. The
+ * use-case page renders their English label and summary; settings, kinds,
+ * completion predicates and import sources stay unrendered internals.
+ */
+function validateStarts(useCase) {
+  const label = `useCase ${useCase.id}`
+  const stepIds = new Set()
+  if (useCase.firstSteps !== undefined) {
+    if (!Array.isArray(useCase.firstSteps) || useCase.firstSteps.length === 0) throw new Error(`${label}.firstSteps must be non-empty`)
+    for (const step of useCase.firstSteps) {
+      keys(step, ['id', 'kind', 'label', 'summary', 'alternatives', 'agent', 'optional', 'completion', 'source'], `${label}.firstSteps`)
+      string(step.id, `${label}.firstSteps.id`, CONTRACT_ID)
+      if (stepIds.has(step.id)) throw new Error(`${label}.firstSteps contains duplicate ${step.id}`)
+      stepIds.add(step.id)
+      string(step.kind, `${label}.firstSteps.kind`, /^[a-z][a-z0-9_]+$/)
+      validateCopy(step.label, `${label}.firstSteps.label`)
+      validateCopy(step.summary, `${label}.firstSteps.summary`)
+      if (!Array.isArray(step.alternatives) || step.alternatives.length === 0) throw new Error(`${label}.firstSteps.alternatives must be non-empty`)
+      for (const alternative of step.alternatives) string(alternative, `${label}.firstSteps.alternatives entry`, CONTRACT_ID)
+      if (typeof step.agent !== 'boolean' || typeof step.optional !== 'boolean') throw new Error(`${label}.firstSteps agent and optional must be boolean`)
+      string(step.completion, `${label}.firstSteps.completion`, CONTRACT_ID)
+      if (step.source !== undefined) string(step.source, `${label}.firstSteps.source`, CONTRACT_ID)
+    }
+  }
+  if (useCase.templates !== undefined) {
+    if (!Array.isArray(useCase.templates) || useCase.templates.length === 0) throw new Error(`${label}.templates must be non-empty`)
+    const templateIds = new Set()
+    for (const template of useCase.templates) {
+      keys(template, ['id', 'label', 'summary', 'alternative', 'settings', 'firstSteps', 'recommended'], `${label}.templates`)
+      string(template.id, `${label}.templates.id`, CONTRACT_ID)
+      if (templateIds.has(template.id)) throw new Error(`${label}.templates contains duplicate ${template.id}`)
+      templateIds.add(template.id)
+      validateCopy(template.label, `${label}.templates.label`)
+      validateCopy(template.summary, `${label}.templates.summary`)
+      string(template.alternative, `${label}.templates.alternative`, CONTRACT_ID)
+      if (template.settings !== undefined && (!template.settings || typeof template.settings !== 'object' || Array.isArray(template.settings))) throw new Error(`${label}.templates.settings must be an object`)
+      if (template.recommended !== undefined && typeof template.recommended !== 'boolean') throw new Error(`${label}.templates.recommended must be boolean`)
+      for (const step of template.firstSteps ?? []) {
+        if (!stepIds.has(step)) throw new Error(`${label}.templates.firstSteps names undeclared step ${step}`)
+      }
+    }
+  }
+}
+
 // `install` is admitted by the Architecture v2 workload; `recorded` is kept as the owner's target preference for a later release.
 const REALIZATIONS = ['install', 'recorded']
 
@@ -876,6 +931,20 @@ function renderUseCase(useCase, redirects, pageExists = () => true) {
     // A release may carry no display name (name === id); show those as the StackSpec IDs they are.
     const label = alternative => (alternative.name === alternative.id ? `\`${md(alternative.id)}\`` : md(alternative.name))
     section += `Alternatives: ${useCase.alternatives.map(label).join(', ')}\n\n`
+  }
+  if ((useCase.templates ?? []).length > 0) {
+    section += 'Ready-made starts:\n\n'
+    for (const template of useCase.templates) {
+      section += `- **${md(template.label.en)}**${template.recommended ? ' (recommended)' : ''}: ${md(template.summary.en)}\n`
+    }
+    section += '\n'
+  }
+  if ((useCase.firstSteps ?? []).length > 0) {
+    section += 'First steps after the rollout:\n\n'
+    for (const step of useCase.firstSteps) {
+      section += `- **${md(step.label.en)}**: ${md(step.summary.en)}\n`
+    }
+    section += '\n'
   }
   return section
 }
