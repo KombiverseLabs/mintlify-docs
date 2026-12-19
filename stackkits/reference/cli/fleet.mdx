@@ -4,8 +4,8 @@ description: "Admit and join member hosts of one StackInstance. Reference for th
 sidebarTitle: "fleet"
 generated: true
 generated_by: "stackkit docs emit-cli-reference"
-content_hash: "sha256:894f9b92c265392ca7cdbf72b7e4f16886c1e2092b88f8f6aa084b0ea2a5bc10"
-source_hash: "56ab0e9ca31bde6c67d8be0c532cdde6bb111091"
+content_hash: "sha256:d83e1cc4925345990627395e0ead12b02279492aa74c9e00edc55d860fe3ded1"
+source_hash: "025927d0f1f8b050f33f7b08e4ff4ff16e60065d"
 ---
 Admit and join member hosts of one StackInstance.
 
@@ -15,11 +15,13 @@ The Home owner on the Foundation Node signs a member admission for one enabled n
 
 Join also generates a member evidence key and writes one request file. The Home owner certifies it with certify-member-key; after import-member-key the member applies and verifies only its own Site/node/channel tuple and signs that evidence with the certified key.
 
+The Foundation Node pins the first key it certifies for a member node and refuses any other key until revoke-member-key revoked it; a replacement then needs the Owner's passkey, and a revoked key is never trusted again. A joined member moves to a newer admission of its own tuple with update-plan.
+
 ```bash
 stackkit fleet [flags]
 ```
 
-Subcommands: [`stackkit fleet admit-member`](#stackkit-fleet-admit-member), [`stackkit fleet certify-member-key`](#stackkit-fleet-certify-member-key), [`stackkit fleet import-member-key`](#stackkit-fleet-import-member-key), [`stackkit fleet join`](#stackkit-fleet-join)
+Subcommands: [`stackkit fleet admit-member`](#stackkit-fleet-admit-member), [`stackkit fleet certify-member-key`](#stackkit-fleet-certify-member-key), [`stackkit fleet import-member-key`](#stackkit-fleet-import-member-key), [`stackkit fleet join`](#stackkit-fleet-join), [`stackkit fleet revoke-member-key`](#stackkit-fleet-revoke-member-key), [`stackkit fleet update-plan`](#stackkit-fleet-update-plan)
 
 ## stackkit fleet admit-member
 
@@ -50,6 +52,8 @@ Owner-certify a joined member's evidence key for its own tuple.
 Certify the member evidence key a joined member generated at join.
 
 The certificate lets the member sign Apply and Verify evidence for its own Site/node/execution-channel tuple and nothing else: no enrollment, identity signing, credential issuance, ControlAuthority, or Owner authority. The Foundation Node records every certificate it issues and from then on leaves that member's local runtime targets to the member.
+
+The first certified key of a member node is pinned (pinned-first-contact); the same key is certified again for a new plan, any other key is refused with member_key_pinned. After revoke-member-key, a new key is certified only when the Owner approves "Replace the key of &lt;node&gt;" with a passkey in the Hub (pinned-owner-confirmed); a revoked key is refused with member_revoked.
 
 ```bash
 stackkit fleet certify-member-key <request-file> [flags]
@@ -100,5 +104,49 @@ stackkit fleet join <admission-file> [flags]
 ```bash
 # On the Cloud host, in an empty deployment directory
 stackkit fleet join member-admission.json --home-key-id <homeKeyId>
+```
+
+## stackkit fleet revoke-member-key
+
+Revoke a Cloud member's evidence key on the Foundation Node.
+
+End the Foundation Node's trust in a member node's evidence key.
+
+The key pin moves to revoked, the member's inter-site link is closed at once (its peer set is flushed and its lease cleared) and its joined server entry is removed, so Home refuses that key for certification, its identity state reads and the link from then on. A revoked key is never trusted again; a new key needs the Owner's passkey when it is certified. The member stays the executor of its own runtime targets. When the link cannot be closed the key stays revoked and the command fails; running it again closes the link, completes an interrupted revocation and reports already-revoked.
+
+The pin and the joined server registry are Home-local files: restoring the Foundation Node from a backup taken before a revocation brings the revoked key back, so run revoke-member-key again after such a restore.
+
+```bash
+stackkit fleet revoke-member-key [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--node` | string | — | Member node ID whose key pin is revoked |
+
+**Examples**
+
+```bash
+# On the Foundation Node
+stackkit fleet revoke-member-key --node cloud-edge
+```
+
+## stackkit fleet update-plan
+
+Move this joined member to a newer admission of its own tuple.
+
+Replace this member's plan with a newer Owner-signed admission.
+
+The admission must be signed by the pinned Home key, lie inside its join window, name the same StackInstance, member and authority tuple and Inventory format, and be issued after the admission this member holds. The member recompiles the admitted plan, replaces the StackSpec (compare-and-swap against the held admission), the Inventory, and its custody last, and writes a new member evidence key request for the Foundation Node to certify.
+
+```bash
+stackkit fleet update-plan <admission-file> [flags]
+```
+
+**Examples**
+
+```bash
+# On the Foundation Node: stackkit fleet admit-member --node cloud-edge On the Cloud host, with the new admission
+stackkit fleet update-plan member-admission.json
 ```
 

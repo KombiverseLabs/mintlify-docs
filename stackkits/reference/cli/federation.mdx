@@ -4,8 +4,8 @@ description: "Manage local Federation binding evidence. Reference for the stackk
 sidebarTitle: "federation"
 generated: true
 generated_by: "stackkit docs emit-cli-reference"
-content_hash: "sha256:894f9b92c265392ca7cdbf72b7e4f16886c1e2092b88f8f6aa084b0ea2a5bc10"
-source_hash: "56ab0e9ca31bde6c67d8be0c532cdde6bb111091"
+content_hash: "sha256:d83e1cc4925345990627395e0ead12b02279492aa74c9e00edc55d860fe3ded1"
+source_hash: "025927d0f1f8b050f33f7b08e4ff4ff16e60065d"
 ---
 Manage local Federation binding evidence.
 
@@ -112,17 +112,19 @@ stackkit federation control withdraw [flags]
 
 ## stackkit federation link
 
-Bind and stop the local portion of an external Federation fabric.
+Key, bind, lease and remove this node's half of the inter-site link.
 
 ```bash
 stackkit federation link [flags]
 ```
 
-Subcommands: [`stackkit federation link bind`](#stackkit-federation-link-bind), [`stackkit federation link stop`](#stackkit-federation-link-stop)
+Subcommands: [`stackkit federation link bind`](#stackkit-federation-link-bind), [`stackkit federation link key`](#stackkit-federation-link-key), [`stackkit federation link lease`](#stackkit-federation-link-lease), [`stackkit federation link remove`](#stackkit-federation-link-remove)
 
 ### stackkit federation link bind
 
-Adopt external WireGuard handles into local Owner custody.
+Verify the peer's link key statement and bind the link.
+
+Verify the peer node's signed link key statement against the binding in this node's Inventory and write the link custody. Home verifies the Cloud's statement against the member key it pinned for that node and needs the Cloud's endpoint (`--peer-endpoint` IPv4:51820); the Cloud verifies Home's statement against the Owner key it pinned at join and takes no endpoint. A different peer key than the one bound is refused unless Home revoked the bound member key. The link comes up on the next apply once a lease from Home is installed.
 
 ```bash
 stackkit federation link bind [flags]
@@ -130,17 +132,75 @@ stackkit federation link bind [flags]
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--file` | string | — | External fabric custody JSON; contains no private keys |
+| `--peer-endpoint` | string | — | The Cloud's IPv4:51820 endpoint (Home only) |
+| `--peer-statement` | string | — | Workspace-confined file holding the peer's signed link key statement |
 
-### stackkit federation link stop
+### stackkit federation link key
 
-Stop the adopted interface without deleting the external fabric.
+Make this node's link key and write its signed statement.
+
+Create this node's WireGuard link key when it has none and write its signed link key statement for the peer node. The private key stays in a 0600 file in link custody; the statement carries only the public key. Home signs with the Owner key and names both tunnel addresses (the two host addresses of one /30 inside 198.18.0.0/15); the Cloud signs with its member key and takes no addresses. Running it again keeps the key and issues a fresh statement.
 
 ```bash
-stackkit federation link stop [flags]
+stackkit federation link key [flags]
 ```
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--fabric-ref` | string | — | Exact adopted opaque fabric reference |
+| `--cloud-address` | string | — | The Cloud's tunnel address (Home only) |
+| `--home-address` | string | — | Home's tunnel address (Home only) |
+| `--out` | string | — | Workspace-confined file for the signed link key statement |
+
+### stackkit federation link lease
+
+Sign and install the lease that keeps the inter-site link open.
+
+```bash
+stackkit federation link lease [flags]
+```
+
+Subcommands: [`stackkit federation link lease install`](#stackkit-federation-link-lease-install), [`stackkit federation link lease sign`](#stackkit-federation-link-lease-sign)
+
+#### stackkit federation link lease install
+
+Install Home's link lease on this node.
+
+Verify Home's signed link lease against the link custody and install it: the lease must be signed by the pinned Home key, name this node's binding, be newer than the installed lease and have at least 60 seconds left. On Home the member key of the Cloud must still be pinned. When the link's firewall table exists, the peer is admitted again with the lease's timeout and read back; before the first apply the lease waits in custody for it. A failed install changes nothing; ask Home for a new lease.
+
+```bash
+stackkit federation link lease install [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--lease` | string | — | Workspace-confined file holding Home's signed link lease |
+
+#### stackkit federation link lease sign
+
+Sign a link lease on Home.
+
+Sign a lease for the bound inter-site link with the Home Owner key. The lease keeps the Cloud admitted in both kernels until it ends, at most 24 hours. Home signs only while the member key it pinned for the Cloud node is not revoked and is still the key the link was bound with. Install the lease on both nodes with 'stackkit federation link lease install'.
+
+```bash
+stackkit federation link lease sign [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--out` | string | — | Workspace-confined file for the signed link lease |
+| `--valid-for` | duration | `24h0m0s` | Lease duration, from 2m to 24h |
+
+### stackkit federation link remove
+
+Delete this node's half of the inter-site link.
+
+Delete the link interface, its nft table, the link custody, the statement and every link key of the fabric, then read back that none is left. Removing a link that is already gone succeeds and reports alreadyAbsent.
+
+```bash
+stackkit federation link remove [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--fabric-ref` | string | — | The link's fabric reference |
 
