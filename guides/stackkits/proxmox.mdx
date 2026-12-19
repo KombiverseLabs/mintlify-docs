@@ -6,11 +6,11 @@ icon: "server"
 ---
 
 <Warning>
-Proxmox VE support is in development. The
-[OS compatibility](/stackkits/reference/os-compatibility) page points to the
-hypervisor rollouts and their evidence per release. At the current release the
-Proxmox rollout has no verified lifecycle run, so treat this path as preview
-scope.
+Proxmox VE support is implemented, but its verified grade is still pending.
+The [OS compatibility](/stackkits/reference/os-compatibility) page points to
+the hypervisor rollouts and their evidence per release. At the current release
+the Proxmox rollout has no verified lifecycle run, so treat this path as
+preview scope.
 </Warning>
 
 Proxmox VE is a hypervisor you already own. kombify does not rent, bill or
@@ -44,10 +44,17 @@ image of a guest that already exists.
 ## What you need
 
 - A Proxmox VE installation you can administer.
-- Storage on the node that is active and allows images, imports and snippets.
+- Storage on the node that is active. Guest disks and the staging storage are
+  separate: disk storage holds guest images (for example `local-lvm`, ZFS,
+  Ceph or directory storage), while the local staging storage holds imports
+  and snippets. The automatic pre-bootstrap described below enables the
+  `import`, `snippets` and `vztmpl` content types on the local staging
+  storage without removing existing content.
 - An active LAN bridge for the guest.
-- An API token for the node. It is stored on the node in a protected file, and
-  the Guard reads it locally. Homelab does not store your Proxmox credentials.
+- Administrator access in the Proxmox host shell. Connecting the node creates
+  a narrowly scoped Proxmox API token on the node itself; it is stored in a
+  protected file, the Guard reads it locally, and Homelab never stores your
+  Proxmox credentials.
 
 ## The steps in the wizard
 
@@ -55,15 +62,33 @@ image of a guest that already exists.
    hypervisor** system. The standard Linux setup stays the default for every
    other device.
 2. Generate the connection command and run it in the Proxmox host shell as an
-   administrator. The Guard starts on the node and reports to your homelab.
-3. Configure the Guard's local Proxmox connection with the API token, then
-   choose **Enable guest management** in the wizard and authorize the
-   connection.
+   administrator. No separate Proxmox command is needed: the ordinary connect
+   command detects the Proxmox host, skips the Docker installation and the
+   StackKit that a normal server would get, prepares the node with the
+   automatic pre-bootstrap, and only then starts the Guard. The Guard starts
+   on the node and reports to your homelab. If the pre-bootstrap step fails,
+   the host stays connected and reports that local configuration is still
+   pending; fix the reported problem, rerun `homelab substrate bootstrap` on
+   the node and restart `homelab-agent`. A node you connect as a managed
+   (leased) server is never turned into a Proxmox substrate this way.
+3. Choose **Enable guest management** in the wizard and authorize the
+   connection. Only now may Homelab create guests on this node through the
+   Guard.
 4. In the **Hypervisor** step, pick the connected Proxmox server, its storage
    and its LAN bridge, and set CPU, memory and disk for the new server.
 5. Finish the wizard. Homelab prepares the guest, enrolls it and runs the
    selected StackKit inside it. Progress resumes with the same operation if it
    is interrupted.
+
+On the node itself, the same idempotent preparation can be run or repeated
+by hand: `homelab substrate bootstrap` (the binary comes from the connect
+installer) creates the scoped API token, pins the local API certificate and
+enables the staging storage content types. The connect command above runs
+the same preparation for you.
+
+Proxmox hosts and the guest VMs Homelab creates on them are reported to your
+homelab's Home Graph and household overview, so you can see what runs on the
+node without opening Proxmox.
 
 **Find Proxmox on my network** is an optional shortcut. It works only with a
 local Homelab client on the same network. Without one, you connect the node
@@ -77,7 +102,8 @@ tells you what is missing.
 ## What is still open
 
 Proxmox support is implemented, and a full live run on a current release has
-not been completed. Check
+not been completed yet, so the rollout stays unverified until a full
+verification run passes end to end. Check
 [OS compatibility](/stackkits/reference/os-compatibility) for the current
 status before you rely on it.
 
@@ -87,4 +113,4 @@ status before you rely on it.
 - [Node roles](/homelab/node-roles)
 - [Images](/stackkits/images)
 
-Last reviewed: 2026-11-10
+Last reviewed: 2026-12-19
