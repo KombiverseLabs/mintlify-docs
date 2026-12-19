@@ -58,7 +58,8 @@ function validateEnvelope(document, schema, tag) {
 
 export function validateCatalog(document, tag) {
   validateEnvelope(document, CATALOG_SCHEMA, tag)
-  keys(document.catalog, ['authoring', 'useCases', 'kitCores'], 'catalog')
+  keys(document.catalog, ['authoring', 'useCases', 'kitCores', 'platformCatalog'], 'catalog')
+  if (document.catalog.platformCatalog !== undefined) validatePlatformCatalog(document.catalog.platformCatalog)
   if (document.catalog.authoring !== undefined) {
     keys(document.catalog.authoring, ['retainedRemovalCandidates'], 'catalog.authoring')
     if (typeof document.catalog.authoring.retainedRemovalCandidates !== 'boolean') throw new Error('catalog.authoring.retainedRemovalCandidates must be boolean')
@@ -66,7 +67,11 @@ export function validateCatalog(document, tag) {
   if (!Array.isArray(document.catalog.useCases)) throw new Error('catalog.useCases must be an array')
   sortedUnique(document.catalog.useCases.map(item => item.id), 'catalog use-case IDs')
   for (const useCase of document.catalog.useCases) {
-    keys(useCase, ['id', 'title', 'description', 'components', 'computeTiers', 'settings', 'capabilities', 'docs', 'workloadRef', 'defaultAlternative', 'alternatives', 'addOns', 'bundles', 'mainUseCase', 'templates', 'firstSteps'], `useCase ${useCase.id ?? '?'}`)
+    keys(useCase, ['id', 'title', 'description', 'components', 'computeTiers', 'settings', 'capabilities', 'docs', 'workloadRef', 'defaultAlternative', 'alternatives', 'addOns', 'bundles', 'mainUseCase', 'templates', 'firstSteps', 'layer'], `useCase ${useCase.id ?? '?'}`)
+    // `layer` (v0.67.18) groups use cases as application, platform or
+    // foundation; stored snapshots of older releases predate it. Validated,
+    // not rendered.
+    if (useCase.layer !== undefined && !['application', 'platform', 'foundation'].includes(useCase.layer)) throw new Error(`invalid useCase layer ${useCase.layer}`)
     string(useCase.id, 'useCase.id', /^[a-z][a-z0-9-]+$/)
     string(useCase.title, `${useCase.id}.title`)
     string(useCase.description, `${useCase.id}.description`)
@@ -179,7 +184,10 @@ function validateAlternatives(owner, label) {
     if (alternative.configuration !== undefined) validateConfiguration(alternative.configuration, `${label}.alternatives.configuration`)
     if (!Array.isArray(alternative.modules) || alternative.modules.length === 0) throw new Error(`${label}.alternatives.modules must be non-empty`)
     for (const module of alternative.modules) {
-      keys(module, ['id', 'computeProfiles', 'storageProfiles', 'acceleratorProfiles', 'computeProfileFacts', 'acceleratorProfileFacts'], `${label}.alternatives.modules`)
+      keys(module, ['id', 'computeProfiles', 'storageProfiles', 'acceleratorProfiles', 'computeProfileFacts', 'acceleratorProfileFacts', 'cloudEligible'], `${label}.alternatives.modules`)
+      // `cloudEligible` (v0.67.18) marks a module the Cloud kit may run; an
+      // install internal like the profile facts, never rendered here.
+      if (module.cloudEligible !== undefined && typeof module.cloudEligible !== 'boolean') throw new Error(`${label}.alternatives.modules.cloudEligible must be boolean`)
       string(module.id, `${label}.alternatives.modules.id`, CONTRACT_ID)
       if (!Array.isArray(module.computeProfiles) || module.computeProfiles.length === 0) throw new Error(`${label}.alternatives.modules.computeProfiles must be non-empty`)
       for (const profile of module.computeProfiles) string(profile, `${label}.alternatives.modules.computeProfiles entry`, CONTRACT_ID)
@@ -273,8 +281,10 @@ function validateProfileFacts(module, label) {
 }
 
 function validateWorkload(workload, label) {
-  keys(workload, ['id', 'defaultAlternative', 'alternatives'], label)
+  keys(workload, ['id', 'defaultAlternative', 'alternatives', 'exclusiveNode'], label)
   string(workload.id, `${label}.id`, CONTRACT_ID)
+  // `exclusiveNode` (v0.67.18) pins an add-on to its own node; validated, not rendered.
+  if (workload.exclusiveNode !== undefined && typeof workload.exclusiveNode !== 'boolean') throw new Error(`${label}.exclusiveNode must be boolean`)
   validateAlternatives(workload, label)
 }
 
@@ -363,6 +373,56 @@ function validateKitCores(kitCores) {
   sortedUnique(kitCores.map(core => core.id), 'catalog kit-core IDs')
   for (const core of kitCores) {
     validateWorkload(core, `kitCore ${core.id ?? '?'}`)
+  }
+}
+
+/**
+ * `platformCatalog` (StackKits `stackkits-platform-catalog/v1`, first projected
+ * in v0.67.18) is the cross-kit platform layer: each entry names a foundation
+ * or platform concern, the kits it applies to, and its default/alternative
+ * options with their realization and install refs. Validated with closed
+ * field lists like the capability options, but not rendered: the use-case and
+ * compatibility pages show no platform-layer selection.
+ */
+function validatePlatformOption(option, label) {
+  keys(option, ['id', 'name', 'note', 'realization', 'pending', 'workloadRef', 'moduleRef', 'addonRef', 'activation'], label)
+  string(option.id, `${label}.id`, CONTRACT_ID)
+  string(option.name, `${label}.name`)
+  if (!REALIZATIONS.includes(option.realization)) throw new Error(`${label}.realization is invalid`)
+  for (const field of ['note', 'pending']) if (option[field] !== undefined) string(option[field], `${label}.${field}`)
+  for (const field of ['workloadRef', 'moduleRef', 'addonRef', 'activation']) {
+    if (option[field] !== undefined) string(option[field], `${label}.${field}`, CONTRACT_ID)
+  }
+}
+
+function validatePlatformCatalog(platformCatalog) {
+  keys(platformCatalog, ['apiVersion', 'entries'], 'platformCatalog')
+  if (platformCatalog.apiVersion !== 'stackkits-platform-catalog/v1') throw new Error('platformCatalog.apiVersion is invalid')
+  const entries = platformCatalog.entries
+  if (!entries || typeof entries !== 'object' || Array.isArray(entries) || Object.keys(entries).length === 0) throw new Error('platformCatalog.entries must be a non-empty object')
+  for (const [key, entry] of Object.entries(entries)) {
+    const label = `platformCatalog entry ${key}`
+    keys(entry, ['id', 'displayName', 'description', 'layer', 'required', 'enabledByDefault', 'kits', 'default', 'alternatives', 'docs'], label)
+    string(entry.id, `${label}.id`, CONTRACT_ID)
+    if (entry.id !== key) throw new Error(`${label}.id does not match its entries key`)
+    string(entry.displayName, `${label}.displayName`)
+    string(entry.description, `${label}.description`)
+    if (!['foundation', 'platform'].includes(entry.layer)) throw new Error(`${label}.layer is invalid`)
+    for (const field of ['required', 'enabledByDefault']) {
+      if (typeof entry[field] !== 'boolean') throw new Error(`${label}.${field} must be boolean`)
+    }
+    if (!Array.isArray(entry.kits) || entry.kits.length === 0) throw new Error(`${label}.kits must be a non-empty array`)
+    for (const kit of entry.kits) string(kit, `${label}.kits entry`, CONTRACT_ID)
+    if (new Set(entry.kits).size !== entry.kits.length) throw new Error(`${label}.kits contains duplicates`)
+    if (entry.docs !== undefined) string(entry.docs, `${label}.docs`, /^\/[a-z0-9/-]+$/)
+    validatePlatformOption(entry.default, `${label}.default`)
+    if (!Array.isArray(entry.alternatives)) throw new Error(`${label}.alternatives must be an array`)
+    const optionIds = new Set([entry.default.id])
+    for (const alternative of entry.alternatives) {
+      validatePlatformOption(alternative, `${label}.alternatives`)
+      if (optionIds.has(alternative.id)) throw new Error(`${label} contains duplicate option ${alternative.id}`)
+      optionIds.add(alternative.id)
+    }
   }
 }
 
