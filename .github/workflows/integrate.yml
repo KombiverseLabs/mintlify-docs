@@ -342,8 +342,17 @@ jobs:
           const changedSince = last => {
             if (!last) return null;
             if (last === HEAD) return [];
-            try { return gh('api', `repos/${repo}/compare/${last}...${HEAD}`, '--paginate', '--jq', '.files[].filename').split('\n').filter(Boolean); } catch {
-              note(`changed files since ${last} unavailable; every entry counts as affected`); return null;
+            try {
+              const pages = JSON.parse(gh('api', `repos/${repo}/compare/${last}...${HEAD}`, '--paginate', '--slurp'));
+              const first = pages?.[0];
+              const files = Array.isArray(pages) ? pages.flatMap(page => Array.isArray(page?.files) ? page.files.map(file => file?.filename) : [null]) : [null];
+              // GitHub truncates a large comparison (300 files, 250 commits) without an error. A truncated or unreadable
+              // comparison is undecidable, so it never selects a subset: every entry counts as affected (same bound as schema-merge.yml).
+              if (!['ahead', 'identical'].includes(first?.status) || !Number.isSafeInteger(first.ahead_by) || first.ahead_by >= 250 ||
+                  files.length >= 300 || files.some(name => typeof name !== 'string' || !name)) throw new Error('comparison incomplete');
+              return files;
+            } catch {
+              note(`changed files since ${last} unavailable or possibly truncated; every entry counts as affected`); return null;
             }
           };
           // The child runs on main and builds the source input, so main may have moved past the source.
