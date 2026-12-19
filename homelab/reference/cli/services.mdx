@@ -4,11 +4,11 @@ description: "Generated reference for the homelab api services commands"
 sidebarTitle: "services"
 generated: true
 generated_by: "render-api-surface-reference"
-release: "v0.55.5"
-content_hash: "sha256:f87be83b97e0d00766af26d29ac7395d4cc47888e97fe80f37ddb2b20a921c25"
-source_hash: "ffbc9e780830cf15b23e6f7eed671f982a29ba97"
+release: "v0.57.3"
+content_hash: "sha256:4316aaeec142ca918fe443e724f8b1a6a2d84570130779464e338019878700d7"
+source_hash: "40f47c4942d356c43e2d4ea21358b875152fafbe"
 ---
-<Note>Generated from the Homelab v0.55.5 release (source `ffbc9e780830`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generated from the Homelab v0.57.3 release (source `40f47c4942d3`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
 
 ## homelab api services enrich-catalog-entry
 
@@ -264,9 +264,9 @@ homelab api services read-application-adoption-plan [flags]
 
 ## homelab api services read-application-connector
 
-Read node-owned connector status and current published transport admission.
+Read the local connector review for one service.
 
-Returns a secret-free projection. An unavailable supporting catalog remains nondispatchable SourcePreview; stale evidence on a supporting pin requires current read-only verification. Dispatchability additionally requires current canonical host-key, node and lease authority.
+Requires the owner's permission to operate this server. Returns the secret-free local connector state and at most one specific reviewed change for this service. The connector status records the locally retained credential while dispatchable records current availability for use. An active connector is not dispatchable when its verification is stale, its key has expired, local delivery is unconfirmed or its binding no longer matches. A withdrawal_required record identifies a previous installation on this service. Only revoke can be offered until the previous link is retired. The optional mcp_setup value reports the requested MCP setup outcome separately from credential status and dispatchability. A true source_preview means no reviewed new change is offered and change is null. A non-null change binds one action to its expected_inventory_revision and review_digest and may be submitted only exactly as returned.
 
 ```bash
 homelab api services read-application-connector [flags]
@@ -276,7 +276,7 @@ homelab api services read-application-connector [flags]
 | --- | --- |
 | HTTP | `GET /api/v1/services/{serviceId}/connector` |
 | Changes state | No |
-| MCP tool | `read_application_connector` |
+| MCP tool | None |
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -391,28 +391,30 @@ homelab api services run-action <service-id> [flags]
 
 ## homelab api services setup-application-connector
 
-Ensure or revoke one declared owned Home Assistant connector on its node.
+Submit the exact reviewed connector change for one service.
 
-Requires fresh backend ownership, positive operate authority, exact current inventory and Owner approval. Transports only closed correlation metadata through Guard to the published pinned CLI, whose local signedApply and Owner setup authority remain mandatory. Stores pre-send durable intent; unknown acknowledgement only reconciles the original operation read-only. Current v0.51.8 lacks the supporting catalog and returns nondispatchable SourcePreview. Credentials stay in node custody.
+Submits only the exact change returned by the connector read with owner_approved true. The expected_inventory_revision and lowercase SHA review_digest must still match the current reviewed change. Ensure requires enable_assist_if_missing true and revoke requires the field to be absent. A later change needs a fresh read and fresh owner approval. Agent consent never substitutes for owner approval. No literal connector key or other credential is accepted or returned and the credential remains in local node custody. Reusing the same Idempotency-Key with the same change returns the original job while reusing it with a different change fails with 409. A true source_preview refuses a new change with 503.
 
 ```bash
 homelab api services setup-application-connector [flags]
 ```
 
-<Warning>Requires confirmation: This operation issues or revokes the reviewed node-owned Home Assistant connector credential for this exact service. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
+<Warning>Requires confirmation: This operation changes the local Home Assistant connection. Connecting stores a rotating key with full owner rights on this server and adds MCP Server with Assist if absent on a supported version. Device exposure stays unchanged and agents require separate access. Disconnecting revokes the local key and leaves MCP Server installed. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
 
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/services/{serviceId}/connector` |
 | Changes state | Yes |
-| MCP tool | `setup_application_connector` |
+| MCP tool | None |
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `--service-id` | string | **Required.** Canonical service runtime ID. |
 | `--action` | string | **Required.** One of `ensure`, `revoke`. |
-| `--expected-inventory-revision` | integer | **Required.** |
-| `--owner-approved` | boolean | **Required.** One of `true`. |
+| `--enable-assist-if-missing` | boolean | Present and true only for ensure and absent for revoke. One of `true`. |
+| `--expected-inventory-revision` | integer | **Required.** Inventory revision bound to the exact reviewed change being submitted. |
+| `--owner-approved` | boolean | **Required.** Owner approval of this exact reviewed change. One of `true`. |
+| `--review-digest` | string | **Required.** Lowercase SHA digest matching the exact reviewed change being submitted. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
 ## homelab api services start-own-application-operation
@@ -445,9 +447,9 @@ homelab api services start-own-application-operation [flags]
 
 ## homelab api services verify-application-connector
 
-Refresh the current node-owned connector through a distinct read-only job.
+Refresh the existing Home Assistant connection as its owner.
 
-Retains the original signed setup operation and exact receipt, requires current published catalog and positive backend node/resource authority, and never reissues setup. Ordinary authenticated inventory reconciliation uses the same consumer for stale projections. Current v0.51.8 remains nondispatchable SourcePreview.
+Requires permission to operate this server. A scheduled or manual check can renew the existing local key at half-life and refresh its local delivery. It cannot enroll, grant an agent access or change the owner, deployment or device selection. Recovery of a lost setup response checks the original receipt without renewing or rewriting the key. Send an empty object. The service loads its own source, node, receipt and authority. If authority has changed, the request fails with 409. An unavailable source returns 503.
 
 ```bash
 homelab api services verify-application-connector [flags]
@@ -456,8 +458,8 @@ homelab api services verify-application-connector [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/services/{serviceId}/connector/verify` |
-| Changes state | No |
-| MCP tool | `verify_application_connector` |
+| Changes state | Yes |
+| MCP tool | None |
 
 | Argument | Type | Description |
 | --- | --- | --- |
