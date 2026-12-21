@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { reportDeliveryFinding } from "./lib/delivery-report.mjs";
+import { dispatchOutcomeUncertain, reconcileUncertainDispatch } from "./lib/delivery-dispatch-reconcile.mjs";
 import { childReleaseDisposition } from "./lib/delivery-failure-diagnostic.mjs";
 import { failureText } from "./lib/failure-report.mjs";
 import http from "node:http";
@@ -452,7 +453,9 @@ function transportFailure(error) {
 // `window` (optional) is the life of a GitHub App token: its require(phase, neededMs)
 // throws a named error before a request or a wait would end after it. Without it
 // the token is the job's own github.token, which lives as long as the job.
-async function githubRequest(token, url, options = {}, notFoundDeadline = 0, window = null, writeRequest = deliveryWriteRequest) {
+async function githubRequest(token, url, requestOptions = {}, notFoundDeadline = 0, window = null, writeRequest = deliveryWriteRequest) {
+  // `transientRetries` bounds how often a failed read is repeated (default: the transient policy).
+  const { transientRetries = TRANSIENT_READ_RETRIES, ...options } = requestOptions;
   const method = options.method ?? "GET";
   const cached = method === "GET" ? conditionalReads.get(url) : undefined;
   let waited = 0;
@@ -484,7 +487,7 @@ async function githubRequest(token, url, options = {}, notFoundDeadline = 0, win
         `delivery.dispatch-outcome-unknown: GitHub API ${method} outcome unknown; write will not be repeated; ${transportFailure(error)}`,
         { cause: error },
       );
-      if (attempt > TRANSIENT_READ_RETRIES) throw Object.assign(error, { transientRead: true });
+      if (attempt > transientRetries) throw Object.assign(error, { transientRead: true });
       window?.require("read-retry", 5_000 * attempt);
       process.stdout.write(
         `GitHub API ${method} ${url} failed on the network (${error?.message ?? error}); reading again instead of failing the delivery.\n`,
@@ -515,7 +518,7 @@ async function githubRequest(token, url, options = {}, notFoundDeadline = 0, win
     // writes stay single-attempt.
     const retryDelay = 5_000 * attempt;
     const acknowledgedRunNotVisible = response.status === 404 && Date.now() + retryDelay <= notFoundDeadline;
-    if (method === "GET" && ([500, 502, 503, 504].includes(response.status) || acknowledgedRunNotVisible) && attempt <= TRANSIENT_READ_RETRIES) {
+    if (method === "GET" && ([500, 502, 503, 504].includes(response.status) || acknowledgedRunNotVisible) && attempt <= transientRetries) {
       window?.require("read-retry", retryDelay);
       process.stdout.write(
         `GitHub API ${method} ${url} answered ${response.status}; reading again instead of failing the delivery.\n`,
@@ -525,14 +528,21 @@ async function githubRequest(token, url, options = {}, notFoundDeadline = 0, win
     }
     throw Object.assign(new Error(
       `GitHub API ${method} ${url} failed (${response.status}${waitMs !== null ? ", rate limited beyond the wait budget" : ""}): ${text.slice(0, 500)}`,
-    ), method === "GET" && [500, 502, 503, 504].includes(response.status) ? { transientRead: true } : {});
+    ), { httpStatus: response.status, ...(method === "GET" && [500, 502, 503, 504].includes(response.status) ? { transientRead: true } : {}) });
   }
 }
 
 // `tokenWindow` is passed only when GH_TOKEN is a GitHub App installation token
 // (one hour). Dispatch needs a usable credential, independently of how much
 // observation fits later. An acknowledged child is never dispatched again.
-export async function dispatchWorkflow(step, variables, { onAcknowledged, acknowledgedRunId, tokenWindow = null, waitMode = "inline", writeRequest = deliveryWriteRequest } = {}) {
+// `dispatchActor` is the login GitHub records as the actor of runs this token dispatches
+// (`github-actions[bot]` for the job's own token, `<app-slug>[bot]` for an App token); null
+// leaves a reconciled child unbindable. `reconcileContext` ({ sharedWorkflow(owner, repository, workflow),
+// boundRunIds() }) says whether another slot of the Delivery dispatches the same workflow and which runs this
+// parent already bound; without it a reconciled child is never bound. An uncertain dispatch outcome (HTTP 5xx or a lost
+// answer) never repeats the POST: the child GitHub may have created is looked up by its
+// dispatch correlation and bound only when it is unique (lib/delivery-dispatch-reconcile.mjs).
+export async function dispatchWorkflow(step, variables, { onAcknowledged, acknowledgedRunId, tokenWindow = null, waitMode = "inline", writeRequest = deliveryWriteRequest, dispatchActor = null, reconcileContext = null, reconcile = reconcileUncertainDispatch } = {}) {
   if (!onAcknowledged && acknowledgedRunId === undefined) {
     fail("workflow dispatch requires the shared exact-child binding uploader");
   }
@@ -624,10 +634,13 @@ export async function dispatchWorkflow(step, variables, { onAcknowledged, acknow
   const workflowUrl = `https://api.github.com/repos/${owner}/${repository}/actions/workflows/${encodeURIComponent(workflow)}`;
   const request = (url, options = {}, notFoundDeadline = 0) => githubRequest(token, url, options, notFoundDeadline, tokenWindow, writeRequest);
   let runId = acknowledgedRunId;
+  // A reconciled child is acknowledged only after the reconcile window; its observation clock starts then.
+  let reconciledAt = null;
   if (runId === undefined) {
     process.stdout.write(
       `Dispatching ${owner}/${repository}/${workflow} at ${ref} with input keys [${Object.keys(inputs).join(", ")}]\n`,
     );
+    const dispatchStartedAt = Date.now();
     try {
       tokenWindow?.require(`dispatch ${workflow}`, 30_000);
       const dispatched = await request(`${workflowUrl}/dispatches`, {
@@ -637,7 +650,24 @@ export async function dispatchWorkflow(step, variables, { onAcknowledged, acknow
       runId = dispatched?.workflow_run_id;
     } catch (error) {
       error.producingFailure = true;
-      throw error;
+      if (!dispatchOutcomeUncertain(error)) throw error;
+      // GitHub may have created the child anyway. Look it up by its correlation, never
+      // dispatch again: a unique correlated child is bound like an acknowledged one,
+      // anything else fails with a definite class (not created / unbound).
+      process.stdout.write(`Dispatch of ${owner}/${repository}/${workflow} had an uncertain outcome (${error.httpStatus ?? "lost answer"}); looking for the child it may have created, without dispatching again.\n`);
+      try {
+        runId = await reconcile({
+          // One attempt per read: the poll loop owns the 90 s window, a failed read is a refusal.
+          read: (url) => request(url, { transientRetries: 0 }), owner, repository, workflow, ref, startedAtMs: dispatchStartedAt,
+          actor: dispatchActor, releaseId: variables.DELIVERY_RELEASE_ID, cause: error, context: reconcileContext,
+          require: (phase, neededMs) => tokenWindow?.require(phase, neededMs),
+        });
+        reconciledAt = Date.now();
+      } catch (reconcileError) {
+        reconcileError.producingFailure = true;
+        throw reconcileError;
+      }
+      process.stdout.write(`Reconciled the uncertain dispatch to child run ${runId} by correlation; following it as an acknowledged child.\n`);
     }
   }
   if (!Number.isSafeInteger(runId) || runId <= 0) {
@@ -647,7 +677,7 @@ export async function dispatchWorkflow(step, variables, { onAcknowledged, acknow
   // The acknowledgement owns run identity. Never follow response URLs or infer
   // identity from workflow head, title, timing, or concurrent workflow runs.
   const runUrl = `https://api.github.com/repos/${owner}/${repository}/actions/runs/${runId}`;
-  const observationStartedAt = waitsForCompletion ? startedAt : Date.now();
+  const observationStartedAt = waitsForCompletion && reconciledAt === null ? startedAt : Date.now();
   const deadline = observationStartedAt + timeoutSeconds * 1000;
   // A dispatch ACK can precede REST visibility. Only this exact acknowledged
   // run's initial read gets the bounded grace; never repeat the dispatch.
