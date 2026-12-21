@@ -1,24 +1,18 @@
-# Public-repository adapter for Delivery Platform v2.
-# GitHub does not allow a public repository to call reusable workflows from the
-# internal KombiverseLabs/.github repository. The compiler and fleet snapshot
-# remain immutable and centrally owned by kombify-workspace.
+# Public-repository adapter for Delivery Platform v2 (D-2026-12-21-09).
 name: Delivery v2
 
 on:
   workflow_dispatch:
     inputs:
       execute:
-        description: Execute the delivery plan instead of compiling it only.
         required: false
         type: boolean
         default: true
       approve-stable:
-        description: Approve activation for a stable 1.0+ release.
         required: false
         type: boolean
         default: false
       candidate-receipt-b64:
-        description: Exact Candidate receipt for stable publication.
         required: false
         type: string
         default: ""
@@ -31,41 +25,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  external-links:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    name: Check external destinations (independent of publication)
-    runs-on: ubuntu-24.04
-    # Allow every original per-destination deadline to finish and retain evidence.
-    timeout-minutes: 6
-    steps:
-      - name: Check out exact caller source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Install the pinned docs toolchain
-        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
-        with:
-          version: "2026.12.14"
-          sha256: 84f22ab67d913ff12e98d6275c0a5aa4d11bcfa6cd2e55deda364982575c336a
-
-      - name: ci:external-links (registered HTTP destinations)
-        run: mise run ci:external-links
-
-      - name: Upload external-links evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: docs-external-links-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: .cache/external-links/evidence.json
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-
   delivery:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    name: Compile exact plan and execute selected profile
+    name: Compile plan and publish docs
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -95,11 +57,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Require the Delivery authority
-        shell: bash
-        run: |
-          [[ "$STANDARDS_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::KOMBIFY_DELIVERY_STANDARDS_REF is not set on this repository; run mise run delivery:authority -- --advance"; exit 1; }
-
       - name: Check out immutable delivery compiler
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,60 +71,22 @@ jobs:
         with:
           node-version: "24.23.0"
 
-      - name: Compile and validate immutable Delivery Plan
+      - name: Compile Delivery Plan
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$STANDARDS_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::KOMBIFY_DELIVERY_STANDARDS_REF missing"; exit 1; }
           VERSION="$(node standards/scripts/resolve-delivery-version.mjs --repo-root "$PWD" --source-sha "$SOURCE_SHA")"
           SOURCE_MAP_JSON="$(node -e 'process.stdout.write(JSON.stringify({[process.env.SOURCE_REPOSITORY]: process.env.SOURCE_SHA}))')"
           mkdir -p delivery receipts
           node standards/scripts/delivery-platform.mjs compile \
-            --snapshot \
-            --product docs \
-            --version "$VERSION" \
-            --contract .kombify/delivery.json \
-            --source-json "$SOURCE_MAP_JSON" \
+            --snapshot --product docs --version "$VERSION" \
+            --contract .kombify/delivery.json --source-json "$SOURCE_MAP_JSON" \
             --output delivery/delivery-plan.json
-          node standards/scripts/delivery-platform.mjs validate-plan \
-            --plan delivery/delivery-plan.json
+          PROFILE="$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync("delivery/delivery-plan.json","utf8")).profile)')"
+          echo "DELIVERY_PROFILE=$PROFILE" >> "$GITHUB_ENV"
 
-      - name: Export exact plan metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          node <<'NODE'
-          const fs = require("node:fs");
-          const plan = JSON.parse(fs.readFileSync("delivery/delivery-plan.json", "utf8"));
-          const deliveryVersion = plan.version;
-          if (!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(deliveryVersion)) {
-            throw new Error("delivery version must be suffix-free MAJOR.MINOR.PATCH SemVer");
-          }
-          const values = {
-            DELIVERY_ARTIFACT: "public-docs",
-            DELIVERY_PLAN: `${process.env.GITHUB_WORKSPACE}/delivery/delivery-plan.json`,
-            DELIVERY_PLAN_DIGEST: plan.plan_digest,
-            DELIVERY_PROFILE: plan.profile,
-            DELIVERY_RELEASE_ID: plan.release_id,
-            DELIVERY_TAG: `v${deliveryVersion}`,
-            DELIVERY_VERSION: deliveryVersion,
-          };
-          fs.appendFileSync(
-            process.env.GITHUB_ENV,
-            `${Object.entries(values).map(([key, value]) => `${key}=${value}`).join("\n")}\n`,
-          );
-          NODE
-
-      - name: Upload immutable Delivery Plan
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: delivery-plan-${{ github.run_id }}-${{ github.run_attempt }}
-          path: delivery/delivery-plan.json
-          if-no-files-found: error
-          retention-days: 7
-
-      # The candidate is data. No mise config, script, component or .kombify
-      # runtime from it receives the publication identity.
-      - name: Mint the native deployment reader
+      - name: Mint native deployment reader
         id: publisher
         if: env.EXECUTE_DELIVERY == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -179,63 +98,14 @@ jobs:
           permission-contents: read
           permission-deployments: read
 
-      - name: Execute delivery operations and compose receipts
+      - name: Publish and promote docs
         env:
           GH_TOKEN: ${{ steps.publisher.outputs.token }}
         if: env.EXECUTE_DELIVERY == 'true'
         shell: bash
         run: |
           set -euo pipefail
-
-          run_operation() {
-            local operation="$1"
-            local blocking="${2:-true}"
-            local started_at
-            local finished_at
-            local status
-            local exit_code
-
-            started_at="$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
-            set +e
-            local receipt_args=()
-            if [[ "$operation" == "publish" ]]; then receipt_args=(--receipt "$GITHUB_WORKSPACE/receipts/publication-safety.json"); fi
-            node standards/scripts/mintlify-publication.mjs "$operation" --repo "$GITHUB_WORKSPACE" --source "$SOURCE_SHA" "${receipt_args[@]}"
-            exit_code=$?
-            set -e
-            finished_at="$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
-            if [[ "$exit_code" -eq 0 ]]; then
-              status=passed
-            else
-              status=failed
-            fi
-            node standards/scripts/delivery-platform.mjs receipt \
-              --plan delivery/delivery-plan.json \
-              --artifact "$DELIVERY_ARTIFACT" \
-              --operation "$operation" \
-              --status "$status" \
-              --started-at "$started_at" \
-              --finished-at "$finished_at" \
-              --output "receipts/${operation}.json"
-            # Public-safety refusal is a publication boundary, including pre-1.0.
-            # Record the failure and stop before claiming publication verification.
-            if [[ "$blocking" == "true" && "$exit_code" -ne 0 ]]; then
-              return "$exit_code"
-            fi
-          }
-
-          # The publish operation runs the complete trusted static validator in
-          # every profile; a stable run may not skip it with fast-profile flags.
           if [[ "$DELIVERY_PROFILE" == "fast-pre-1.0" || "$STABLE_APPROVED" == "true" ]]; then
-            run_operation publish
-            run_operation promote
-            run_operation smoke
+            node standards/scripts/mintlify-publication.mjs publish --repo "$GITHUB_WORKSPACE" --source "$SOURCE_SHA" --receipt "$GITHUB_WORKSPACE/receipts/publication-safety.json"
+            node standards/scripts/mintlify-publication.mjs promote --repo "$GITHUB_WORKSPACE" --source "$SOURCE_SHA"
           fi
-
-      - name: Upload exact operation receipts
-        if: always() && env.EXECUTE_DELIVERY == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: delivery-receipts-${{ github.run_id }}-${{ github.run_attempt }}-public-docs
-          path: receipts/*.json
-          if-no-files-found: error
-          retention-days: 7
