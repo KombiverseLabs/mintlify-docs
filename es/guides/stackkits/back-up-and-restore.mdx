@@ -31,22 +31,132 @@ Haz del ejercicio de restauración parte de la configuración, no una tarea post
 
 La copia de seguridad forma parte de cualquier homelab, también en tu propio hardware, y no necesita ningún plan. Un plan solo añade otra copia en otra ubicación.
 
+<span id="what-happens-by-itself"></span>
+
+## Lo que ocurre solo
+
+Con una versión actual de StackKits, cada servidor hace su propia copia de
+seguridad. Cada
+apply o actualización correctos preparan el repositorio local y su programación
+diaria. Un servidor sin instantáneas crea la primera unos diez minutos después.
+Luego crea una al día, a las 02:00 UTC de forma predeterminada.
+
+Una instantánea detiene las aplicaciones un momento y las vuelve a arrancar. El
+[comando de estado](/es/stackkits/reference/cli/status) indica cada estado en el
+que el servidor no tiene copia, con el comando que lo corrige.
+
+```bash
+# Repite la preparación si falló
+stackkit backup ensure
+
+# Detén las instantáneas programadas o vuelve a activarlas
+stackkit backup schedule disable --owner-approve
+stackkit backup schedule enable --owner-approve
+```
+
+Una programación que detuviste sigue detenida hasta que la actives.
+
+<span id="keep-a-second-copy-on-a-drive"></span>
+
+## Guarda una segunda copia en un disco
+
+La copia local está en el mismo disco que tus datos activos. Conecta un disco al
+servidor y ejecuta estos comandos como root desde el workspace.
+
+```bash
+sudo stackkit drive list
+sudo stackkit drive use <drive-id> --owner-approve
+sudo stackkit drive status
+```
+
+Toma `<drive-id>` de la lista. La primera copia empieza enseguida y cada copia
+posterior la actualiza. La copia está cifrada. Los archivos que ya están en el
+disco no cambian. Un disco vacío hay que formatearlo antes: añade `--erase`. Un
+disco con archivos no se formatea nunca.
+
+Si `drive status` dice que no hay clave de recuperación, créala. Sin ella, nadie
+podrá abrir la copia cuando el servidor ya no exista.
+
+```bash
+sudo stackkit break-glass setup --owner-approve
+sudo stackkit drive sync
+```
+
+Guarda la clave que se muestra lejos del servidor y del disco.
+
+```bash
+# Actualiza la copia ahora
+sudo stackkit drive sync
+
+# Deja de usar el disco; todo lo que contiene se conserva
+sudo stackkit drive stop --owner-approve
+```
+
+Un disco también puede guardar películas, música y audiolibros. Pon en
+`storage.mediaRoot`, dentro de `stack-spec.yaml`, la carpeta que muestra el
+primer comando de abajo y después genera y aplica. La copia de seguridad no
+copia los archivos de un disco multimedia.
+
+```bash
+# Tras este comando, ajusta storage.mediaRoot y ejecuta los otros dos
+sudo stackkit drive use <drive-id> --for media --owner-approve
+stackkit generate
+stackkit apply
+```
+
+<span id="read-the-backup-back-from-a-drive"></span>
+
+### Recupera la copia desde un disco
+
+Funciona en cualquier ordenador Linux con Docker, también cuando el servidor
+anterior ya no existe. Instala el comando, conecta el disco y escribe la copia
+más reciente en una carpeta vacía.
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file recovery-key.txt
+```
+
+`recovery-key.txt` es un archivo con tu clave de recuperación. Las fotos también
+se recuperan. Las aplicaciones en marcha no se tocan.
+
+<span id="photos-in-the-backup"></span>
+
+## Las fotos en la copia de seguridad
+
+Las fotos forman parte de la copia de cada servidor. Después de cada copia se
+copia cada biblioteca de fotos mientras su aplicación sigue funcionando: al disco
+de copia si lo hay y, si no, al disco del servidor mientras quede sitio. Cuando
+no queda, el estado indica cuánto falta y pide un disco.
+
+```bash
+sudo stackkit backup photos status
+sudo stackkit backup photos copy
+sudo stackkit backup photos restore --to /srv/restored-photos --owner-approve
+```
+
+`status` muestra dónde está la copia, `copy` la actualiza ahora y `restore`
+escribe la copia más reciente en una carpeta vacía sin tocar la aplicación en
+marcha.
+
 ## Practica la recuperación antes de importar datos importantes
 
 1. Aplica y verifica el Basement Kit.
 2. Confirma que las raíces de datos principal y de copia de seguridad están separadas.
-3. Configura el repositorio y crea una instantánea con los comandos de abajo.
+3. Comprueba el repositorio y crea una instantánea con los comandos de abajo.
 4. Restaura esa instantánea en un área de preparación aislada y revisa el resultado.
 5. Verifica de nuevo los servicios tras cualquier activación. La verificación tras la recuperación importa tanto como la instantánea.
 
 Repite el ejercicio tras cambios relevantes de almacenamiento, de workloads o de versión.
 
-## Configura y comprueba el repositorio
+## Comprueba el repositorio
 
 ```bash
-stackkit backup configure --json
 stackkit backup status --json
 ```
+
+Al aplicar el kit ya se configuró el repositorio. Si el estado indica que falta, consulta [Lo que ocurre solo](#what-happens-by-itself).
 
 El repositorio, el conjunto de orígenes, las exclusiones y la custodia local se derivan del plan resuelto. No apuntes el comando a un volumen arbitrario ni eludas la custodia del propietario.
 
@@ -62,7 +172,7 @@ El `backupPolicy.coverage` del plan selecciona qué clases de datos incluye la i
 | `content` | Lo anterior más bases de datos, contenido de usuario, documentos y series temporales de telemetría |
 | `media` | Lo anterior más originales de fotos y medios grandes |
 
-Los medios se eligen, nunca se heredan. Las bibliotecas de fotos y vídeo dominan un repositorio, así que una primera siembra no incorporará ninguna en silencio: selecciona `media` cuando la quieras.
+Los medios se eligen, nunca se heredan. Las bibliotecas de fotos y vídeo dominan un repositorio, así que una primera siembra no incorporará ninguna en silencio: selecciona `media` cuando la quieras. Las fotos se copian por separado en cualquier caso: consulta [Las fotos en la copia de seguridad](#photos-in-the-backup).
 
 La salida de estado anterior informa de los volúmenes y exclusiones exactos que seleccionó la configuración aplicada, que es la respuesta a «qué contendrá la próxima instantánea». El grupo de cobertura es lo que pidió el plan; la salida de estado es en lo que se resolvió una configuración aplicada.
 

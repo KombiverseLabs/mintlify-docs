@@ -12,12 +12,119 @@ cannot replace.
 Backup belongs to every homelab, on your own hardware too, and needs no plan.
 A plan only adds one more copy in another location.
 
+<span id="what-happens-by-itself"></span>
+
+## What happens by itself
+
+On a current StackKits release, every server backs itself up. Every successful apply
+or upgrade sets up the local repository and its daily schedule. A server without
+a snapshot takes its first one about ten minutes later. After that it takes one
+a day, at 02:00 UTC by default.
+
+A snapshot stops the applications for a short time and starts them again. The
+[status command](/stackkits/reference/cli/status) names every state in which the
+server is not backed up, with the command that fixes it.
+
+```bash
+# Repeat the setup if it failed
+stackkit backup ensure
+
+# Stop scheduled snapshots, or turn them on again
+stackkit backup schedule disable --owner-approve
+stackkit backup schedule enable --owner-approve
+```
+
+A schedule you stopped stays stopped until you enable it.
+
+<span id="keep-a-second-copy-on-a-drive"></span>
+
+## Keep a second copy on a drive
+
+The local backup is on the same disk as your live data. Plug a drive into the
+server and run these commands as root from the workspace.
+
+```bash
+sudo stackkit drive list
+sudo stackkit drive use <drive-id> --owner-approve
+sudo stackkit drive status
+```
+
+Copy `<drive-id>` from the list. The first copy starts right away, and every
+later backup run updates it. The copy is encrypted. Files that are already on
+the drive stay as they are. An empty drive has to be formatted first: add
+`--erase`. A drive with files is never formatted.
+
+If `drive status` says that there is no recovery key, create it. Without it,
+nobody can open the copy after the server is gone.
+
+```bash
+sudo stackkit break-glass setup --owner-approve
+sudo stackkit drive sync
+```
+
+Keep the printed recovery key away from the server and the drive.
+
+```bash
+# Update the copy now
+sudo stackkit drive sync
+
+# Stop using the drive; everything on it stays
+sudo stackkit drive stop --owner-approve
+```
+
+A drive can also hold films, music and audiobooks. Set `storage.mediaRoot` in
+`stack-spec.yaml` to the folder the first command below prints, then generate and
+apply. The backup does not copy the files on a media drive.
+
+```bash
+# After this command, set storage.mediaRoot, then run the other two
+sudo stackkit drive use <drive-id> --for media --owner-approve
+stackkit generate
+stackkit apply
+```
+
+<span id="read-the-backup-back-from-a-drive"></span>
+
+### Read the backup back from a drive
+
+This works on any Linux computer with Docker, also when the old server is gone.
+Install the command, connect the drive and write the newest copy into an empty
+folder.
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file recovery-key.txt
+```
+
+`recovery-key.txt` is a file that holds your recovery key. The photos come back
+too. Running applications are not touched.
+
+<span id="photos-in-the-backup"></span>
+
+## Photos in the backup
+
+Photos are part of the backup of every server. After each backup run, every
+photo library is copied while its application keeps running: onto the backup
+drive when there is one, otherwise onto the server's own disk while it has room.
+Without room, the status says how much is missing and asks for a drive.
+
+```bash
+sudo stackkit backup photos status
+sudo stackkit backup photos copy
+sudo stackkit backup photos restore --to /srv/restored-photos --owner-approve
+```
+
+`status` shows where the copy is, `copy` updates it now and `restore` writes the
+newest copy into an empty folder without touching the running application.
+
 ## Choose what to protect
 
 The default `content` coverage lets you practice with a document in
 [Files](/stackkits/apps/cloudreve). For [Photos](/guides/stackkits/use-cases/photos),
-it covers the database but leaves the originals in place. Restoring only
-that database can leave the library out of sync.
+the snapshot covers the database, not the originals. Those are
+[copied on their own](#photos-in-the-backup). Restoring only the database
+from a snapshot can leave the library out of sync.
 
 If you have enough space, you can practice with Photos. Otherwise, use Files. For a new Photos test kit,
 [configure the StackSpec](/guides/stackkits/configure-stack-spec) before
@@ -43,14 +150,10 @@ Compare it with the **Lifecycle test** column in
 The installer can recommend an earlier release. If the version or app
 differs, treat recovery on your installation as unverified.
 
-Run the commands below in Bash from the applied kit's workspace. On first
-use, configure the local Kopia repository.
-
-```bash
-stackkit backup configure --json
-```
-
-Check its status before each backup.
+Run the commands below in Bash from the applied kit's workspace.
+Applying the kit has already configured the local Kopia repository. Check its
+status before you take a snapshot by hand. If the repository is missing, see
+[What happens by itself](#what-happens-by-itself).
 
 ```bash
 stackkit backup status --json

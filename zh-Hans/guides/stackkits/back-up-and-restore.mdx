@@ -25,22 +25,122 @@ icon: clock-rotate-left
 
 备份是每个 homelab 的组成部分，在你自己的硬件上也一样，不需要套餐。套餐只会在另一地点多存一份副本。
 
+<span id="what-happens-by-itself"></span>
+
+## 自动完成的部分
+
+使用当前版本的 StackKits 时，每台服务器都会自己备份。每次成功的应用（apply）或升级都会
+建立本地仓库及其每日计划。还没有快照的服务器约十分钟后创建第一个快照，之后每天创建
+一个，默认在 02:00 UTC。
+
+创建快照时应用会短暂停止，然后重新启动。[状态命令](/zh-Hans/stackkits/reference/cli/status)
+会列出服务器未得到备份的每一种状态，并给出解决它的命令。
+
+```bash
+# 设置失败时重新执行
+stackkit backup ensure
+
+# 停止定时快照，或重新开启
+stackkit backup schedule disable --owner-approve
+stackkit backup schedule enable --owner-approve
+```
+
+你停止的计划会保持停止，直到你重新开启。
+
+<span id="keep-a-second-copy-on-a-drive"></span>
+
+## 在硬盘上保存第二份副本
+
+本地备份与正在使用的数据位于同一块硬盘。把一块硬盘接到服务器上，并在工作区中以
+root 身份运行以下命令。
+
+```bash
+sudo stackkit drive list
+sudo stackkit drive use <drive-id> --owner-approve
+sudo stackkit drive status
+```
+
+从列表中复制 `<drive-id>`。第一次复制会立即开始，之后每次备份都会更新它。副本是
+加密的。硬盘上已有的文件保持不变。空白硬盘需要先格式化：加上 `--erase`。带有文件
+的硬盘绝不会被格式化。
+
+如果 `drive status` 提示没有恢复密钥，请创建一个。否则服务器一旦丢失，没有人能打开
+这份副本。
+
+```bash
+sudo stackkit break-glass setup --owner-approve
+sudo stackkit drive sync
+```
+
+请把显示出的恢复密钥与服务器和硬盘分开保存。
+
+```bash
+# 立即更新副本
+sudo stackkit drive sync
+
+# 停止使用该硬盘；其中的内容全部保留
+sudo stackkit drive stop --owner-approve
+```
+
+硬盘也可以存放影片、音乐和有声书。把下面第一条命令输出的文件夹填入
+`stack-spec.yaml` 的 `storage.mediaRoot`，然后生成并应用。备份不会复制媒体硬盘上的文件。
+
+```bash
+# 运行此命令后设置 storage.mediaRoot，再运行另外两条
+sudo stackkit drive use <drive-id> --for media --owner-approve
+stackkit generate
+stackkit apply
+```
+
+<span id="read-the-backup-back-from-a-drive"></span>
+
+### 从硬盘读回备份
+
+任何装有 Docker 的 Linux 电脑都可以完成此操作，即使原服务器已经不在。安装命令、
+连接硬盘，然后把最新的副本写入一个空文件夹。
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file recovery-key.txt
+```
+
+`recovery-key.txt` 是存放恢复密钥的文件。照片也会一并取回。正在运行的应用不受影响。
+
+<span id="photos-in-the-backup"></span>
+
+## 备份中的照片
+
+照片是每台服务器备份的一部分。每次备份之后，每个照片库都会在其应用照常运行时复制：
+有备份硬盘就复制到硬盘上，否则在空间足够时复制到服务器自己的硬盘上。空间不足时，
+状态信息会说明还缺多少，并要求接入硬盘。
+
+```bash
+sudo stackkit backup photos status
+sudo stackkit backup photos copy
+sudo stackkit backup photos restore --to /srv/restored-photos --owner-approve
+```
+
+`status` 显示副本的位置，`copy` 立即更新副本，`restore` 把最新副本写入空文件夹，
+不影响正在运行的应用。
+
 ## 在导入重要数据之前先演练恢复
 
 1. 应用并验证 Basement Kit。
 2. 确认主数据根目录和备份根目录是分开的。
-3. 配置仓库，并用下面的命令创建一个快照。
+3. 检查仓库，并用下面的命令创建一个快照。
 4. 把该快照恢复到隔离的暂存区并检查结果。
 5. 任何激活之后都要再次验证服务。恢复之后的验证与快照同样重要。
 
 在存储、工作负载或版本发生重大变化之后，请重复这一演练。
 
-## 配置并检查仓库
+## 检查仓库
 
 ```bash
-stackkit backup configure --json
 stackkit backup status --json
 ```
+
+应用套件时仓库已经配置好。如果状态显示尚未配置，请参见[自动完成的部分](#what-happens-by-itself)。
 
 仓库、源集合、排除项和本地托管都源自解析后的计划。不要把命令指向任意的卷，也不要绕过所有者托管。
 
@@ -56,7 +156,7 @@ stackkit backup status --json
 | `content` | 上述内容，加上数据库、用户内容、文档和遥测时间序列 |
 | `media` | 上述内容，加上照片原件和大型媒体 |
 
-媒体是被选择的，而不是被继承的。照片和视频库会占据仓库的大部分空间，因此首次种子不会悄悄地把它拉进来：想要时请选择 `media`。
+媒体是被选择的，而不是被继承的。照片和视频库会占据仓库的大部分空间，因此首次种子不会悄悄地把它拉进来：想要时请选择 `media`。无论如何，照片都会单独复制，见[备份中的照片](#photos-in-the-backup)。
 
 上面的状态输出会报告已应用的配置所选择的确切卷和排除项，这就是对“下一个快照会包含什么”的回答。覆盖范围组是计划所要求的；状态输出则是某一个已应用配置最终解析出的结果。
 
