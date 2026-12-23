@@ -11,12 +11,9 @@ $ErrorActionPreference = "Stop"
 # pages frozen: the docs still described v0.52.14 eighteen minor releases
 # later, because moving them meant editing this file by hand.
 #
-# The contract now is the other way round. Download links must be mutable
-# (`releases/latest/...`), so they cannot rot, and the only version-bearing
-# text is one generated block per page that
-# scripts/sync-speechkit-release-docs.mjs reconciles against the published
-# release. This gate checks the shape of the links and delegates the version
-# claim to that script's offline --check mode.
+# The contract now is the other way round: the pages link `releases/latest/...`
+# and name no version, so nothing on them can go stale. This gate checks the
+# shape of the links.
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
@@ -59,11 +56,6 @@ if ($errors.Count -gt 0) {
         Write-Host " - $errorMessage"
     }
     throw "SpeechKit release-truth validation failed"
-}
-
-& node (Join-Path $PSScriptRoot "sync-speechkit-release-docs.mjs") --check --repo-root $repoRoot
-if ($LASTEXITCODE -ne 0) {
-    throw "SpeechKit generated release block validation failed"
 }
 
 Write-Host "speechkit_release_truth_files_checked: $($speechKitFiles.Count)"

@@ -55,7 +55,7 @@ Cloud, AI Guide and Workbench, and Companion are published as the Apps tab
 | --- | --- |
 | StackKits | Docs snapshot `v0.62.16` (`data/stackkits/latest.json`), the recommended release on `stackkits/reference/os-compatibility`. Newer snapshots arrive through the generated-only sync PR. |
 | Homelab | Public unsigned Windows Beta; API and CLI reference synced from release `v0.53.10` (source `fed70a819313`); `homelab/availability` states the current public boundary. |
-| SpeechKit | Docs snapshot `v0.81.12` (`data/speechkit/latest.json`). |
+| SpeechKit | No version on the pages; they link `releases/latest`. |
 | Mintlify CLI / Node | `mint@4.3.176` / Node 24 through `mise`. |
 | Hosting / analytics | Mintlify at `docs.kombify.io`; repository configuration disables telemetry and page-feedback collection. PostHog and session recording are not configured. Anonymous hosted verification on 2026-11-26 found no PostHog or other analytics vendor script in the delivered configuration, the delivered Mintlify analytics feature variants disabled, and no session recording on the sampled pages; `mise run remote:public-safety` passed against the live surface. This is bounded runtime evidence, not a full privacy or accessibility certification. |
 

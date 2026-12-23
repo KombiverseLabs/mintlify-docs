@@ -177,7 +177,7 @@ mise run local:e2e
 | `mise run postlive:wait-exact-live` | Wait for a successful native `main` deployment at exact `SOURCE_SHA`. |
 | `scripts/check-stackkits-release-truth.ps1` | Installer commands on the current public release, no stale lifecycle wording. |
 | `scripts/check-stackkits-external-links.ps1` | Registered StackKits destinations offered as publishable literals; owned by `ci:external-links`. |
-| `scripts/check-speechkit-release-truth.ps1` | Validate offered SpeechKit claims and mutable download links; check existing generated release blocks. |
+| `scripts/check-speechkit-release-truth.ps1` | Validate offered SpeechKit claims and mutable download links. |
 | `scripts/check-homelab-public-boundary.ps1` | Validate existing generated references against one release and source SHA; reject private API operations. |
 | `scripts/check-product-docs-external-links.ps1` | Registered Homelab and SpeechKit destinations offered as publishable literals; owned by `ci:external-links`. |
 | `scripts/check-code-example-relevance.ps1` | Executable and structured examples only on pages with a topic-specific workflow or configuration. |
