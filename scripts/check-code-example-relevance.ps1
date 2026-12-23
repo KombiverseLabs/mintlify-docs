@@ -111,6 +111,8 @@ $allowedInlineCommands = @{
         "stackkit remove",
         "stackkit verify --http --json",
         "stackkit version",
+        "stackkit service start <service> --owner-approve",
+        "stackkit upgrade",
         "stackkit upgrade --dry-run --to <release-tag>",
         "stackkit upgrade --to <release-tag>",
         "stackkit upgrade --recover <operation-id>",
