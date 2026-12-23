@@ -72,6 +72,6 @@ and the trusted validator checks the exact tree before native `main` advances.
 ## Repository bootstrap
 - Agent Home (`repo_root` in `~/.agents/agent-home/state.json`, fallback `~/.agent-home`): read `standards/rules.md` every session, `standards/core.md`, `START.md` and `skills/routes.md` per step; Kombify `CONSTITUTION.md` and workspace instructions win in Kombify.
 - `scripts/kombify-bootstrap.mjs` (`SECRETS-ACCESS-STANDARD.md` §6c): `--install` refreshes Agent Home/installer/doctor; `context [--check]` inspects receipts; `--home`/`--agents` select target; `--require-go` when Go is needed; `run -- <cmd>` injects Doppler secrets on demand (missing tokens are never blockers).
-- Codex staff MCP: `node scripts/kombify-bootstrap.mjs mcp --mcp-host codex --mcp-credential-source github-session --install` (explicit repair only; hooks never dispatch).
+- Codex staff MCP: `node scripts/kombify-bootstrap.mjs mcp --mcp-host codex --install` (explicit repair only; hooks never run it).
 - Private `@kombiverselabs` packages live vendored in `vendor/npm/` (§6d; update via `kombify-bootstrap.mjs packages -- node scripts/kombify-vendor-packages.mjs` + `pnpm install`). Multi-repo cloud sessions run bootstrap directly.
 <!-- END GENERATED: kombify-bootstrap -->

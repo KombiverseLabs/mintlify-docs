@@ -13,20 +13,26 @@ const origins = new Set([sourceUrl.toLowerCase(), sourceUrl.slice(0, -4).toLower
 
 // Installation, conflict handling and rollback belong to Agent Home's installer.
 // This adapter only obtains its declared source and invokes that implementation.
-// `bundle` ({ path, revision }): a git bundle of main that the broker workflow
-// hands a Claude cloud session without the repository attached (the git proxy
-// refuses it there); it stands in for the network clone and fetch, and origin
-// keeps the repository's own URL.
-export function prepareAgentHome({ home = homedir(), checkout, agents, device, install = false, refresh = install, bundle, run = spawnSync } = {}) {
+function agentHomeSource({ home = homedir(), checkout } = {}) {
   const targetHome = resolve(home);
   const receiptPath = join(targetHome, '.agents', 'agent-home', 'state.json');
   let receipt;
   try {
     if (existsSync(receiptPath)) receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
   } catch {
-    return { status: 'failed', code: 'agent_home_receipt_invalid', receipt: receiptPath };
+    return { receiptPath, invalid: true };
   }
-  const source = resolve(checkout || receipt?.repo_root || join(targetHome, '.agent-home'));
+  return { receiptPath, receipt, source: resolve(checkout || receipt?.repo_root || join(targetHome, '.agent-home')) };
+}
+
+// `appRead`: only an explicit command outside a hook and outside a cloud session
+// may clone or fetch through the personal App, whose key is a 1Password read
+// (SECRETS-ACCESS-STANDARD.md §5); without it a missing or stale checkout is
+// reported, never fetched.
+export function prepareAgentHome({ home = homedir(), checkout, agents, device, install = false, refresh = install, appRead = false, run = spawnSync } = {}) {
+  const targetHome = resolve(home);
+  const { receiptPath, receipt, source, invalid } = agentHomeSource({ home, checkout });
+  if (invalid) return { status: 'failed', code: 'agent_home_receipt_invalid', receipt: receiptPath };
   const requestedAgents = agents === undefined ? null : agents.split(',');
   const supportedAgents = new Set(['codex', 'claude', 'cursor', 'opencode']);
   if (requestedAgents && (!requestedAgents.length || new Set(requestedAgents).size !== requestedAgents.length || requestedAgents.some(agent => !supportedAgents.has(agent)))) {
@@ -52,17 +58,14 @@ export function prepareAgentHome({ home = homedir(), checkout, agents, device, i
     source, exitCode: result.status ?? null, errorCode: result.error?.code,
     reason: String(result.stderr || '').match(/^(?:Refused: |agent-home-app: ).+$/m)?.[0].slice(0, 600),
   });
+  let cloned = false;
   if (!existsSync(source)) {
     if (!install) return { status: 'pending', code: 'agent_home_not_installed', source };
+    if (!appRead) return { status: 'pending', code: 'agent_home_app_read_withheld', source };
     mkdirSync(dirname(source), { recursive: true });
-    const clone = bundle
-      ? invoke('git', ['clone', '--quiet', '--branch', 'main', '--single-branch', bundle.path, source], 120_000)
-      : invoke(process.execPath, [appHelper, '--personal-app', 'clone', source], 240_000);
+    const clone = invoke(process.execPath, [appHelper, '--personal-app', 'clone', source], 240_000);
     if (clone.error || clone.status !== 0) return failed('agent_home_source_access_failed', clone);
-    if (bundle) {
-      const named = invoke('git', ['-C', source, 'remote', 'set-url', 'origin', sourceUrl]);
-      if (named.error || named.status !== 0) return failed('agent_home_source_access_failed', named);
-    }
+    cloned = true;
   }
   const git = (args) => invoke('git', ['-C', source, ...args]);
   const origin = git(['remote', 'get-url', 'origin']);
@@ -74,18 +77,19 @@ export function prepareAgentHome({ home = homedir(), checkout, agents, device, i
   if (branch.status !== 0 || dirty.status !== 0 || String(branch.stdout).trim() !== 'main' || String(dirty.stdout).trim()) {
     return { status: 'failed', code: 'agent_home_shared_source_unsettled', source };
   }
-  if (refresh) {
-    const fetched = bundle
-      ? git(['fetch', '--quiet', bundle.path, '+refs/heads/main:refs/remotes/origin/main'])
-      : invoke(process.execPath, [appHelper, '--personal-app', 'fetch', source], 240_000);
+  // A fresh App clone is current: its one key read already happened.
+  if (refresh && !appRead) return { status: 'pending', code: 'agent_home_app_read_withheld', source };
+  if (refresh && !cloned) {
+    const fetched = invoke(process.execPath, [appHelper, '--personal-app', 'fetch', source], 240_000);
     if (fetched.error || fetched.status !== 0) return failed('agent_home_source_refresh_failed', fetched);
     const merged = git(['merge', '--ff-only', '--quiet', 'origin/main']);
     if (merged.error || merged.status !== 0) return failed('agent_home_source_diverged', merged);
   }
   const revision = git(['rev-parse', 'HEAD']);
   const upstream = git(['rev-parse', 'origin/main']);
-  if (revision.status !== 0 || upstream.status !== 0 || revision.stdout !== upstream.stdout || (bundle && String(revision.stdout).trim() !== bundle.revision)) {
-    return { status: 'failed', code: 'agent_home_source_not_current', source };
+  if (revision.status !== 0 || upstream.status !== 0 || revision.stdout !== upstream.stdout) {
+    // Without a refresh a checkout behind its fetched origin/main is the next refresh's work, not a failure.
+    return { status: refresh ? 'failed' : 'pending', code: 'agent_home_source_not_current', source };
   }
   const installer = join(source, 'bootstrap', 'agent_home.py');
   if (!existsSync(installer)) return { status: 'failed', code: 'agent_home_installer_missing', source };
@@ -125,10 +129,12 @@ export function prepareAgentHome({ home = homedir(), checkout, agents, device, i
 
 // Invoked only by the bootstrap child after all modules have initialized.
 export async function personalAppOperation(args) {
-  // Personal App: the key stays in scoped Doppler custody; the installation
-  // token exists only in this process and the child environment for one operation.
-  const scope = { project: 'kombination', config: 'dev_personal' };
-  const names = ['SOULCREEK_AGENT_HOME_APP_ID', 'SOULCREEK_AGENT_HOME_INSTALLATION_ID', 'SOULCREEK_AGENT_HOME_APP_PRIVATE_KEY'];
+  // Personal App: the private key is the only secret and its one routed read
+  // (1Password kombify/agent-home-app through op-secret-registry "serves"); the
+  // App and installation ids are public and fixed. The installation token exists
+  // only in this process and the child environment for one operation.
+  const appId = '5569861';
+  const installationId = '177595171';
   const [operation, path] = args;
   const origin = 'https://github.com/Soulcreek/agent-home.git';
   const started = performance.now();
@@ -136,10 +142,12 @@ export async function personalAppOperation(args) {
   let token = '';
   let outcome = 1;
   try {
-    if (!['clone', 'fetch', 'rules'].includes(operation) || (operation !== 'rules' && !path) || args.length !== (operation === 'rules' ? 1 : 2)) throw new Error('invalid Agent Home operation');
-    const { dopplerSecret } = await import('../kombify-bootstrap.mjs');
-    const [appId, installationId, privateKey] = await Promise.all(names.map(async name => (await dopplerSecret({ ...scope, name })).value));
-    if (appId !== '5569861' || installationId !== '177595171') throw new Error('personal App custody identity mismatch');
+    const READABLE = { rules: 'standards/rules.md', routes: 'skills/routes.md' };
+    if (!['clone', 'fetch', ...Object.keys(READABLE)].includes(operation) || (!READABLE[operation] && !path) || args.length !== (READABLE[operation] ? 1 : 2)) throw new Error('invalid Agent Home operation');
+    const { dopplerSecret, appKeyAllowed } = await import('../kombify-bootstrap.mjs');
+    // Last line of defence: a hook or a cloud session never reaches the key read.
+    if (!appKeyAllowed([], process.env)) throw new Error('the App key is never read in a hook or a cloud session (SECRETS-ACCESS-STANDARD.md §5)');
+    const privateKey = (await dopplerSecret({ project: 'kombination', config: 'dev_personal', name: 'SOULCREEK_AGENT_HOME_APP_PRIVATE_KEY' })).value;
     // Do not begin an issuance too late for the parent to reserve time for
     // the bounded operation and mandatory token revocation.
     if (performance.now() - started > issuanceStartLimitMs) throw new Error('personal App custody lookup timed out before issuance');
@@ -165,9 +173,9 @@ export async function personalAppOperation(args) {
     const git = (args, timeout = 45_000) => spawnSync('git', args, { encoding: 'utf8', env, timeout, windowsHide: true });
     const auth = ['-c', 'credential.helper=', '-c', 'credential.https://github.com.helper=', '-c', `credential.https://github.com.helper=${ENV_GIT_HELPER}`, '-c', 'url.https://github.com/.insteadOf=git@github.com:'];
     let result;
-    if (operation === 'rules') {
-      const response = await fetch('https://api.github.com/repos/Soulcreek/agent-home/contents/standards/rules.md', { headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github.raw', 'user-agent': 'kombify-agent-home' }, redirect: 'error', signal: AbortSignal.timeout(20_000) });
-      if (!response.ok) throw new Error(`personal App rules read failed (HTTP ${response.status})`);
+    if (READABLE[operation]) {
+      const response = await fetch(`https://api.github.com/repos/Soulcreek/agent-home/contents/${READABLE[operation]}`, { headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github.raw', 'user-agent': 'kombify-agent-home' }, redirect: 'error', signal: AbortSignal.timeout(20_000) });
+      if (!response.ok) throw new Error(`personal App ${operation} read failed (HTTP ${response.status})`);
       process.stdout.write(await response.text());
       outcome = 0;
     } else {
