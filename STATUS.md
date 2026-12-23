@@ -23,7 +23,7 @@ Cloud, AI Guide and Workbench, and Companion are published as the Apps tab
   release URL; internal gate fields and positive OS rows without public receipt
   evidence are rejected). A repository dispatch and a weekly reconciliation open a
   generated-only PR; a release missing either asset shows `DocsSyncPending`.
-- Homelab: product and operating boundary including the public, unsigned
+- Homelab: product and operating boundary including the public, signed
   Windows Beta (`homelab/install-windows`, `homelab/availability`); no
   general-availability claim.
 - SpeechKit: generated release block and `releases/latest` download links.
@@ -54,15 +54,16 @@ Cloud, AI Guide and Workbench, and Companion are published as the Apps tab
 | Dependency | State |
 | --- | --- |
 | StackKits | Docs snapshot `v0.62.16` (`data/stackkits/latest.json`), the recommended release on `stackkits/reference/os-compatibility`. Newer snapshots arrive through the generated-only sync PR. |
-| Homelab | Public unsigned Windows Beta; API and CLI reference synced from release `v0.53.10` (source `fed70a819313`); `homelab/availability` states the current public boundary. |
+| Homelab | Public signed Windows Beta; API and CLI reference synced from release `v0.53.10` (source `fed70a819313`); `homelab/availability` states the current public boundary. |
 | SpeechKit | No version on the pages; they link `releases/latest`. |
 | Mintlify CLI / Node | `mint@4.3.176` / Node 24 through `mise`. |
 | Hosting / analytics | Mintlify at `docs.kombify.io`; repository configuration disables telemetry and page-feedback collection. PostHog and session recording are not configured. Anonymous hosted verification on 2026-11-26 found no PostHog or other analytics vendor script in the delivered configuration, the delivered Mintlify analytics feature variants disabled, and no session recording on the sampled pages; `mise run remote:public-safety` passed against the live surface. This is bounded runtime evidence, not a full privacy or accessibility certification. |
 
 ## Known issues
 
-- The Homelab Windows installer is an unsigned Beta (SmartScreen warning;
-  verify the published checksums).
+- The Homelab Windows installer is a signed Beta (Windows SmartScreen may
+  still ask on a new release with few downloads; check the signature and
+  published checksums).
 - Additional products stay excluded until an explicit public decision and an
   evidence-backed content audit expand the allowlist.
 - The English StackKits CLI reference renders command pages that the translated
