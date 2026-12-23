@@ -30,22 +30,276 @@ Mach die Restore-Übung zum Teil des Setups, nicht zu einer späteren Aufgabe.
 
 Das Backup gehört zu jedem Homelab, auch auf deiner eigenen Hardware, und braucht keinen Tarif. Ein Tarif ergänzt nur eine weitere Kopie an einem anderen Ort.
 
+<span id="what-happens-by-itself"></span>
+
+## Was von selbst passiert
+
+Mit einem aktuellen StackKits-Release sichert sich jeder Server selbst. Jedes erfolgreiche Apply
+und jedes Upgrade richtet das lokale Repository und seinen täglichen Zeitplan
+ein. Ein Server ohne Snapshot erstellt den ersten etwa zehn Minuten später.
+Danach entsteht einer am Tag, standardmäßig um 02:00 UTC.
+
+Ein Snapshot hält die Anwendungen kurz an und startet sie wieder. Der
+[Statusbefehl](/de/stackkits/reference/cli/status) nennt jeden Zustand, in dem
+der Server nicht gesichert ist, mit dem Befehl, der ihn behebt.
+
+```bash
+# Die Einrichtung wiederholen, wenn sie fehlgeschlagen ist
+stackkit backup ensure
+
+# Geplante Snapshots anhalten oder wieder einschalten
+stackkit backup schedule disable --owner-approve
+stackkit backup schedule enable --owner-approve
+```
+
+Ein angehaltener Zeitplan bleibt aus, bis du ihn wieder einschaltest.
+
+<span id="keep-a-second-copy-on-a-drive"></span>
+
+## Eine zweite Kopie auf einem Laufwerk
+
+Die lokale Sicherung liegt auf derselben Festplatte wie deine laufenden Daten.
+Stecke ein Laufwerk mit mindestens 4 GB an den Server und führe diese Befehle
+als root im Workspace aus.
+
+```bash
+sudo stackkit drive list
+sudo stackkit drive use <drive-id> --owner-approve
+sudo stackkit drive status
+```
+
+Übernimm `<drive-id>` aus der Liste. Die erste Kopie startet sofort, und jeder
+spätere Sicherungslauf aktualisiert sie. Die Kopie ist verschlüsselt. Sie enthält
+deine Daten und Fotos und auch die Einstellungen und Schlüssel des Servers. So
+kann [das ganze Zuhause](#restore-the-whole-home-from-a-drive) daraus
+zurückkommen.
+
+Dateien, die schon auf dem Laufwerk liegen, bleiben unverändert. Ein neues,
+unformatiertes Laufwerk muss zuerst formatiert werden: Ergänze `--erase`.
+StackKits tut das nur, wenn auf dem Laufwerk nichts gefunden wurde. Das beweist
+nicht, dass keine Daten darauf sind; das weißt nur du. Ein Laufwerk mit Dateien
+wird nie formatiert.
+
+```bash
+# Die Kopie jetzt aktualisieren
+sudo stackkit drive sync
+
+# Das Laufwerk nicht mehr nutzen; alles darauf bleibt erhalten
+sudo stackkit drive stop --owner-approve
+```
+
+### Die Kopie prüfen
+
+`sudo stackkit drive status` zeigt den Zustand der Kopie und den nächsten
+Schritt. Auch der [Statusbefehl](/de/stackkits/reference/cli/status) zeigt ihn,
+zusammen mit der übrigen Sicherung.
+
+| Zustand | Was das heißt |
+| --- | --- |
+| `current` | Die Kopie ist aktuell. |
+| `outdated` | Die Kopie ist veraltet. Führe `sudo stackkit drive sync` aus. |
+| `not-connected` | Das Laufwerk ist nicht angeschlossen. Stecke es wieder an; der nächste Sicherungslauf aktualisiert die Kopie. |
+| `waiting-for-first-copy` | Die erste Kopie ist noch nicht fertig. |
+| `failed` | Die letzte Kopie hat nicht geklappt. Die Ausgabe nennt den Grund. |
+| `not-selected` | Für die Sicherung wird kein Laufwerk genutzt. |
+
+Der Status meldet auch, wenn es keinen Wiederherstellungsschlüssel gibt und wenn
+eine Kopie aus einem früheren Release nur Dateien enthält.
+`sudo stackkit drive sync` ergänzt dann die Einstellungen und Schlüssel.
+
+<span id="create-the-recovery-key"></span>
+
+### Den Wiederherstellungsschlüssel erstellen
+
+Ohne Wiederherstellungsschlüssel kann niemand die Kopie öffnen, wenn der Server
+weg ist. Wähle in Homelab auf der [Serverseite](/de/homelab/overview#backup)
+**Wiederherstellung einrichten**. Oder erstelle den Schlüssel am Server:
+
+```bash
+sudo stackkit break-glass setup --owner-approve
+sudo stackkit drive sync
+```
+
+Der Befehl zeigt einen Wiederherstellungsschlüssel und einen
+Wiederherstellungscode einmal an und lässt dich eine Gruppe des Codes
+eintippen. Bewahre beides getrennt vom Server und vom Laufwerk auf.
+
+<span id="several-servers"></span>
+
+### Ein Homelab mit mehreren Servern
+
+Ein Wiederherstellungsschlüssel reicht für alle. Richte ihn auf dem Server ein,
+der die Anmeldung hält. Jeder Server, der dem Homelab beigetreten ist,
+versiegelt die Kopie auf seinem eigenen Sicherungslaufwerk dann von selbst für
+diesen Schlüssel. Er bekommt nur die öffentliche Hälfte, die eine Kopie
+verschließt, aber keine öffnen kann. Dein Wiederherstellungsschlüssel öffnet die
+Laufwerkskopie jedes Servers im Homelab.
+
+Meldet `drive status` auf einem beigetretenen Server danach noch einen fehlenden
+Schlüssel, führe dort `sudo stackkit drive sync` aus.
+
+### Laufwerke mit exFAT, FAT32 oder NTFS
+
+Diese Laufwerke funktionieren, wie sie sind. Unter Ubuntu installiert StackKits
+einen fehlenden exFAT- oder NTFS-Treiber selbst, solange der Server online ist.
+Lass das Laufwerk angeschlossen, während eine Kopie läuft.
+
+- **NTFS:** Wurde das Laufwerk während einer Kopie abgezogen oder hat Windows es
+  nicht richtig geschlossen, wird nichts darauf geschrieben. Stecke es an einen
+  Windows-Computer, lass Windows es prüfen und wirf es dort aus. Stecke es dann
+  wieder an den Server und führe `sudo stackkit drive sync` aus.
+- **FAT32:** Wurde das Laufwerk während einer Kopie abgezogen, schließe es wieder
+  an. Der Server prüft es, bevor er wieder schreibt, und schreibt nichts auf ein
+  beschädigtes Laufwerk. Meldet er einen Schaden, lass das Laufwerk von einem
+  Windows-Computer oder Mac reparieren. FAT32 kann keine einzelne Datei über 4 GB
+  speichern, was bei Filmen wichtig ist.
+
+### Ein Laufwerk für Filme, Musik und Hörbücher nutzen
+
+Trage den Ordner, den der erste Befehl unten ausgibt, als `storage.mediaRoot` in
+`stack-spec.yaml` ein, dann generieren und anwenden. Die Sicherung kopiert die
+Dateien auf einem Medienlaufwerk nicht.
+
+```bash
+# Nach diesem Befehl storage.mediaRoot eintragen, dann die beiden anderen
+sudo stackkit drive use <drive-id> --for media --owner-approve
+stackkit generate
+stackkit apply
+
+# Das Medienlaufwerk nicht mehr nutzen; alles darauf bleibt erhalten
+sudo stackkit drive stop <drive-id> --for media --owner-approve
+```
+
+<span id="restore-the-whole-home-from-a-drive"></span>
+
+## Das ganze Zuhause auf einem neuen Server wiederherstellen
+
+Ist der Server verloren, wird ein neuer wieder zum selben Zuhause: mit seinen
+Anwendungen, Daten, Fotos, Adressen und Konten. Du brauchst:
+
+- einen neuen Server mit Docker, der mit deinem Netzwerk verbunden ist und auf
+  dem noch kein Homelab liegt;
+- das Sicherungslaufwerk des Servers, der die Anmeldung hielt;
+- die Datei `homelab-recovery.txt`, die du in Homelab heruntergeladen hast. Nutze
+  sie unverändert. Eine Textdatei mit deinem Wiederherstellungsschlüssel, der
+  langen Zeile, die mit `AGE-SECRET-KEY-` beginnt, geht auch.
+
+<Warning>
+  Stelle nur wieder her, wenn der alte Server weg oder endgültig ausgeschaltet
+  ist. Sonst gibt es dasselbe Zuhause zweimal.
+</Warning>
+
+Arbeite in einem neuen, leeren Verzeichnis. Installiere den Befehl, schließe das
+Laufwerk an und lege `homelab-recovery.txt` in das Verzeichnis. Die Vorschau zeigt
+das Datum der Kopie, die Anwendungen und Fotos darin und was fehlt. Sie ändert
+nichts.
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --preview --key-file homelab-recovery.txt
+```
+
+Ist es das Zuhause, das du erwartest, stelle es wieder her und starte es:
+
+```bash
+sudo stackkit drive restore <drive-id> --owner-approve --key-file homelab-recovery.txt
+sudo stackkit generate
+sudo stackkit apply
+```
+
+Wird die Wiederherstellung unterbrochen, führe denselben Befehl noch einmal aus.
+Willst du eine ältere Kopie aus der Vorschau verwenden, ergänze
+`--copy <copy-id>`.
+
+Nach der Wiederherstellung:
+
+- **Adressen:** Die lokalen Adressen des Zuhauses führen jetzt zum neuen Server.
+  Hat er eine andere Netzwerkadresse als der alte, trage die neue Adresse im
+  Router oder auf deinen Geräten als DNS-Server ein.
+- **Du:** Melde dich mit dem Passkey an, den du schon hast.
+- **Geräte:** Alle sind abgemeldet. Verbinde jedes mit einem Passkey neu.
+- **Andere Personen:** Ihre Konten sind gesperrt, weil die Kopie nicht wissen
+  kann, wen du danach entfernt hast. Lass jede Person mit dem ersten Befehl
+  unten wieder zu. Hast du seit der Kopie keine Person und kein Gerät entfernt,
+  kannst du stattdessen die Wiederherstellung mit `--nothing-removed-since`
+  ausführen. Dann bleibt alles, wie es war.
+- **Wiederherstellungscode:** Der alte Code gilt nicht mehr. Der zweite Befehl
+  unten erstellt einen neuen. Er wartet, bis du ihn auf einem verbundenen Gerät
+  mit deinem Passkey bestätigst.
+
+```bash
+# Eine Person wieder zulassen
+sudo stackkit user activate <username> --owner-approve
+
+# Einen neuen Wiederherstellungscode erstellen
+sudo stackkit break-glass code --owner-approve
+```
+
+Der neue Server nutzt das Laufwerk noch nicht für seine Sicherung. Erstelle eine
+Sicherung und wähle das Laufwerk erneut aus. Lösche danach `homelab-recovery.txt` vom
+Server.
+
+```bash
+sudo stackkit backup run
+sudo stackkit drive use <drive-id> --owner-approve
+```
+
+<span id="read-the-backup-back-from-a-drive"></span>
+
+### Nur die Dateien von einem Laufwerk zurücklesen
+
+Das funktioniert an jedem Linux-Computer mit Docker und mit dem Laufwerk jedes
+Servers im Homelab. Der Befehl schreibt die neueste Kopie der Dateien und Fotos
+in einen leeren Ordner. Laufende Anwendungen werden nicht angefasst.
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file homelab-recovery.txt
+```
+
+Nutze diesen Weg auch für das Laufwerk eines Servers, der dem Homelab nur
+beigetreten ist, und für eine Kopie aus einem früheren Release, die nur Dateien
+enthält. Aus beiden lässt sich kein ganzes Zuhause aufbauen.
+
+<span id="photos-in-the-backup"></span>
+
+## Fotos in der Sicherung
+
+Fotos gehören zur Sicherung jedes Servers. Nach jedem Sicherungslauf wird jede
+Fotobibliothek kopiert, während ihre Anwendung weiterläuft: auf das
+Sicherungslaufwerk, wenn es eines gibt, sonst auf die Festplatte des Servers,
+solange dort Platz ist. Fehlt der Platz, sagt der Status, wie viel fehlt, und
+verlangt ein Laufwerk.
+
+```bash
+sudo stackkit backup photos status
+sudo stackkit backup photos copy
+sudo stackkit backup photos restore --to /srv/restored-photos --owner-approve
+```
+
+`status` zeigt, wo die Kopie liegt, `copy` aktualisiert sie sofort und `restore`
+schreibt die neueste Kopie in einen leeren Ordner, ohne die laufende Anwendung
+anzufassen.
+
 ## Recovery üben, bevor du wichtige Daten importierst
 
 1. Wende das Basement Kit an und verifiziere es.
 2. Bestätige, dass die primären Daten- und Backup-Wurzeln getrennt sind.
-3. Konfiguriere das Repository und erstelle mit den folgenden Befehlen einen Snapshot.
+3. Prüfe das Repository und erstelle mit den folgenden Befehlen einen Snapshot.
 4. Stelle diesen Snapshot in einem isolierten Staging wieder her und prüfe das Ergebnis.
 5. Verifiziere die Dienste nach jeder Aktivierung erneut. Die Verifikation nach der Wiederherstellung ist genauso wichtig wie der Snapshot.
 
 Wiederhole die Übung nach wesentlichen Änderungen an Speicher, Workloads oder Release.
 
-## Das Repository konfigurieren und prüfen
+## Das Repository prüfen
 
 ```bash
-stackkit backup configure --json
 stackkit backup status --json
 ```
+
+Das Anwenden des Kits hat das Repository bereits eingerichtet. Meldet der Status, dass es fehlt, siehe [Was von selbst passiert](#what-happens-by-itself).
 
 Repository, Quellmenge, Ausschlüsse und lokale Verwahrung werden aus dem aufgelösten Plan abgeleitet. Richte den Befehl nicht auf ein beliebiges Volume und umgehe die Verwahrung durch den Owner nicht.
 
@@ -61,7 +315,7 @@ Die `backupPolicy.coverage` des Plans wählt aus, welche Datenklassen der Snapsh
 | `content` | Das Obige plus Datenbanken, Nutzerinhalte, Dokumente und Telemetrie-Zeitreihen |
 | `media` | Das Obige plus Foto-Originale und große Medien |
 
-Media wird gewählt, nie geerbt. Foto- und Videobibliotheken dominieren ein Repository, daher zieht ein erster Seed nicht unbemerkt eine hinein: Wähle `media`, wenn du sie willst.
+Media wird gewählt, nie geerbt. Foto- und Videobibliotheken dominieren ein Repository, daher zieht ein erster Seed nicht unbemerkt eine hinein: Wähle `media`, wenn du sie willst. Die Fotos werden ohnehin eigens kopiert, siehe [Fotos in der Sicherung](#photos-in-the-backup).
 
 Die obige Status-Ausgabe nennt die genauen Volumes und Ausschlüsse, die die angewendete Konfiguration gewählt hat. Das beantwortet die Frage „Was enthält der nächste Snapshot?“. Die Abdeckungsgruppe ist das, was der Plan angefordert hat; die Status-Ausgabe zeigt, wozu eine angewendete Konfiguration aufgelöst wurde.
 

@@ -70,6 +70,57 @@ The named placement must match exactly one entry in the verified apply result. E
 
 Add `--terminal-evidence-json` when you need a machine-readable removal record on stdout.
 
+## Look after the backup
+
+Automatic backup is part of every homelab and needs no plan. A plan only adds an
+off-site copy in another location. These commands change nothing and show
+whether the backup, the copy on a drive and the photos are up to date:
+
+```bash
+stackkit status
+sudo stackkit drive status
+sudo stackkit backup photos status
+```
+
+A connected
+[backup drive](/guides/stackkits/back-up-and-restore#keep-a-second-copy-on-a-drive)
+keeps a second, encrypted copy. It holds the data and also the settings and keys of the server.
+In a homelab with several servers, every joined server seals its drive copy to
+the owner's recovery key by itself. That key is set up once, on the server that
+holds the sign-in, and opens the drive copy of any server. Only its public half
+is shared.
+
+### Bring a lost home back from its backup drive
+
+On a new server with Docker, in an empty directory, with the drive of the lost
+server and the recovery key:
+
+```bash
+sudo stackkit drive restore <drive-id> --preview --key-file recovery-key.txt
+sudo stackkit drive restore <drive-id> --owner-approve --key-file recovery-key.txt
+sudo stackkit generate
+sudo stackkit apply
+```
+
+`--preview` shows the stored home and changes nothing. `--owner-approve` restores
+the applications, data, photos, settings and accounts, and moves the local
+addresses of the home to the new server. All devices are signed out, and every
+other person stays suspended until you activate the account again. The owner's
+existing passkey keeps working. Do this only when the old server is gone or
+switched off for good.
+
+With several servers, a whole home comes back only from the drive of the server
+that held the sign-in. From the drive of a joined server you read back the files.
+
+To read back only the files, without touching running applications:
+
+```bash
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file recovery-key.txt
+```
+
+The full steps are in
+[Restore the whole home on a new server](/guides/stackkits/back-up-and-restore#restore-the-whole-home-from-a-drive).
+
 ## Common workflows
 
 ### Inspect an upgrade before changing the server
@@ -108,8 +159,20 @@ the command stops it for the snapshot and starts it on the new release. Choose
 a moment when nobody needs the applications.
 
 Every service must be running before you start the upgrade. It refuses a
-homelab with a stopped service. Start each service you stopped with
-`stackkit service start <service> --owner-approve`.
+homelab with a stopped service. Start each service you stopped:
+
+```bash
+stackkit service start <service> --owner-approve
+```
+
+If you upgraded with the older `stackkit` command, that command is still the
+previous release and refuses the upgraded homelab. Update it and carry
+the backup forward before you verify:
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+stackkit backup ensure
+```
 
 The upgrade creates a Kopia snapshot and an owner-signed executor recovery
 checkpoint, stages rollback data, and then runs the target generation,
@@ -117,7 +180,7 @@ apply and verification transaction. Retain the operation ID and its result.
 
 ### Recover an interrupted upgrade
 
-Run the same `stackkit upgrade` command again. From v0.69.12 on, it finishes
+Run the same upgrade command again. From v0.69.12 on, it finishes
 the interrupted upgrade.
 
 With an earlier release, or when the command's output asks for it, resume the

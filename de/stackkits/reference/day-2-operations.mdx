@@ -74,6 +74,60 @@ Die benannte Platzierung muss genau einem Eintrag im verifizierten Apply-Ergebni
 
 Füge `--terminal-evidence-json` hinzu, wenn du einen maschinenlesbaren Entfernungsdatensatz auf stdout brauchst.
 
+## Die Sicherung im Blick behalten
+
+Die automatische Sicherung gehört zu jedem Homelab und braucht keinen Tarif. Ein
+Tarif ergänzt nur eine weitere Kopie an einem anderen Ort. Diese Befehle ändern
+nichts und zeigen, ob die Sicherung, die Kopie auf einem Laufwerk und die Fotos
+aktuell sind:
+
+```bash
+stackkit status
+sudo stackkit drive status
+sudo stackkit backup photos status
+```
+
+Ein angeschlossenes
+[Sicherungslaufwerk](/de/guides/stackkits/back-up-and-restore#keep-a-second-copy-on-a-drive)
+hält eine zweite, verschlüsselte Kopie. Sie enthält die Daten und auch die Einstellungen und
+Schlüssel des Servers. In einem Homelab mit mehreren Servern versiegelt jeder
+beigetretene Server seine Laufwerkskopie von selbst für den
+Wiederherstellungsschlüssel des Owners. Dieser Schlüssel wird einmal auf dem
+Server eingerichtet, der die Anmeldung hält, und öffnet die Laufwerkskopie jedes
+Servers. Weitergegeben wird nur seine öffentliche Hälfte.
+
+### Ein verlorenes Zuhause vom Sicherungslaufwerk zurückholen
+
+Auf einem neuen Server mit Docker, in einem leeren Verzeichnis, mit dem Laufwerk
+des verlorenen Servers und dem Wiederherstellungsschlüssel:
+
+```bash
+sudo stackkit drive restore <drive-id> --preview --key-file recovery-key.txt
+sudo stackkit drive restore <drive-id> --owner-approve --key-file recovery-key.txt
+sudo stackkit generate
+sudo stackkit apply
+```
+
+`--preview` zeigt das gespeicherte Zuhause und ändert nichts. `--owner-approve`
+stellt die Anwendungen, Daten, Fotos, Einstellungen und Konten wieder her und
+stellt die lokalen Adressen des Zuhauses auf den neuen Server um. Alle Geräte
+werden abgemeldet, und jede andere Person bleibt gesperrt, bis du ihr Konto
+wieder aktivierst. Der vorhandene Passkey des Owners funktioniert weiter. Mach
+das nur, wenn der alte Server weg oder endgültig ausgeschaltet ist.
+
+Bei mehreren Servern kommt ein ganzes Zuhause nur vom Laufwerk des Servers zurück,
+der die Anmeldung hielt. Vom Laufwerk eines beigetretenen Servers liest du die
+Dateien zurück.
+
+So liest du nur die Dateien zurück, ohne laufende Anwendungen anzufassen:
+
+```bash
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file recovery-key.txt
+```
+
+Die vollständigen Schritte stehen unter
+[Das ganze Zuhause auf einem neuen Server wiederherstellen](/de/guides/stackkits/back-up-and-restore#restore-the-whole-home-from-a-drive).
+
 ## Häufige Abläufe
 
 ### Ein Upgrade prüfen, bevor du den Server änderst
@@ -107,6 +161,26 @@ und bearbeite nicht die Richtlinie, um ein Upgrade zu erzwingen.
 Wenn die Prüfung erfolgreich ist und du die Änderung vornehmen willst, führe
 `stackkit upgrade --to <release-tag>` aus und danach `stackkit verify --http --json`.
 
+Jede Anwendung ist während des Upgrades etwa 1 bis 5 Minuten nicht verfügbar: Der
+Befehl hält sie für den Snapshot an und startet sie mit dem neuen Release. Wähle
+einen Moment, in dem niemand die Anwendungen braucht.
+
+Alle Dienste müssen laufen, bevor du das Upgrade startest. Ein Homelab mit einem
+angehaltenen Dienst lehnt es ab. Starte jeden Dienst, den du angehalten hast:
+
+```bash
+stackkit service start <service> --owner-approve
+```
+
+Hast du mit dem älteren `stackkit`-Befehl aktualisiert, ist dieser
+Befehl noch das vorige Release und lehnt das aktualisierte Homelab ab.
+Aktualisiere ihn und führe die Sicherung weiter, bevor du verifizierst:
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+stackkit backup ensure
+```
+
 Das Upgrade erstellt einen Kopia-Snapshot und einen vom Owner signierten
 Executor-Wiederherstellungs-Checkpoint, legt Rollback-Daten bereit und führt dann die
 Transaktion aus Ziel-Generierung, Apply und Verifizierung aus. Bewahre die Operations-ID
@@ -114,7 +188,11 @@ und ihr Ergebnis auf.
 
 ### Ein unterbrochenes Upgrade wiederherstellen
 
-Setze genau die Operation fort, die das CLI meldet, mit
+Führe denselben Upgrade-Befehl noch einmal aus. Ab v0.69.12 schließt er
+das unterbrochene Upgrade ab.
+
+Bei einem früheren Release, oder wenn die Ausgabe des Befehls es verlangt, setze
+genau die Operation fort, die das CLI meldet, mit
 `stackkit upgrade --recover <operation-id>`. Ersetze den Platzhalter durch die ID dieser
 Operation.
 

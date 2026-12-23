@@ -70,6 +70,50 @@ stackkit remove --workload photos \
 
 当你需要在标准输出上获得机器可读的移除记录时，请添加 `--terminal-evidence-json`。
 
+## 关注备份
+
+自动备份是每个 homelab 的组成部分，不需要套餐。套餐只会在另一地点多存一份副本。以下命令不会
+更改任何内容，只显示备份、硬盘上的副本和照片是否为最新：
+
+```bash
+stackkit status
+sudo stackkit drive status
+sudo stackkit backup photos status
+```
+
+连接的[备份硬盘](/zh-Hans/guides/stackkits/back-up-and-restore#keep-a-second-copy-on-a-drive)保存第二份加密副本，其中包含数据，
+也包含服务器的设置和密钥。在有多台服务器的 homelab 中，每台已加入的服务器都会自动用所有者的
+恢复密钥封存自己的硬盘副本。该密钥只需在负责登录的服务器上设置一次，即可打开任何一台服务器的
+硬盘副本。共享的只有它公开的那一半。
+
+### 从备份硬盘找回丢失的 homelab
+
+在一台装有 Docker 的新服务器上，进入一个空目录，并准备好丢失的服务器的硬盘和恢复密钥：
+
+```bash
+sudo stackkit drive restore <drive-id> --preview --key-file recovery-key.txt
+sudo stackkit drive restore <drive-id> --owner-approve --key-file recovery-key.txt
+sudo stackkit generate
+sudo stackkit apply
+```
+
+`--preview` 显示保存的 homelab，不会更改任何内容。`--owner-approve` 会恢复应用、数据、照片、
+设置和账户，并把 homelab 的本地地址转到新服务器。所有设备都会退出登录，其他人的账户会保持
+暂停，直到你重新激活。所有者已有的通行密钥继续有效。只有在旧服务器已经不在或永久关机时才这样
+做。
+
+有多台服务器时，只有原先负责登录的那台服务器的硬盘才能找回整个 homelab。从已加入的服务器的
+硬盘可以读回文件。
+
+如果只想读回文件，而不影响正在运行的应用：
+
+```bash
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file recovery-key.txt
+```
+
+完整步骤见
+[在新服务器上恢复整个 homelab](/zh-Hans/guides/stackkits/back-up-and-restore#restore-the-whole-home-from-a-drive)。
+
 ## 常见工作流
 
 ### 在更改服务器之前先检查升级
@@ -86,11 +130,29 @@ stackkit remove --workload photos \
 
 当检查成功且你打算进行更改时，运行 `stackkit upgrade --to <release-tag>`，然后运行 `stackkit verify --http --json`。
 
+升级期间，每个应用约有 1 到 5 分钟不可用：命令会为创建快照停止应用，然后在新版本上重新启动。请选择没人需要使用应用的时间。
+
+开始升级之前，所有服务都必须处于运行状态。如果有服务已停止，升级会被拒绝。请启动你停止的每个服务：
+
+```bash
+stackkit service start <service> --owner-approve
+```
+
+如果你是用旧版 `stackkit` 命令升级的，该命令仍是之前的版本，并会拒绝升级后的
+homelab。请先更新命令并恢复备份计划，再进行验证：
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+stackkit backup ensure
+```
+
 升级会创建一个 Kopia 快照和一个由所有者签名的执行器恢复检查点，暂存回滚数据，然后运行目标的生成、apply 与验证事务。请保留操作 ID 及其结果。
 
 ### 恢复被中断的升级
 
-使用 `stackkit upgrade --recover <operation-id>` 恢复 CLI 所报告的那个确切操作。请将占位符替换为该操作的 ID。
+再次运行同一条升级命令。从 v0.69.12 起，它会完成被中断的升级。
+
+如果使用更早的版本，或者命令输出要求这样做，请使用 `stackkit upgrade --recover <operation-id>` 恢复 CLI 所报告的那个确切操作。请将占位符替换为该操作的 ID。
 
 这会沿用已有的已签名日志和检查点。它不是通用的降级命令。在目标 Apply 之前，失败的事务可以恢复并验证之前的执行器。在 Apply 之后，重新启动之前的运行时需要对之前的数据进行经过验证的激活；仅暂存备份并不能授权这样做。在重新启动较旧的运行时之前，请遵循[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)以及该确切版本的恢复结果。
 

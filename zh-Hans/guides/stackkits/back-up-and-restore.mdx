@@ -25,22 +25,242 @@ icon: clock-rotate-left
 
 备份是每个 homelab 的组成部分，在你自己的硬件上也一样，不需要套餐。套餐只会在另一地点多存一份副本。
 
+<span id="what-happens-by-itself"></span>
+
+## 自动完成的部分
+
+使用当前版本的 StackKits 时，每台服务器都会自己备份。每次成功的应用（apply）或升级都会
+建立本地仓库及其每日计划。还没有快照的服务器约十分钟后创建第一个快照，之后每天创建
+一个，默认在 02:00 UTC。
+
+创建快照时应用会短暂停止，然后重新启动。[状态命令](/zh-Hans/stackkits/reference/cli/status)
+会列出服务器未得到备份的每一种状态，并给出解决它的命令。
+
+```bash
+# 设置失败时重新执行
+stackkit backup ensure
+
+# 停止定时快照，或重新开启
+stackkit backup schedule disable --owner-approve
+stackkit backup schedule enable --owner-approve
+```
+
+你停止的计划会保持停止，直到你重新开启。
+
+<span id="keep-a-second-copy-on-a-drive"></span>
+
+## 在硬盘上保存第二份副本
+
+本地备份与正在使用的数据位于同一块硬盘。把一块至少 4 GB 的硬盘接到服务器上，并在
+工作区中以 root 身份运行以下命令。
+
+```bash
+sudo stackkit drive list
+sudo stackkit drive use <drive-id> --owner-approve
+sudo stackkit drive status
+```
+
+从列表中复制 `<drive-id>`。第一次复制会立即开始，之后每次备份都会更新它。副本是
+加密的。其中包含你的数据和照片，也包含服务器的设置和密钥，因此可以用它
+[找回整个 homelab](#restore-the-whole-home-from-a-drive)。
+
+硬盘上已有的文件保持不变。未格式化的新硬盘需要先格式化：加上 `--erase`。只有在硬盘上
+未发现任何内容时，StackKits 才会这样做。但这并不能证明硬盘上没有数据，只有你自己清楚。
+带有文件的硬盘绝不会被格式化。
+
+```bash
+# 立即更新副本
+sudo stackkit drive sync
+
+# 停止使用该硬盘；其中的内容全部保留
+sudo stackkit drive stop --owner-approve
+```
+
+### 检查副本
+
+`sudo stackkit drive status` 显示副本的状态和下一步操作。[状态命令](/zh-Hans/stackkits/reference/cli/status)
+也会连同其他备份信息一起显示。
+
+| 状态 | 含义 |
+| --- | --- |
+| `current` | 副本已是最新。 |
+| `outdated` | 副本已过期。请运行 `sudo stackkit drive sync`。 |
+| `not-connected` | 硬盘已拔出。请重新插上，下一次备份会更新副本。 |
+| `waiting-for-first-copy` | 第一次复制尚未完成。 |
+| `failed` | 上一次复制没有成功。输出会说明原因。 |
+| `not-selected` | 没有硬盘用于备份。 |
+
+如果没有恢复密钥，或者旧版本留下的副本只包含文件，状态也会说明。此时
+`sudo stackkit drive sync` 会补上设置和密钥。
+
+<span id="create-the-recovery-key"></span>
+
+### 创建恢复密钥
+
+没有恢复密钥，服务器一旦丢失，没有人能打开这份副本。请在 Homelab 的
+[服务器页面](/zh-Hans/homelab/overview#backup)选择**设置恢复**，或者在服务器上创建密钥：
+
+```bash
+sudo stackkit break-glass setup --owner-approve
+sudo stackkit drive sync
+```
+
+该命令只显示一次恢复密钥和恢复代码，并要求你输入代码中的一组字符。请把两者与服务器和
+硬盘分开保存。
+
+<span id="several-servers"></span>
+
+### 包含多台服务器的 homelab
+
+所有服务器只需要一个恢复密钥。请在负责登录的那台服务器上设置它。之后，每台加入 homelab
+的服务器都会自动用这个密钥封存自己备份硬盘上的副本。它只会得到公开的那一半，能锁上副本，
+但打不开任何副本。你的恢复密钥可以打开 homelab 中任何一台服务器的硬盘副本。
+
+如果之后已加入的服务器上 `drive status` 仍提示缺少密钥，请在那台服务器上运行
+`sudo stackkit drive sync`。
+
+### 使用 exFAT、FAT32 或 NTFS 的硬盘
+
+这些硬盘可以直接使用。在 Ubuntu 上，只要服务器在线，StackKits 会自动安装缺少的 exFAT 或
+NTFS 驱动。复制进行时请保持硬盘连接。
+
+- **NTFS**：如果硬盘在复制过程中被拔出，或者 Windows 没有正确关闭它，就不会向其写入任何
+  内容。请把它连接到 Windows 电脑，让 Windows 检查，并在那里弹出。然后重新插到服务器上，
+  运行 `sudo stackkit drive sync`。
+- **FAT32**：如果硬盘在复制过程中被拔出，请重新接上。服务器会在再次写入之前检查硬盘，不会向
+  已损坏的硬盘写入任何内容。如果服务器报告损坏，请用 Windows 电脑或 Mac 修复硬盘。FAT32 无法
+  存放超过 4 GB 的单个文件，存放影片时请留意。
+
+### 用硬盘存放影片、音乐和有声书
+
+把下面第一条命令输出的文件夹填入 `stack-spec.yaml` 的 `storage.mediaRoot`，然后生成并
+应用。备份不会复制媒体硬盘上的文件。
+
+```bash
+# 运行此命令后设置 storage.mediaRoot，再运行另外两条
+sudo stackkit drive use <drive-id> --for media --owner-approve
+stackkit generate
+stackkit apply
+
+# 停止使用媒体硬盘；其中的内容全部保留
+sudo stackkit drive stop <drive-id> --for media --owner-approve
+```
+
+<span id="restore-the-whole-home-from-a-drive"></span>
+
+## 在新服务器上恢复整个 homelab
+
+如果服务器丢失，一台新服务器可以重新成为同一个 homelab，包括其中的应用、数据、照片、地址
+和账户。你需要：
+
+- 一台装有 Docker 的新服务器，已连接到你的网络，且上面没有 homelab；
+- 原先负责登录的那台服务器的备份硬盘；
+- 从 Homelab 下载的文件 `homelab-recovery.txt`，无需修改，直接使用即可。也可以使用包含恢复密钥
+  的文本文件，恢复密钥是以 `AGE-SECRET-KEY-` 开头的一长行。
+
+<Warning>
+  只有在旧服务器已经不在或永久关机时才进行恢复，否则同一个 homelab 会存在两份。
+</Warning>
+
+请在一个新的空目录中操作。安装命令、连接硬盘，并把 `homelab-recovery.txt` 放入该目录。预览会
+显示副本的日期、其中的应用和照片以及缺少的内容，不会更改任何东西。
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --preview --key-file homelab-recovery.txt
+```
+
+如果这正是你要找回的 homelab，请恢复并启动它：
+
+```bash
+sudo stackkit drive restore <drive-id> --owner-approve --key-file homelab-recovery.txt
+sudo stackkit generate
+sudo stackkit apply
+```
+
+如果恢复中断，请再次运行同一条命令。要使用预览中列出的较早副本，请加上
+`--copy <copy-id>`。
+
+恢复之后：
+
+- **地址**：homelab 的本地地址现在指向新服务器。如果它的网络地址与旧服务器不同，请在路由器
+  或设备上把新地址设为 DNS 服务器。
+- **你自己**：用你已有的通行密钥登录。
+- **设备**：所有设备都已退出登录。请用通行密钥重新连接每台设备。
+- **其他人**：他们的账户已暂停，因为副本无法知道你后来移除了谁。请用
+  下面的第一条命令重新允许每个人进入。如果制作副本
+  之后你没有移除过任何人或设备，也可以在恢复命令中加上 `--nothing-removed-since`，这样一切
+  保持原样。
+- **恢复代码**：旧代码不再有效。下面的第二条命令会创建新代码，并
+  等待你在已连接的设备上用通行密钥批准。
+
+```bash
+# 重新允许某个人进入
+sudo stackkit user activate <username> --owner-approve
+
+# 创建新的恢复代码
+sudo stackkit break-glass code --owner-approve
+```
+
+新服务器还没有把这块硬盘用于自己的备份。请先备份一次，再重新选择硬盘。然后从服务器上删除
+`homelab-recovery.txt`。
+
+```bash
+sudo stackkit backup run
+sudo stackkit drive use <drive-id> --owner-approve
+```
+
+<span id="read-the-backup-back-from-a-drive"></span>
+
+### 只从硬盘读回文件
+
+任何装有 Docker 的 Linux 电脑都可以完成此操作，homelab 中任何一台服务器的硬盘都适用。它会把
+最新的文件和照片副本写入一个空文件夹。正在运行的应用不受影响。
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file homelab-recovery.txt
+```
+
+如果硬盘来自只是加入 homelab 的服务器，或者副本来自旧版本且只包含文件，也请使用这种方式。这
+两种情况都无法重建整个 homelab。
+
+<span id="photos-in-the-backup"></span>
+
+## 备份中的照片
+
+照片是每台服务器备份的一部分。每次备份之后，每个照片库都会在其应用照常运行时复制：
+有备份硬盘就复制到硬盘上，否则在空间足够时复制到服务器自己的硬盘上。空间不足时，
+状态信息会说明还缺多少，并要求接入硬盘。
+
+```bash
+sudo stackkit backup photos status
+sudo stackkit backup photos copy
+sudo stackkit backup photos restore --to /srv/restored-photos --owner-approve
+```
+
+`status` 显示副本的位置，`copy` 立即更新副本，`restore` 把最新副本写入空文件夹，
+不影响正在运行的应用。
+
 ## 在导入重要数据之前先演练恢复
 
 1. 应用并验证 Basement Kit。
 2. 确认主数据根目录和备份根目录是分开的。
-3. 配置仓库，并用下面的命令创建一个快照。
+3. 检查仓库，并用下面的命令创建一个快照。
 4. 把该快照恢复到隔离的暂存区并检查结果。
 5. 任何激活之后都要再次验证服务。恢复之后的验证与快照同样重要。
 
 在存储、工作负载或版本发生重大变化之后，请重复这一演练。
 
-## 配置并检查仓库
+## 检查仓库
 
 ```bash
-stackkit backup configure --json
 stackkit backup status --json
 ```
+
+应用套件时仓库已经配置好。如果状态显示尚未配置，请参见[自动完成的部分](#what-happens-by-itself)。
 
 仓库、源集合、排除项和本地托管都源自解析后的计划。不要把命令指向任意的卷，也不要绕过所有者托管。
 
@@ -56,7 +276,7 @@ stackkit backup status --json
 | `content` | 上述内容，加上数据库、用户内容、文档和遥测时间序列 |
 | `media` | 上述内容，加上照片原件和大型媒体 |
 
-媒体是被选择的，而不是被继承的。照片和视频库会占据仓库的大部分空间，因此首次种子不会悄悄地把它拉进来：想要时请选择 `media`。
+媒体是被选择的，而不是被继承的。照片和视频库会占据仓库的大部分空间，因此首次种子不会悄悄地把它拉进来：想要时请选择 `media`。无论如何，照片都会单独复制，见[备份中的照片](#photos-in-the-backup)。
 
 上面的状态输出会报告已应用的配置所选择的确切卷和排除项，这就是对“下一个快照会包含什么”的回答。覆盖范围组是计划所要求的；状态输出则是某一个已应用配置最终解析出的结果。
 

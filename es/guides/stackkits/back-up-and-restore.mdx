@@ -31,22 +31,270 @@ Haz del ejercicio de restauración parte de la configuración, no una tarea post
 
 La copia de seguridad forma parte de cualquier homelab, también en tu propio hardware, y no necesita ningún plan. Un plan solo añade otra copia en otra ubicación.
 
+<span id="what-happens-by-itself"></span>
+
+## Lo que ocurre solo
+
+Con una versión actual de StackKits, cada servidor hace su propia copia de
+seguridad. Cada
+apply o actualización correctos preparan el repositorio local y su programación
+diaria. Un servidor sin instantáneas crea la primera unos diez minutos después.
+Luego crea una al día, a las 02:00 UTC de forma predeterminada.
+
+Una instantánea detiene las aplicaciones un momento y las vuelve a arrancar. El
+[comando de estado](/es/stackkits/reference/cli/status) indica cada estado en el
+que el servidor no tiene copia, con el comando que lo corrige.
+
+```bash
+# Repite la preparación si falló
+stackkit backup ensure
+
+# Detén las instantáneas programadas o vuelve a activarlas
+stackkit backup schedule disable --owner-approve
+stackkit backup schedule enable --owner-approve
+```
+
+Una programación que detuviste sigue detenida hasta que la actives.
+
+<span id="keep-a-second-copy-on-a-drive"></span>
+
+## Guarda una segunda copia en un disco
+
+La copia local está en el mismo disco que tus datos activos. Conecta al servidor
+un disco de al menos 4 GB y ejecuta estos comandos como root desde el workspace.
+
+```bash
+sudo stackkit drive list
+sudo stackkit drive use <drive-id> --owner-approve
+sudo stackkit drive status
+```
+
+Toma `<drive-id>` de la lista. La primera copia empieza enseguida y cada copia de
+seguridad posterior la actualiza. La copia está cifrada. Contiene tus datos y
+fotos, y también los ajustes y las claves del servidor, para que
+[todo tu homelab pueda volver](#restore-the-whole-home-from-a-drive) desde ella.
+
+Los archivos que ya están en el disco no cambian. Un disco nuevo sin formatear
+hay que formatearlo antes: añade `--erase`. StackKits solo lo hace cuando no se
+encontró nada en el disco. Eso no demuestra que no contenga datos; solo tú lo
+sabes. Un disco con archivos no se formatea nunca.
+
+```bash
+# Actualiza la copia ahora
+sudo stackkit drive sync
+
+# Deja de usar el disco; todo lo que contiene se conserva
+sudo stackkit drive stop --owner-approve
+```
+
+### Comprueba la copia
+
+`sudo stackkit drive status` muestra el estado de la copia y qué hacer después.
+El [comando de estado](/es/stackkits/reference/cli/status) también lo muestra,
+junto con el resto de la copia de seguridad.
+
+| Estado | Qué significa |
+| --- | --- |
+| `current` | La copia está al día. |
+| `outdated` | La copia está desactualizada. Ejecuta `sudo stackkit drive sync`. |
+| `not-connected` | El disco está desconectado. Vuelve a conectarlo; la siguiente copia de seguridad lo actualiza. |
+| `waiting-for-first-copy` | La primera copia aún no ha terminado. |
+| `failed` | La última copia no funcionó. La salida indica el motivo. |
+| `not-selected` | No se usa ningún disco para la copia de seguridad. |
+
+El estado también avisa cuando no hay clave de recuperación y cuando una copia de
+una versión anterior solo contiene archivos. `sudo stackkit drive sync` añade los
+ajustes y las claves.
+
+<span id="create-the-recovery-key"></span>
+
+### Crea la clave de recuperación
+
+Sin una clave de recuperación, nadie podrá abrir la copia cuando el servidor ya
+no exista. En Homelab, elige **Configurar la recuperación** en la
+[página del servidor](/es/homelab/overview#backup). O crea la clave en el
+servidor:
+
+```bash
+sudo stackkit break-glass setup --owner-approve
+sudo stackkit drive sync
+```
+
+El comando muestra una sola vez una clave y un código de recuperación, y te pide
+que escribas un grupo del código. Guarda ambos lejos del servidor y del disco.
+
+<span id="several-servers"></span>
+
+### Un homelab con varios servidores
+
+Una sola clave de recuperación basta para todos. Configúrala en el servidor que
+gestiona el inicio de sesión. Cada servidor que se unió al homelab sella
+entonces por sí solo la copia de su propio disco para esa clave. Solo recibe la
+mitad pública, que cierra una copia pero no puede abrir ninguna. Tu clave de
+recuperación abre la copia en disco de cualquier servidor del homelab.
+
+Si después `drive status` sigue indicando que falta la clave en un servidor
+unido, ejecuta allí `sudo stackkit drive sync`.
+
+### Discos con exFAT, FAT32 o NTFS
+
+Estos discos funcionan tal como están. En Ubuntu, StackKits instala por sí solo
+el controlador de exFAT o NTFS que falte mientras el servidor esté en línea. Deja
+el disco conectado mientras se hace una copia.
+
+- **NTFS:** si el disco se desconectó durante una copia o Windows no lo cerró
+  bien, no se escribe nada en él. Conéctalo a un ordenador con Windows, deja que
+  Windows lo compruebe y expúlsalo allí. Después vuelve a conectarlo al servidor
+  y ejecuta `sudo stackkit drive sync`.
+- **FAT32:** si el disco se desconectó durante una copia, vuelve a conectarlo. El
+  servidor lo comprueba antes de volver a escribir y no escribe nada en un disco
+  dañado. Si avisa de daños, deja que un ordenador con Windows o un Mac repare el
+  disco. FAT32 no admite ningún archivo de más de 4 GB, algo importante para las
+  películas.
+
+### Usa un disco para películas, música y audiolibros
+
+Pon en `storage.mediaRoot`, dentro de `stack-spec.yaml`, la carpeta que muestra
+el primer comando de abajo y después genera y aplica. La copia de seguridad no
+copia los archivos de un disco multimedia.
+
+```bash
+# Tras este comando, ajusta storage.mediaRoot y ejecuta los otros dos
+sudo stackkit drive use <drive-id> --for media --owner-approve
+stackkit generate
+stackkit apply
+
+# Deja de usar el disco multimedia; todo lo que contiene se conserva
+sudo stackkit drive stop <drive-id> --for media --owner-approve
+```
+
+<span id="restore-the-whole-home-from-a-drive"></span>
+
+## Restaura todo tu homelab en un servidor nuevo
+
+Si pierdes el servidor, uno nuevo vuelve a ser el mismo homelab: con sus
+aplicaciones, datos, fotos, direcciones y cuentas. Necesitas:
+
+- un servidor nuevo con Docker, conectado a tu red y sin ningún homelab;
+- el disco de copia del servidor que gestionaba el inicio de sesión;
+- el archivo `homelab-recovery.txt` que descargaste en Homelab. Úsalo tal como
+  está. También sirve un archivo de texto con tu clave de recuperación, la línea
+  larga que empieza por `AGE-SECRET-KEY-`.
+
+<Warning>
+  Restaura solo cuando el servidor anterior ya no exista o esté apagado para
+  siempre. De lo contrario, el mismo homelab existirá dos veces.
+</Warning>
+
+Trabaja en un directorio nuevo y vacío. Instala el comando, conecta el disco y
+pon `homelab-recovery.txt` en el directorio. La vista previa muestra la fecha de la
+copia, las aplicaciones y fotos que contiene y lo que falta. No cambia nada.
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --preview --key-file homelab-recovery.txt
+```
+
+Si es el homelab que esperas, restáuralo e inícialo:
+
+```bash
+sudo stackkit drive restore <drive-id> --owner-approve --key-file homelab-recovery.txt
+sudo stackkit generate
+sudo stackkit apply
+```
+
+Si la restauración se interrumpe, ejecuta otra vez el mismo comando. Para usar
+una copia más antigua de la vista previa, añade `--copy <copy-id>`.
+
+Después de la restauración:
+
+- **Direcciones:** las direcciones locales del homelab llevan ahora al servidor
+  nuevo. Si su dirección de red es distinta de la anterior, indica la nueva como
+  servidor DNS en tu router o en tus dispositivos.
+- **Tú:** inicia sesión con la llave de acceso que ya tienes.
+- **Dispositivos:** se ha cerrado la sesión en todos. Vuelve a conectar cada uno
+  con una llave de acceso.
+- **Otras personas:** sus cuentas quedan suspendidas, porque la copia no puede
+  saber a quién quitaste después. Vuelve a admitir a cada persona con el primer
+  comando de abajo. Si desde la copia no quitaste a ninguna persona ni
+  dispositivo, puedes añadir `--nothing-removed-since` a la restauración.
+  Entonces todo queda como estaba.
+- **Código de recuperación:** el código anterior ya no sirve. El segundo comando
+  de abajo crea uno nuevo. Espera a que lo apruebes con tu llave de acceso en un
+  dispositivo conectado.
+
+```bash
+# Vuelve a admitir a una persona
+sudo stackkit user activate <username> --owner-approve
+
+# Crea un código de recuperación nuevo
+sudo stackkit break-glass code --owner-approve
+```
+
+El servidor nuevo todavía no usa el disco para su copia de seguridad. Haz una
+copia y vuelve a seleccionar el disco. Después borra `homelab-recovery.txt` del
+servidor.
+
+```bash
+sudo stackkit backup run
+sudo stackkit drive use <drive-id> --owner-approve
+```
+
+<span id="read-the-backup-back-from-a-drive"></span>
+
+### Recupera solo los archivos desde un disco
+
+Funciona en cualquier ordenador Linux con Docker y con el disco de cualquier
+servidor del homelab. Escribe la copia más reciente de los archivos y las fotos
+en una carpeta vacía. Las aplicaciones en marcha no se tocan.
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file homelab-recovery.txt
+```
+
+Usa también este método con el disco de un servidor que solo se unió al homelab
+y con una copia de una versión anterior que contiene solo archivos. Con ninguna
+de las dos se puede reconstruir un homelab completo.
+
+<span id="photos-in-the-backup"></span>
+
+## Las fotos en la copia de seguridad
+
+Las fotos forman parte de la copia de cada servidor. Después de cada copia se
+copia cada biblioteca de fotos mientras su aplicación sigue funcionando: al disco
+de copia si lo hay y, si no, al disco del servidor mientras quede sitio. Cuando
+no queda, el estado indica cuánto falta y pide un disco.
+
+```bash
+sudo stackkit backup photos status
+sudo stackkit backup photos copy
+sudo stackkit backup photos restore --to /srv/restored-photos --owner-approve
+```
+
+`status` muestra dónde está la copia, `copy` la actualiza ahora y `restore`
+escribe la copia más reciente en una carpeta vacía sin tocar la aplicación en
+marcha.
+
 ## Practica la recuperación antes de importar datos importantes
 
 1. Aplica y verifica el Basement Kit.
 2. Confirma que las raíces de datos principal y de copia de seguridad están separadas.
-3. Configura el repositorio y crea una instantánea con los comandos de abajo.
+3. Comprueba el repositorio y crea una instantánea con los comandos de abajo.
 4. Restaura esa instantánea en un área de preparación aislada y revisa el resultado.
 5. Verifica de nuevo los servicios tras cualquier activación. La verificación tras la recuperación importa tanto como la instantánea.
 
 Repite el ejercicio tras cambios relevantes de almacenamiento, de workloads o de versión.
 
-## Configura y comprueba el repositorio
+## Comprueba el repositorio
 
 ```bash
-stackkit backup configure --json
 stackkit backup status --json
 ```
+
+Al aplicar el kit ya se configuró el repositorio. Si el estado indica que falta, consulta [Lo que ocurre solo](#what-happens-by-itself).
 
 El repositorio, el conjunto de orígenes, las exclusiones y la custodia local se derivan del plan resuelto. No apuntes el comando a un volumen arbitrario ni eludas la custodia del propietario.
 
@@ -62,7 +310,7 @@ El `backupPolicy.coverage` del plan selecciona qué clases de datos incluye la i
 | `content` | Lo anterior más bases de datos, contenido de usuario, documentos y series temporales de telemetría |
 | `media` | Lo anterior más originales de fotos y medios grandes |
 
-Los medios se eligen, nunca se heredan. Las bibliotecas de fotos y vídeo dominan un repositorio, así que una primera siembra no incorporará ninguna en silencio: selecciona `media` cuando la quieras.
+Los medios se eligen, nunca se heredan. Las bibliotecas de fotos y vídeo dominan un repositorio, así que una primera siembra no incorporará ninguna en silencio: selecciona `media` cuando la quieras. Las fotos se copian por separado en cualquier caso: consulta [Las fotos en la copia de seguridad](#photos-in-the-backup).
 
 La salida de estado anterior informa de los volúmenes y exclusiones exactos que seleccionó la configuración aplicada, que es la respuesta a «qué contendrá la próxima instantánea». El grupo de cobertura es lo que pidió el plan; la salida de estado es en lo que se resolvió una configuración aplicada.
 

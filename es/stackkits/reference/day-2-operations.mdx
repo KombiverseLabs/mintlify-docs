@@ -74,6 +74,60 @@ La ubicación indicada debe coincidir exactamente con una entrada del resultado 
 
 Añade `--terminal-evidence-json` cuando necesites un registro de eliminación legible por máquinas en stdout.
 
+## Cuida la copia de seguridad
+
+La copia de seguridad automática forma parte de cualquier homelab y no necesita
+ningún plan. Un plan solo añade otra copia en otra ubicación. Estos comandos no
+cambian nada y muestran si la copia de seguridad, la copia en un disco y las
+fotos están al día:
+
+```bash
+stackkit status
+sudo stackkit drive status
+sudo stackkit backup photos status
+```
+
+Un
+[disco de copia](/es/guides/stackkits/back-up-and-restore#keep-a-second-copy-on-a-drive)
+conectado guarda una segunda copia cifrada. Contiene los datos y también los ajustes y las claves del
+servidor. En un homelab con varios servidores, cada servidor unido sella por sí
+solo su copia en disco para la clave de recuperación del propietario. Esa clave
+se configura una vez, en el servidor que gestiona el inicio de sesión, y abre la
+copia en disco de cualquier servidor. Solo se comparte su mitad pública.
+
+### Recupera un homelab perdido desde su disco de copia
+
+En un servidor nuevo con Docker, en un directorio vacío, con el disco del
+servidor perdido y la clave de recuperación:
+
+```bash
+sudo stackkit drive restore <drive-id> --preview --key-file recovery-key.txt
+sudo stackkit drive restore <drive-id> --owner-approve --key-file recovery-key.txt
+sudo stackkit generate
+sudo stackkit apply
+```
+
+`--preview` muestra el homelab guardado y no cambia nada. `--owner-approve`
+restaura las aplicaciones, los datos, las fotos, los ajustes y las cuentas, y pasa
+las direcciones locales del homelab al servidor nuevo. Se cierra la sesión en
+todos los dispositivos, y cada una de las demás personas queda suspendida hasta
+que vuelvas a activar su cuenta. La llave de acceso del propietario sigue
+funcionando. Hazlo solo cuando el servidor anterior ya no exista o esté apagado
+para siempre.
+
+Con varios servidores, un homelab completo solo vuelve desde el disco del servidor
+que gestionaba el inicio de sesión. Desde el disco de un servidor unido recuperas
+los archivos.
+
+Para recuperar solo los archivos, sin tocar las aplicaciones en marcha:
+
+```bash
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file recovery-key.txt
+```
+
+Los pasos completos están en
+[Restaura todo tu homelab en un servidor nuevo](/es/guides/stackkits/back-up-and-restore#restore-the-whole-home-from-a-drive).
+
 ## Flujos de trabajo habituales
 
 ### Inspecciona una actualización antes de cambiar el servidor
@@ -90,11 +144,30 @@ Revisa las diferencias y los límites de compatibilidad y recuperación de la ve
 
 Cuando la inspección tenga éxito y quieras hacer el cambio, ejecuta `stackkit upgrade --to <release-tag>` y después `stackkit verify --http --json`.
 
+Cada aplicación deja de estar disponible entre 1 y 5 minutos aproximadamente durante la actualización: el comando la detiene para el snapshot y la inicia con la nueva versión. Elige un momento en que nadie necesite las aplicaciones.
+
+Todos los servicios deben estar en marcha antes de iniciar la actualización. Esta rechaza un homelab con un servicio detenido. Inicia cada servicio que hayas detenido:
+
+```bash
+stackkit service start <service> --owner-approve
+```
+
+Si actualizaste con el comando `stackkit` anterior, ese comando sigue
+siendo la versión previa y rechaza el homelab actualizado. Actualízalo y
+recupera la programación de copias antes de verificar:
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+stackkit backup ensure
+```
+
 La actualización crea un snapshot de Kopia y un punto de control de recuperación del ejecutor firmado por el propietario, prepara los datos de reversión y después ejecuta la transacción de generación, apply y verificación del destino. Conserva el ID de la operación y su resultado.
 
 ### Recupera una actualización interrumpida
 
-Reanuda la operación exacta que informa la CLI con `stackkit upgrade --recover <operation-id>`. Sustituye el marcador por el ID de esa operación.
+Ejecuta otra vez el mismo comando de actualización. Desde v0.69.12 termina la actualización interrumpida.
+
+Con una versión anterior, o cuando la salida del comando lo pida, reanuda la operación exacta que informa la CLI con `stackkit upgrade --recover <operation-id>`. Sustituye el marcador por el ID de esa operación.
 
 Esto sigue el diario firmado y el punto de control existentes. No es un comando general de degradación de versión. Antes del Apply del destino, una transacción fallida puede restaurar y verificar el ejecutor anterior. Después del Apply, reiniciar el runtime anterior requiere la activación verificada de los datos anteriores; preparar una copia de seguridad por sí solo no lo autoriza. Sigue [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore) y el resultado de recuperación de la versión exacta antes de reiniciar un runtime anterior.
 

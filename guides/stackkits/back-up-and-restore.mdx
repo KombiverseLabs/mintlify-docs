@@ -12,12 +12,255 @@ cannot replace.
 Backup belongs to every homelab, on your own hardware too, and needs no plan.
 A plan only adds one more copy in another location.
 
+<span id="what-happens-by-itself"></span>
+
+## What happens by itself
+
+On a current StackKits release, every server backs itself up. Every successful apply
+or upgrade sets up the local repository and its daily schedule. A server without
+a snapshot takes its first one about ten minutes later. After that it takes one
+a day, at 02:00 UTC by default.
+
+A snapshot stops the applications for a short time and starts them again. The
+[status command](/stackkits/reference/cli/status) names every state in which the
+server is not backed up, with the command that fixes it.
+
+```bash
+# Repeat the setup if it failed
+stackkit backup ensure
+
+# Stop scheduled snapshots, or turn them on again
+stackkit backup schedule disable --owner-approve
+stackkit backup schedule enable --owner-approve
+```
+
+A schedule you stopped stays stopped until you enable it.
+
+<span id="keep-a-second-copy-on-a-drive"></span>
+
+## Keep a second copy on a drive
+
+The local backup is on the same disk as your live data. Plug a drive of at
+least 4 GB into the server and run these commands as root from the workspace.
+
+```bash
+sudo stackkit drive list
+sudo stackkit drive use <drive-id> --owner-approve
+sudo stackkit drive status
+```
+
+Copy `<drive-id>` from the list. The first copy starts right away, and every
+later backup run updates it. The copy is encrypted. It holds your data and
+photos, and also the settings and keys of the server, so that the
+[whole home can come back](#restore-the-whole-home-from-a-drive) from it.
+
+Files that are already on the drive stay as they are. A new, unformatted drive
+has to be formatted first: add `--erase`. StackKits does this only when nothing
+was found on the drive. That is no proof that it holds no data; only you know
+that. A drive with files on it is never formatted.
+
+```bash
+# Update the copy now
+sudo stackkit drive sync
+
+# Stop using the drive; everything on it stays
+sudo stackkit drive stop --owner-approve
+```
+
+### Check the copy
+
+`sudo stackkit drive status` shows the state of the copy and what to do next.
+The [status command](/stackkits/reference/cli/status) shows it too, together with
+the rest of the backup.
+
+| State | What it means |
+| --- | --- |
+| `current` | The copy is up to date. |
+| `outdated` | The copy is out of date. Run `sudo stackkit drive sync`. |
+| `not-connected` | The drive is unplugged. Plug it in again; the next backup run updates the copy. |
+| `waiting-for-first-copy` | The first copy is not finished yet. |
+| `failed` | The last copy did not work. The output names the reason. |
+| `not-selected` | No drive is in use for the backup. |
+
+The status also says when there is no recovery key, and when a copy from an
+earlier release holds files only. `sudo stackkit drive sync` adds the settings
+and keys.
+
+<span id="create-the-recovery-key"></span>
+
+### Create the recovery key
+
+Without a recovery key, nobody can open the copy after the server is gone. In
+Homelab, choose **Set up recovery** on the
+[server page](/homelab/overview#backup). Or create the key on the server:
+
+```bash
+sudo stackkit break-glass setup --owner-approve
+sudo stackkit drive sync
+```
+
+The command prints a recovery key and a recovery code once and asks you to type
+back one group of the code. Keep both away from the server and the drive.
+
+<span id="several-servers"></span>
+
+### A homelab with several servers
+
+One recovery key is enough for all of them. Set it up on the server that holds
+the sign-in. Every server that joined the homelab then seals the copy on its own
+backup drive to that key by itself. It receives only the public half, which
+locks a copy but cannot open one. Your recovery key opens the drive copy of any
+server in the homelab.
+
+If `drive status` on a joined server still reports a missing key after that, run
+`sudo stackkit drive sync` there.
+
+### Drives formatted with exFAT, FAT32 or NTFS
+
+These drives work as they are. On Ubuntu, StackKits installs a missing exFAT or
+NTFS driver by itself while the server is online. Leave the drive plugged in
+while a copy is running.
+
+- **NTFS:** if the drive was unplugged during a copy, or Windows left it open,
+  nothing is written to it. Plug it into a Windows computer, let Windows check
+  it and eject it there. Then plug it back into the server and run
+  `sudo stackkit drive sync`.
+- **FAT32:** if the drive was unplugged during a copy, plug it back in. The
+  server checks it before writing again and writes nothing to a damaged drive.
+  If it reports damage, let a Windows computer or a Mac repair the drive. FAT32
+  cannot hold a single file over 4 GB, which matters for films.
+
+### Use a drive for films, music and audiobooks
+
+Set `storage.mediaRoot` in `stack-spec.yaml` to the folder the first command
+below prints, then generate and apply. The backup does not copy the files on a
+media drive.
+
+```bash
+# After this command, set storage.mediaRoot, then run the other two
+sudo stackkit drive use <drive-id> --for media --owner-approve
+stackkit generate
+stackkit apply
+
+# Stop using the media drive; everything on it stays
+sudo stackkit drive stop <drive-id> --for media --owner-approve
+```
+
+<span id="restore-the-whole-home-from-a-drive"></span>
+
+## Restore the whole home on a new server
+
+If the server is lost, a new one becomes the same home again: with its
+applications, data, photos, addresses and accounts. You need:
+
+- a new server with Docker, connected to your network, without a homelab on it;
+- the backup drive of the server that held the sign-in;
+- the file `homelab-recovery.txt` that you downloaded from Homelab. Use it as it
+  is. A text file with your recovery key, the long line that starts with
+  `AGE-SECRET-KEY-`, works too.
+
+<Warning>
+  Restore only when the old server is gone or switched off for good. Otherwise
+  the same home exists twice.
+</Warning>
+
+Work in a new, empty directory. Install the command, connect the drive and put
+`homelab-recovery.txt` into the directory. The preview shows the date of the copy,
+the applications and photos in it and what is missing. It changes nothing.
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --preview --key-file homelab-recovery.txt
+```
+
+If this is the home you expect, restore it and start it:
+
+```bash
+sudo stackkit drive restore <drive-id> --owner-approve --key-file homelab-recovery.txt
+sudo stackkit generate
+sudo stackkit apply
+```
+
+If the restore is interrupted, run the same command again. To use an older copy
+from the preview, add `--copy <copy-id>`.
+
+After the restore:
+
+- **Addresses:** the local addresses of the home now lead to the new server. If
+  its network address differs from the old one, enter the new address as the DNS
+  server in your router or on your devices.
+- **You:** sign in with the passkey you already have.
+- **Devices:** all of them are signed out. Connect each one again with a
+  passkey.
+- **Other people:** their accounts are suspended, because the copy cannot know
+  whom you removed after it was written. Let each person in again with the first
+  command below. If you removed no person and no device since the copy, you can
+  add `--nothing-removed-since` to the restore instead. Then everything stays as
+  it was.
+- **Recovery code:** the old code no longer works. The second command below
+  creates a new one. It waits until you approve it with your passkey on a
+  connected device.
+
+```bash
+# Let one person in again
+sudo stackkit user activate <username> --owner-approve
+
+# Create a new recovery code
+sudo stackkit break-glass code --owner-approve
+```
+
+The new server does not use the drive for its backup yet. Take a backup and
+select the drive again. Then delete `homelab-recovery.txt` from the server.
+
+```bash
+sudo stackkit backup run
+sudo stackkit drive use <drive-id> --owner-approve
+```
+
+<span id="read-the-backup-back-from-a-drive"></span>
+
+### Read only the files back from a drive
+
+This works on any Linux computer with Docker and with the drive of any server in
+the homelab. It writes the newest copy of the files and photos into an empty
+folder. Running applications are not touched.
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file homelab-recovery.txt
+```
+
+Use this too for the drive of a server that only joined the homelab, and for a
+copy from an earlier release that holds files only. A whole home cannot be built
+from either.
+
+<span id="photos-in-the-backup"></span>
+
+## Photos in the backup
+
+Photos are part of the backup of every server. After each backup run, every
+photo library is copied while its application keeps running: onto the backup
+drive when there is one, otherwise onto the server's own disk while it has room.
+Without room, the status says how much is missing and asks for a drive.
+
+```bash
+sudo stackkit backup photos status
+sudo stackkit backup photos copy
+sudo stackkit backup photos restore --to /srv/restored-photos --owner-approve
+```
+
+`status` shows where the copy is, `copy` updates it now and `restore` writes the
+newest copy into an empty folder without touching the running application.
+
 ## Choose what to protect
 
 The default `content` coverage lets you practice with a document in
 [Files](/stackkits/apps/cloudreve). For [Photos](/guides/stackkits/use-cases/photos),
-it covers the database but leaves the originals in place. Restoring only
-that database can leave the library out of sync.
+the snapshot covers the database, not the originals. Those are
+[copied on their own](#photos-in-the-backup). Restoring only the database
+from a snapshot can leave the library out of sync.
 
 If you have enough space, you can practice with Photos. Otherwise, use Files. For a new Photos test kit,
 [configure the StackSpec](/guides/stackkits/configure-stack-spec) before
@@ -43,14 +286,10 @@ Compare it with the **Lifecycle test** column in
 The installer can recommend an earlier release. If the version or app
 differs, treat recovery on your installation as unverified.
 
-Run the commands below in Bash from the applied kit's workspace. On first
-use, configure the local Kopia repository.
-
-```bash
-stackkit backup configure --json
-```
-
-Check its status before each backup.
+Run the commands below in Bash from the applied kit's workspace.
+Applying the kit has already configured the local Kopia repository. Check its
+status before you take a snapshot by hand. If the repository is missing, see
+[What happens by itself](#what-happens-by-itself).
 
 ```bash
 stackkit backup status --json
