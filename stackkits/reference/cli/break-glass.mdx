@@ -4,8 +4,8 @@ description: "Owner recovery: recovery set, recovery key and recovery code. Refe
 sidebarTitle: "break-glass"
 generated: true
 generated_by: "stackkit docs emit-cli-reference"
-content_hash: "sha256:d83e1cc4925345990627395e0ead12b02279492aa74c9e00edc55d860fe3ded1"
-source_hash: "025927d0f1f8b050f33f7b08e4ff4ff16e60065d"
+content_hash: "sha256:8e110603059829b22cec590e569d0229e37b7e86002c29ba8ff53e43e8000292"
+source_hash: "7f189c4ac41ceba8f68788d6bbaad32e4a7b015d"
 ---
 Owner recovery: recovery set, recovery key and recovery code.
 
@@ -23,7 +23,42 @@ stackkit break-glass [flags]
 | --- | --- | --- | --- |
 | `--dir` | string | — | Override the bundle directory (default: /var/lib/stackkit/recovery) |
 
-Subcommands: [`stackkit break-glass cancel`](#stackkit-break-glass-cancel), [`stackkit break-glass code`](#stackkit-break-glass-code), [`stackkit break-glass list`](#stackkit-break-glass-list), [`stackkit break-glass notices`](#stackkit-break-glass-notices), [`stackkit break-glass redeem`](#stackkit-break-glass-redeem), [`stackkit break-glass restore`](#stackkit-break-glass-restore), [`stackkit break-glass setup`](#stackkit-break-glass-setup), [`stackkit break-glass show-bundle`](#stackkit-break-glass-show-bundle), [`stackkit break-glass status`](#stackkit-break-glass-status), [`stackkit break-glass write`](#stackkit-break-glass-write)
+Subcommands: [`stackkit break-glass acknowledge`](#stackkit-break-glass-acknowledge), [`stackkit break-glass cancel`](#stackkit-break-glass-cancel), [`stackkit break-glass code`](#stackkit-break-glass-code), [`stackkit break-glass list`](#stackkit-break-glass-list), [`stackkit break-glass notices`](#stackkit-break-glass-notices), [`stackkit break-glass redeem`](#stackkit-break-glass-redeem), [`stackkit break-glass restore`](#stackkit-break-glass-restore), [`stackkit break-glass resume`](#stackkit-break-glass-resume), [`stackkit break-glass setup`](#stackkit-break-glass-setup), [`stackkit break-glass show-bundle`](#stackkit-break-glass-show-bundle), [`stackkit break-glass status`](#stackkit-break-glass-status), [`stackkit break-glass write`](#stackkit-break-glass-write)
+
+## stackkit break-glass acknowledge
+
+Confirm that the recovery key and code are stored offline.
+
+Record on the Authority that the Owner stored the recovery key and recovery code offline. Recovery counts as ready only after this confirmation. It needs neither the key nor the code. From then on only 'break-glass setup `--rotate`' with the Owner's passkey step-up replaces them. A recovery set up before StackKits asked for the confirmation stays ready and can be confirmed the same way.
+
+A setup made with `--seal-to` needs `--setup-id` and the token from inside its envelope: it shows that the envelope was opened. `--confirmation-file` reads that token from a file, or from standard input with "-", never from an argument.
+
+```bash
+stackkit break-glass acknowledge [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--confirmation-file` | string | — | Read the token from inside the envelope of a `--seal-to` setup from this file, or from standard input with "-" |
+| `--json` | bool | — | Print a JSON result |
+| `--owner-approve` | bool | — | Confirm that the Owner stored the recovery key and code offline |
+| `--setup-id` | string | — | Confirm only the setup with this ID |
+
+Inherited from `stackkit break-glass`:
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--dir` | string | — | Override the bundle directory (default: /var/lib/stackkit/recovery) |
+
+**Examples**
+
+```bash
+# After you wrote down the recovery key and code
+stackkit break-glass acknowledge --owner-approve
+
+# For a setup made with --seal-to, with the token on standard input
+stackkit break-glass acknowledge --owner-approve --setup-id <id> --confirmation-file - --json
+```
 
 ## stackkit break-glass cancel
 
@@ -156,7 +191,7 @@ stackkit break-glass redeem --owner-approve
 
 Restore a recovery set onto a replacement Authority.
 
-Restore a recovery set onto a replacement Authority. Run it in the workspace directory of the new host before generate and apply: it verifies the whole set with the recovery key, fills fresh Docker volumes for the Pocket ID and step-ca databases, and installs the identity custody. The identity origin stays the same (the Pocket ID host is the passkey relying party), so existing passkeys keep working. The key is read from `--key-file` or standard input, never from an argument.
+Restore a recovery set onto a replacement Authority. Run it in the workspace directory of the new host before generate and apply: it verifies the whole set with the recovery key, fills fresh Docker volumes for the Pocket ID and step-ca databases, and installs the identity custody. The identity origin stays the same (the Pocket ID host is the passkey relying party), so the Owner's passkey keeps working. The set cannot know a device or a person removed after it was written. Every device therefore enrolls again at home with its owner's passkey, and every other person stays suspended until the Owner re-admits them (stackkit user activate &lt;username&gt; `--owner-approve`). `--nothing-removed-since` keeps devices and people as they were in the set. The key is read from `--key-file` or standard input, never from an argument.
 
 ```bash
 stackkit break-glass restore [flags]
@@ -167,6 +202,7 @@ stackkit break-glass restore [flags]
 | `--from` | string | — | Path of the recovery set (break-glass-&lt;node&gt;.age) |
 | `--json` | bool | — | Print a JSON result |
 | `--key-file` | string | — | Read the recovery key from this file instead of standard input |
+| `--nothing-removed-since` | bool | — | Confirm that no device and no person was removed after the set was written, and keep all of them |
 | `--owner-approve` | bool | — | Authorize installing the restored identity custody |
 
 Inherited from `stackkit break-glass`:
@@ -180,16 +216,45 @@ Inherited from `stackkit break-glass`:
 ```bash
 # Restore, then roll the Authority out again from the same StackSpec
 stackkit break-glass restore --from break-glass-main.age --owner-approve
-stackkit generate && stackkit apply
+stackkit secrets materialize && stackkit generate && stackkit apply
+```
+
+## stackkit break-glass resume
+
+Unpause the identity runtime after an interrupted recovery command.
+
+Unpause the identity runtime that a recovery command paused and could not unpause because it was killed. Only the containers that command noted are unpaused; without such a note nothing happens. Running it again is safe.
+
+```bash
+stackkit break-glass resume [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Print a JSON result |
+
+Inherited from `stackkit break-glass`:
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--dir` | string | — | Override the bundle directory (default: /var/lib/stackkit/recovery) |
+
+**Examples**
+
+```bash
+# After a recovery command was killed and nobody can sign in
+stackkit break-glass resume
 ```
 
 ## stackkit break-glass setup
 
 Create the recovery key and code, show both once and write the first recovery set.
 
-Create the Owner's recovery key and recovery code on the Authority, print both exactly once, and write the first recovery set.
+Create the Owner's recovery key and recovery code on the Authority, print both exactly once, write the first recovery set and open it with the key as a restore would.
 
-Store the recovery key offline and apart from the recovery set: whoever holds both holds the Authority's identity. StackKits keeps only the public half of the key, so it can write new sets but never read one. kombify never receives the key. `--rotate` replaces an existing key and code; it asks for the Owner's passkey step-up on an enrolled Owner device in the Hub first.
+Store the recovery key offline and apart from the recovery set: whoever holds both holds the Authority's identity. StackKits keeps only the public half of the key, so it can write new sets but never read one. kombify never receives the key. Recovery is ready once the Owner confirmed that both are stored: at a terminal by typing back one group of the code, otherwise with 'stackkit break-glass acknowledge'. `--rotate` replaces an existing key and code; it asks for the Owner's passkey step-up on an enrolled Owner device in the Hub first.
+
+`--seal-to` encrypts the key and code to a P-256 public key that a browser made for this one setup. The output then holds only that envelope, never the key or code. `--attempt-id` names that one request and works once. The envelope also holds a confirmation token, and only 'break-glass acknowledge' with that token confirms such a setup. It may replace a key the Owner never confirmed, but not a confirmed one.
 
 ```bash
 stackkit break-glass setup [flags]
@@ -197,10 +262,13 @@ stackkit break-glass setup [flags]
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
+| `--attempt-id` | string | — | Single-use name of this `--seal-to` request (22 to 64 base64url characters) |
 | `--backup-target` | bool | — | Also upload the set to the S3 backup target bound with 'stackkit backup target import' |
-| `--json` | bool | — | Print a JSON result that contains the recovery key and code |
+| `--backup-target-if-bound` | bool | — | Like `--backup-target` when a target is bound; otherwise, or when the upload fails, keep the local set and report it |
+| `--json` | bool | — | Print a JSON result; without `--seal-to` it contains the recovery key and code |
 | `--owner-approve` | bool | — | Authorize creating (or with `--rotate` replacing) the recovery key and code |
 | `--rotate` | bool | — | Replace an existing recovery key and code |
+| `--seal-to` | string | — | Return key and code only encrypted to this P-256 public key (65 raw bytes, base64url) |
 | `--target` | string | — | Also copy the set into this directory of the Owner's backup target (mounted disk, NAS) |
 
 Inherited from `stackkit break-glass`:
@@ -217,6 +285,9 @@ stackkit break-glass setup --owner-approve --target /mnt/backup
 
 # Machine-readable, for the setup flow that shows key and code once
 stackkit break-glass setup --owner-approve --backup-target --json
+
+# For the Homelab app: only the browser that made the key can read the result
+stackkit break-glass setup --owner-approve --seal-to <public-key> --attempt-id <random-id> --backup-target-if-bound --json
 ```
 
 ## stackkit break-glass show-bundle
@@ -277,6 +348,7 @@ stackkit break-glass write [flags]
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--backup-target` | bool | — | Also upload the set to the S3 backup target bound with 'stackkit backup target import' |
+| `--backup-target-if-bound` | bool | — | Like `--backup-target` when a target is bound; otherwise, or when the upload fails, keep the local set and report it |
 | `--json` | bool | — | Print a JSON result |
 | `--target` | string | — | Also copy the set into this directory of the Owner's backup target (mounted disk, NAS) |
 

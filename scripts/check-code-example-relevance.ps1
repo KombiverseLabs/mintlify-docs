@@ -24,8 +24,10 @@ $executableExamplePages = [System.Collections.Generic.HashSet[string]]::new(
     "guides/stackkits/cli-walkthrough.mdx",
     "guides/stackkits/configure-stack-spec.mdx",
     "guides/stackkits/connect-your-ai-agent.mdx",
+    "guides/stackkits/daily-use.mdx",
     "guides/stackkits/review-plan-and-apply.mdx",
     "guides/stackkits/support.mdx",
+    "guides/stackkits/troubleshooting.mdx",
     "guides/stackkits/use-cases/game.mdx",
     "guides/stackkits/use-cases/personal-ai.mdx",
     "stackkits/apps/cloudreve.mdx",
@@ -115,6 +117,8 @@ $allowedInlineCommands = @{
         "stackkit upgrade",
         "stackkit upgrade --dry-run --to <release-tag>",
         "stackkit upgrade --to <release-tag>",
+        "stackkit upgrade --to <release-tag> --owner-approve",
+        "stackkit use-cases add <name>",
         "stackkit upgrade --recover <operation-id>",
         "stackkit --help"
     )
@@ -125,9 +129,16 @@ $allowedInlineCommands = @{
         "stackkit compat"
     )
     "guides/stackkits/choosing-a-kit.mdx" = @(
-        "stackkit logs latest --json"
+        "stackkit logs latest --json",
+        "stackkit remove"
+    )
+    "guides/stackkits/review-plan-and-apply.mdx" = @(
+        "stackkit backup run",
+        "stackkit drift detect"
     )
     "guides/stackkits/troubleshooting.mdx" = @(
+        "stackkit generate",
+        "stackkit apply",
         "stackkit verify --json",
         "stackkit logs latest --json"
     )
@@ -153,7 +164,8 @@ $allowedInlineCommands = @{
         "stackkit verify --json"
     )
     "stackkits/kits/basement-kit.mdx" = @(
-        "stackkit logs latest --json"
+        "stackkit logs latest --json",
+        "stackkit plan"
     )
     "stackkits/kits/cloud-kit.mdx" = @(
         "stackkit logs latest --json"

@@ -45,7 +45,7 @@ export function renderGatewayReference({ openapi, release, sourceSha, sourceSnap
       (_, prefix, value) => prefix + JSON.stringify(value),
     )
     .replace(
-      /^(\s+"[0-9]{3}": \{ description: )(?!["'])(.*,.*)( \})$/gm,
+      /^(\s+["'][0-9]{3}["']: \{ description: )(?!["'])(.*,.*)( \})$/gm,
       (_, prefix, value, suffix) => prefix + JSON.stringify(value) + suffix,
     )
   return { content: header + publicContract.replace(/\s*$/, '\n'), contentHash, paths: paths.length }
