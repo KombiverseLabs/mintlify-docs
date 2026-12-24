@@ -4,11 +4,32 @@ description: "Generated reference for the homelab api stacks commands"
 sidebarTitle: "stacks"
 generated: true
 generated_by: "render-api-surface-reference"
-release: "v0.57.3"
-content_hash: "sha256:4316aaeec142ca918fe443e724f8b1a6a2d84570130779464e338019878700d7"
-source_hash: "40f47c4942d356c43e2d4ea21358b875152fafbe"
+release: "v0.64.2"
+content_hash: "sha256:1fe17e7e8d2c6ce84fbe226acd97ce945b1c1bf714677538ad6853b928cf5b78"
+source_hash: "a3ef7bf012d47336c066e9974545502c1fe14e3a"
 ---
-<Note>Generated from the Homelab v0.57.3 release (source `40f47c4942d3`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generated from the Homelab v0.64.2 release (source `a3ef7bf012d4`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+
+## homelab api stacks copy-key status
+
+Show who holds the key to a home's copies in another location.
+
+By default kombify holds the key and can open the copies to bring the home back. `holder` is who can open the copies the home would come back from, `can_change` whether that can change now and `reason_code` why not. While `change` is present, the holder there is the next one: it takes effect with the first complete copy under the new key, and until then the former copies stay as they are. Answers for own hardware too; there the owner always holds the key (`own_hardware`). For a Modern Homelab, `server_id` selects that server's own store (default is the home server, and an unknown `server_id` is refused with 404 `server_not_found`); for every other home `server_id` leaves the answer unchanged. Reading changes nothing and opens no copy.
+
+```bash
+homelab api stacks copy-key status <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/copy-key` |
+| Changes state | No |
+| MCP tool | None |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<stack-id>` | string | **Required.** Stack ID. |
+| `--server-id` | string | Server of a Modern Homelab whose copy store is read (defaults to the home server when omitted; refused with 404 `server_not_found` when not a server of that home). Ignored for single-server homes. |
 
 ## homelab api stacks create
 
@@ -73,7 +94,7 @@ homelab api stacks deploy <stack-id> [flags]
 
 Decommission one StackKit deployment and its infrastructure.
 
-Removes the stack through its nodes: StackKits removes every applied workload on the server that runs it, then the control plane releases the stack. When a server holding the stack was deleted, the node cannot answer; the request is then refused with `server_absence_confirmation_required` and the offline servers, and is sent again with `offline_removal.confirm_server_ids` naming exactly those servers. The control plane accepts that confirmation only for a server it can prove offline (no heartbeat for longer than the stale window), without a lease and not operated by kombify or a provider: leased and provider-operated servers are proven absent by their provider. A confirmed server is never dispatched to; its agent credential is revoked and the server is retired. A server that reported recently is removed through its node.
+Removes the stack through its nodes: StackKits removes every applied workload on the server that runs it, then the control plane releases the stack. When a server holding the stack was deleted, the node cannot answer; the request is then refused with `server_absence_confirmation_required` and the offline servers, and is sent again with `offline_removal.confirm_server_ids` naming exactly those servers. The control plane accepts that confirmation only for a server it can prove offline (no heartbeat for longer than the stale window), without a lease and not operated by kombify or a provider: leased and provider-operated servers are proven absent by their provider. A confirmed server is never dispatched to; its agent credential is revoked and the server is retired. A server that reported recently is removed through its node. A Modern Homelab is removed in this order: the home server revokes the cloud server's member key (which closes the link on the home side), both servers remove their half of the link, then the apps are removed on each server; a server without applied apps only removes its half of the link. The job result's `modern_teardown` names, per server, what was removed and what is left. Its cloud server may be confirmed gone like any other. A caller that told the person what happens to the servers sends it as `server_disposition`; the request is refused with `server_disposition_changed`, before anything is cancelled or changed, when the stack's servers are handled the other way. Without it nothing is checked.
 
 ```bash
 homelab api stacks destroy <stack-id> [flags]
@@ -91,6 +112,7 @@ homelab api stacks destroy <stack-id> [flags]
 | --- | --- | --- |
 | `<stack-id>` | string | **Required.** Stack ID. |
 | `--offline-removal` | object | — |
+| `--server-disposition` | string | What the person was told happens to the servers: `kept` (their own servers stay) or `deleted` (the managed server is deleted with its data at the provider). One of `kept`, `deleted`. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
 ## homelab api stacks drift check
@@ -193,6 +215,26 @@ homelab api stacks export <stack-id> [flags]
 | --- | --- | --- |
 | `<stack-id>` | string | **Required.** Stack ID. |
 
+## homelab api stacks home-restore status
+
+Show the owner what a restore of a lost home brings back, or how far it is.
+
+Preview and progress of bringing a home back whose managed server is lost. `available` says whether a start is possible now and `reason_code` why not. `copy.at` is the copy that would be taken: the newest one that also holds the settings and keys of the server. `next` is the one request that continues a started restore; it is absent while there is only something to wait for. `restart` starts the present server again and comes before a restore. Reading changes nothing and opens no copy. While the feature flag `home_restore` is off (the default) the answer is 409 `restore_unavailable`, except for a home whose restore is open and for one whose server is lost while only the owner can open its copies (`owner_holds_key`).
+
+```bash
+homelab api stacks home-restore status <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/home-restore` |
+| Changes state | No |
+| MCP tool | None |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<stack-id>` | string | **Required.** Stack ID. |
+
 ## homelab api stacks identity activate-owner
 
 Issue the activation link for the owner account of a stack's identity service.
@@ -219,7 +261,7 @@ homelab api stacks identity activate-owner <stack-id> [flags]
 
 Invite one planned household member to a stack's identity service.
 
-Invites one person of the household plan to the owned stack. The person must match the persisted Wizard intent (`client_ref`, e-mail and display name), the owner must already be active on the stack, and the body must carry `owner_approved: true`. The body is decoded strictly. The response includes the member's activation URL when one exists.
+Invites one person of the household plan to the owned stack. The person must match the persisted Wizard intent (`client_ref`, e-mail and display name), the owner must already be active on the stack, and the body must carry `owner_approved: true` and a non-empty selection of distinct node app IDs. No all-app grant is available in this wizard. The response includes the confirmed app list and, when issued, a one-time activation URL. Share it only with the intended person and never log it.
 
 ```bash
 homelab api stacks identity invite-household <stack-id> [flags]
@@ -234,6 +276,7 @@ homelab api stacks identity invite-household <stack-id> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<stack-id>` | string | **Required.** Stack ID. |
+| `--apps` | string\[\] | **Required.** |
 | `--client-ref` | string | **Required.** Reference of the planned person in the Wizard household intent. |
 | `--display-name` | string | — |
 | `--email` | string | **Required.** |
@@ -365,12 +408,58 @@ homelab api stacks managed-runtimes add <stack-id> [flags]
 | `<stack-id>` | string | **Required.** Stack ID. |
 | `--ionos-datacenter` | string | IONOS datacenter alias for provider_region; ignored for other canonical providers. |
 | `--node-role` | string | One of `foundation`, `worker`, `storage`. Default `"worker"`. |
-| `--provider-id` | string | **Required.** Canonical executable provider identifier; historical display aliases are rejected. One of `centron`, `ionos`. |
-| `--provider-region` | string | Provider region. For IONOS this is normalized to the canonical datacenter identifier. |
+| `--provider-id` | string | **Required.** Canonical executable provider identifier; historical display aliases are rejected. One of `centron`, `gcp`, `ionos`. |
+| `--provider-region` | string | Region of the provider in the chosen location, from `provider_regions` of the offering's `locations`; without it the default location. For IONOS this is normalized to the canonical datacenter identifier. A region the provider has no managed servers in is refused with 400, a region outside the EU for an account with EU data residency with 403 and reason_code managed_location_outside_eu. |
 | `--runtime-offering-id` | string | Canonical managed-runtime offering. Omission uses the stack's snapshotted effective default. |
 | `--services` | string\[\] | Service keys; duplicates and order are semantically insignificant. |
 | `--stackkit` | string | StackKit foundation requested for this server. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+
+## homelab api stacks media-folder set
+
+Let the media applications read a media drive, or stop doing so.
+
+Writes `storage.mediaRoot` into the StackSpec and applies it through the Advanced change of a running setup; no file is moved or deleted. `folder` is the folder of a media drive, or empty to return to the folder used before. Another current folder needs `replace_folder`. Without a media application the choice is only stored. 409 carries `reason_code` `media_folder_busy`, `media_folder_other`, `media_folder_several_servers`, `media_folder_unavailable` or `service_locked`. The server refuses to apply a media drive folder that is not mounted.
+
+```bash
+homelab api stacks media-folder set <stack-id> [flags]
+```
+
+<Warning>Requires confirmation: This operation changes which folder the media applications read and restarts them. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/media-folder` |
+| Changes state | Yes |
+| MCP tool | None |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<stack-id>` | string | **Required.** Stack ID. |
+| `--folder` | string | **Required.** A media drive folder under /srv/kombify/drives/. |
+| `--owner-approved` | boolean | **Required.** |
+| `--replace-folder` | boolean | — |
+| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+
+## homelab api stacks media-folder show
+
+Read the media folder of a homelab and its media applications.
+
+`folder` is `storage.mediaRoot` of the StackSpec, empty while the media applications use their own storage. `apps` lists the installed applications that read it. `change` is `applying` while the last change is being applied and `failed` when it did not finish. Responses are private and must not be cached.
+
+```bash
+homelab api stacks media-folder show <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/media-folder` |
+| Changes state | No |
+| MCP tool | None |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<stack-id>` | string | **Required.** Stack ID. |
 
 ## homelab api stacks operations
 
@@ -529,7 +618,7 @@ homelab api stacks relocations resolve <stack-id> <job-id> [flags]
 
 Move installed applications or Coolify resources from one owned stack's server to another.
 
-Starts a verified move from the source server (this stack, `source_agent_id`) to a destination server of another owned stack. With `engine: native` it moves one installed `use_case` or one application (`workloads`): the destination adds it, receives the encrypted data straight from the source and reads its health and data back before the source is retired; the source stays stopped with its data until then and runs again when the move stops. With the Coolify engine (default) select either whole `projects` or individual `resource_uuids`; the transfer secret stays in kombify Vault custody (`wallet_item_id`). Domain switches support custom domains, reserved test names and wildcard-IP names (`.sslip.io`, `.nip.io`). The caller needs authority spanning both servers. For agent calls, Gateway asks for publication approval only when a switch resolves to the destination's verified public address. A private-only destination does not publish publicly. Needs exactly one Idempotency-Key; a replay returns the same job. Refused with 409 when a target holds locked services or server maintenance runs.
+Starts a verified move from the source server (this stack, `source_agent_id`) to a destination server of another owned stack, or between the Home and the joined Cloud server of one Modern Homelab (`engine: native`, the same stack as source and destination, an application without secrets of its own). With `engine: native` it moves one installed `use_case` or one application (`workloads`): the destination adds it, receives the encrypted data straight from the source and reads its health and data back before the source is retired; the source stays stopped with its data until then and runs again when the move stops. With the Coolify engine (default) select either whole `projects` or individual `resource_uuids`; the transfer secret stays in kombify Vault custody (`wallet_item_id`). Domain switches support custom domains, reserved test names and wildcard-IP names (`.sslip.io`, `.nip.io`). The caller needs authority spanning both servers. For agent calls, Gateway asks for publication approval only when a switch resolves to the destination's verified public address. A private-only destination does not publish publicly. Needs exactly one Idempotency-Key; a replay returns the same job. Refused with 409 when a target holds locked services or server maintenance runs.
 
 ```bash
 homelab api stacks relocations start <stack-id> [flags]
@@ -555,6 +644,27 @@ homelab api stacks relocations start <stack-id> [flags]
 | `--wallet-item-id` | string | Coolify engine only: kombify Vault item id (itm_...) of the transfer secret; never the secret itself. |
 | `--workloads` | string\[\] | engine native: one installed application (workload ref) to move. Mutually exclusive with use_case. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+
+## homelab api stacks relocations unwind
+
+Start the application of an interrupted move on its source server again.
+
+Claims one unwind attempt of an interrupted native move of the caller on the stack in the path and enqueues its job: the destination stops the transfer, then the application runs on its source server again, with the data it kept. The request has no body. A refusal claims and sends nothing. 409 answers carry `reason_code`: `unwind_running` while an attempt runs or was claimed less than 60 seconds ago, `move_running` while the move job is pending or running, `move_not_unwindable` with `detail` for any other reason (a completed move included). 404 for a move that is not the caller's or not on this stack. 503 with `reason_code` `command_channel_unfenced` on a command channel without the execution fence.
+
+```bash
+homelab api stacks relocations unwind <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations/{jobId}/unwind` |
+| Changes state | Yes |
+| MCP tool | `unwind_workload_relocation` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<stack-id>` | string | **Required.** Stack ID. |
+| `<job-id>` | string | **Required.** |
 
 ## homelab api stacks repair
 
@@ -678,12 +788,28 @@ fail-closed as `running` after a process crash until operator reconciliation.
 A stack saved before the owner opt-in rule for privileged routes may have
 no failed deploy job. For it, the request leaves `source_job_id` out and
 carries the owner's exact settlement as `candidate_spec` (one prepared
-option of the server details `privileged_route_decision`). The rollout then
+option of the server details `privileged_route_decision`, which also
+names the `refused_fields` and, per option, the `changes` and whether the
+installed StackKits release takes the `correction`). An option whose
+correction is `not_supported`, `unverified` (the release could not be
+asked; read the server details again), `not_applied` (Homelab has no
+applied setup of the server on record) or `on_server` (a self-hosted
+control plane verifies no second factor, so the owner keeps
+administration reachable on the server itself with the StackKits CLI) is
+refused before anything is saved. The choice is kept beside the stored
+StackSpec, which changes only when the rollout of that choice was applied
+on the server. The decision stays in the server details until then; its
+`attempt` is `running` while that rollout can still finish and `failed`
+after it ended otherwise, a cancelled one included. After a failed
+attempt the same option can be submitted again, or another one. The
+rollout then
 binds to the stack's applied node StackSpec, also on a running stack, and
 the node replaces only a stored intent refused for this decision. Without
 `source_job_id` nothing but that settlement is accepted. Submitting the
-settlement, or replaying one already approved, is the owner's decision as
-a signed-in person (`privileged_route_owner_decision_person_only`);
+settlement, repeating or changing it, is the owner's decision as a person
+in their own sign-in, on a self-hosted control plane in their browser
+session, never of an agent, a tool key or another bearer token
+(`privileged_route_owner_decision_person_only`);
 keeping administration reachable from outside also needs a multi-factor
 sign-in from the last five minutes (`privileged_route_owner_step_up_required`).
 
@@ -780,7 +906,7 @@ homelab api stacks routing targets <stack-id> [flags]
 
 Queue an owned node's typed Advanced or backup operation.
 
-Uses the same tenant- and owner-scoped dispatcher as the operator UI. The node executes through its authenticated channel, current release pin, native Advanced catalog and issued operation capability. Homelab never executes Terramate, apply, rollback, backup or restore itself. A mutation requires owner_approved; service locks and active server maintenance are checked before enqueue. This is the owner's console route (operator panel, Guard update approval, acceptance journeys) with the owner's own confirmation in `owner_approved`; it has no MCP tool. The agent entry for an update and a backup run is the governed action card of `run_managed_service_action` (`update`, `backup`), whose Decision the agent's equipment answers. Direct backup_run and backup_configure remain Basement-only; managed kits keep their schedule and sealed target-renewal authority. backup_configure derives the node's target and plan from existing custody and accepts no credential fields. advanced_change_set requires candidate_spec; rollback requires an exact rollback_target_ref; restore_drill may reuse a snapshot_anchor_id. ai_provider lets Private AI offer an external OpenAI-compatible provider: the kombify Vault seals the item wallet_item_id (the provider's API key) to the node, which must be listed as a host target of that item, the node binds it to ai_provider_base_url, and a drift reconcile applies the setting. ai_provider_disable removes it. ssh_trust_recipient and ssh_trust_apply let the server trust the owner's kombify Vault SSH CA: ssh_trust_recipient has the node answer the owner's recipient_challenge with its owner-signed recipient statement and returns it with the host target the owner lists on the CA item; the owner then asks the kombify Vault for the ssh-ca-trust delivery and ssh_trust_apply hands its sealed_delivery to the node, which installs TrustedUserCAKeys and the principals of each local user. Restore activation requires exactly one Idempotency-Key header, while other operations have no replay guarantee. Acceptance is not execution success; read the returned job and its scoped result to observe effects.
+Uses the same tenant- and owner-scoped dispatcher as the operator UI. The node executes through its authenticated channel, current release pin, native Advanced catalog and issued operation capability. Homelab never executes Terramate, apply, rollback, backup or restore itself. A mutation requires owner_approved; service locks and active server maintenance are checked before enqueue. This is the owner's console route (operator panel, Guard update approval, acceptance journeys) with the owner's own confirmation in `owner_approved`; it has no MCP tool. The agent entry for an update and a backup run is the governed action card of `run_managed_service_action` (`update`, `backup`), whose Decision the agent's equipment answers. Direct backup_run and backup_configure remain Basement-only; managed kits keep their schedule and sealed target-renewal authority. backup_configure derives the node's target and plan from existing custody and accepts no credential fields. advanced_change_set requires candidate_spec. While the current release refuses the stored StackSpec of the stack, a candidate_spec answers 409 `stackspec_correction_required` with the `refused_fields`; the owner accepts the corrected settings on the server page first, which goes through retry-rollout. From that choice until the server applied it, every other write of the saved settings and every rollout that carries them to the server answers 409 with the same reason code, deploy and apply included; observations, a dry run and a backup run stay possible, and so do restart, system update and repair of the server. rollback requires an exact rollback_target_ref; restore_drill may reuse a snapshot_anchor_id. ai_provider lets Private AI offer an external OpenAI-compatible provider: the kombify Vault seals the item wallet_item_id (the provider's API key) to the node, which must be listed as a host target of that item, the node binds it to ai_provider_base_url, and a drift reconcile applies the setting. ai_provider_disable removes it. ssh_trust_recipient and ssh_trust_apply let the server trust the owner's kombify Vault SSH CA: ssh_trust_recipient has the node answer the owner's recipient_challenge with its owner-signed recipient statement and returns it with the host target the owner lists on the CA item; the owner then asks the kombify Vault for the ssh-ca-trust delivery and ssh_trust_apply hands its sealed_delivery to the node, which installs TrustedUserCAKeys and the principals of each local user. Restore activation requires exactly one Idempotency-Key header, while other operations have no replay guarantee. Acceptance is not execution success; read the returned job and its scoped result to observe effects.
 
 ```bash
 homelab api stacks stackkit run <stack-id> [flags]
