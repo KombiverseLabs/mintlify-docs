@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 const command = process.argv[2];
-if (!['prepare', 'validate', 'dev'].includes(command)) throw new Error('usage: mint-local.mjs prepare|validate|dev [--port N]');
+if (!['prepare', 'validate', 'openapi', 'dev'].includes(command)) throw new Error('usage: mint-local.mjs prepare|validate|openapi <file>|dev [--port N]');
 const repo = resolve(fileURLToPath(new URL('..', import.meta.url)));
 process.chdir(repo);
 if (process.env.IS_MULTI_TENANT === 'true') throw new Error('mint-validation-skip-forbidden');
@@ -205,6 +205,12 @@ if (command === 'validate') {
   const code = await runMint(['validate', ...process.argv.slice(3)]);
   if (code === 0) console.log(`mint_validate: PASS (mint ${pin.cli_version}; strict build)`);
   process.exit(code);
+}
+
+if (command === 'openapi') {
+  // The OpenAPI half of `mint validate` for one file; the full command only takes the whole site.
+  if (process.argv.length !== 4) throw new Error('usage: mint-local.mjs openapi <file inside the repository>');
+  process.exit(await runMint(['openapi-check', process.argv[3]]));
 }
 
 // command === 'dev'

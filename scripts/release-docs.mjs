@@ -6,7 +6,7 @@
 //
 // The two halves run in separate jobs of .github/workflows/delivery.yml, so the generators never share a machine with
 // a credential. `collect` reads public data with GH_TOKEN (optional) and the Gateway contract with GATEWAY_TOKEN.
-// `render` needs a clean checkout and leaves its result staged; `--export` writes the patch and the manifest that the
+// `render` needs a clean checkout with the locked Mintlify CLI (npm ci --ignore-scripts), and leaves its result staged; `--export` writes the patch and the manifest that the
 // workspace publisher (scripts/mintlify-generated-publication.mjs, producer `releases`) admits as data.
 //
 // A product that fails keeps its committed pages and is reported; the other products still move.
@@ -25,6 +25,7 @@ const RELEASE_TAG = /^v\d+\.\d+\.\d+$/
 const SHA = /^[0-9a-f]{40}$/
 const MIRROR = 'https://assets.kombify.io/stackkits/releases/'
 const GATEWAY_HEALTH = 'https://api.kombify.io/gateway/health'
+const HOMELAB_PAGE = 'homelab/reference/api/openapi.yaml'
 const GATEWAY_PAGE = 'identity/reference/api/openapi.yaml'
 const GENERATED = ['data/stackkits', 'stackkits', 'ar', 'de', 'es', 'hi', 'zh-Hans', 'homelab/reference', 'identity/reference', 'docs.json']
 
@@ -146,6 +147,22 @@ function generator(script, args) {
   requireValue(run.status === 0, `${script} rejected the release data`)
 }
 
+// The site's own validator refuses the whole site for one invalid contract, so each product's contract meets it alone
+// first: an invalid one costs its product the update, not the others.
+function validContract(product, file) {
+  const run = spawnSync(process.execPath, [path.join(root, 'scripts/mint-local.mjs'), 'openapi', file], { cwd: root, encoding: 'utf8', timeout: 60_000 })
+  if (run.status === 0) return
+  const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+  process.stderr.write(output)
+  // The CLI wraps at 80 columns: a full line broke inside a word, a shorter one at a space.
+  const text = output.split(/\r?\n/).reduce((joined, line) => joined + line.trim() + (line.length >= 80 ? '' : ' '), '')
+  const problems = (text.split('OpenAPI schema:')[1] ?? '').split(/ (?=\/\S+: )/).map((problem) => problem.trim())
+    .filter((problem) => problem && !problem.endsWith('if must match "else" schema'))
+  throw new Error(problems.length
+    ? `the ${product} contract is not valid OpenAPI. ${problems.join('; ').slice(0, 600)}`
+    : `the ${product} contract did not pass the site's OpenAPI check; the step log has its output`)
+}
+
 const RENDERERS = {
   stackkits(directory, { tag, sourceSha, recommendedTag }) {
     const recommended = ['--recommended', path.join(directory, 'recommended.json'), '--write']
@@ -161,6 +178,7 @@ const RENDERERS = {
     const args = ['--product', 'homelab', '--surface', path.join(directory, 'api-surface.json'), '--openapi', path.join(directory, 'openapi.public.yaml'), '--release', tag, '--source-sha', sourceSha]
     generator('render-api-surface-reference.mjs', [...args, '--write'])
     generator('render-api-surface-reference.mjs', [...args, '--check'])
+    validContract('Homelab', HOMELAB_PAGE)
   },
   gateway(directory, { sourceSha }) {
     const file = path.join(directory, 'openapi.yaml')
@@ -172,11 +190,13 @@ const RENDERERS = {
     const args = ['--openapi', file, '--source-snapshot', '--source-sha', sourceSha]
     generator('render-gateway-api-reference.mjs', [...args, '--write'])
     generator('render-gateway-api-reference.mjs', [...args, '--check'])
+    validContract('Gateway', GATEWAY_PAGE)
   },
 }
 
 function render(input, exportTo) {
   requireValue(!git(['status', '--porcelain']).trim(), 'render needs a clean checkout')
+  requireValue(existsSync(path.join(root, 'node_modules/mint')), 'render needs the locked Mintlify CLI: npm ci --ignore-scripts')
   const products = JSON.parse(readFileSync(path.join(input, 'products.json'), 'utf8'))
   const failed = []
   const lines = ['## Release docs', '', '| Product | Release | Result |', '| --- | --- | --- |']

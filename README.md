@@ -190,7 +190,7 @@ The generated reference pages follow the newest published releases once a week: 
 | Homelab API and CLI | `api/surface/` at the newest release tag of `kombifyio/Homelab`; `source_hash` is that public mirror commit |
 | Gateway API | `docs/openapi.yaml` at the source commit the live Gateway reports; Gateway makes no GitHub releases. Operations only staff may call are left out: `STAFF_OPERATIONS` in `scripts/render-gateway-api-reference.mjs` lists the reviewed ones, and an unlisted one stops the Gateway update |
 
-A product whose data is missing or rejected keeps its pages, the others still move, and the run fails with the reason in its summary. To see the result locally in a clean checkout: `node scripts/release-docs.mjs collect --out .tmp/release-data`, then `render --in .tmp/release-data` (`GATEWAY_TOKEN` must read `kombify-Gateway`).
+A product whose data is missing, rejected or not valid OpenAPI keeps its pages, the others still move, and the run fails with the reason in its summary. To see the result locally in a clean checkout: `node scripts/release-docs.mjs collect --out .tmp/release-data`, then `npm ci --ignore-scripts` and `render --in .tmp/release-data` (`GATEWAY_TOKEN` must read `kombify-Gateway`).
 
 ## Telemetry regression journey
 
