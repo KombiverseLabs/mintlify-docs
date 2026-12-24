@@ -22,14 +22,13 @@ and operator runbooks stay out.
 
 Truth sources, never the retired legacy documentation repository:
 
-- StackKits and SpeechKit: public releases and assets (synced into `data/`
-  by generated-only pull requests).
+- StackKits: public releases and assets (synced into `data/` by generated-only
+  pull requests). SpeechKit pages link `releases/latest` and carry no version.
 - Homelab: the product contract and preview status, with no public installer
   or source distribution presented. The reference under `homelab/reference/`
   is generated only from `api/surface/openapi.public.yaml` and
   `api/surface/api-surface.json` of a published release
-  (`.github/workflows/homelab-release-docs.yml`); without both, it does not
-  exist.
+  (`scripts/release-docs.mjs`); without both, it does not exist.
 - Workspace standards define documentation and delivery policy and are linked,
   never copied.
 
@@ -183,7 +182,15 @@ mise run local:e2e
 | `scripts/check-code-example-relevance.ps1` | Executable and structured examples only on pages with a topic-specific workflow or configuration. |
 | `scripts/render-api-surface-reference.mjs` | Render a release's OpenAPI and `api-surface.json` into the API and CLI reference; `--check` reports drift. |
 
-The Homelab reference workflow reads published releases from `kombifyio/Homelab`. Its generated `source_hash` identifies the public mirror commit at the release tag; it is not the private StackKits source commit. Dispatch-provided artifact digests must describe the public mirror files and are checked against the downloaded files when present.
+The generated reference pages follow the newest published releases once a week: the workspace scheduler Worker starts `delivery.yml` with `release-docs`, which runs `scripts/release-docs.mjs` and opens at most one pull request, so the update costs at most one Mintlify build a week.
+
+| Pages | Source |
+| --- | --- |
+| StackKits use cases, compatibility, CLI | Release manifests, the CLI reference at the release commit, and the lifecycle feed of the recommended release |
+| Homelab API and CLI | `api/surface/` at the newest release tag of `kombifyio/Homelab`; `source_hash` is that public mirror commit |
+| Gateway API | `docs/openapi.yaml` at the source commit the live Gateway reports; Gateway makes no GitHub releases. Operations only staff may call are left out: `STAFF_OPERATIONS` in `scripts/render-gateway-api-reference.mjs` lists the reviewed ones, and an unlisted one stops the Gateway update |
+
+A product whose data is missing or rejected keeps its pages, the others still move, and the run fails with the reason in its summary. To see the result locally in a clean checkout: `node scripts/release-docs.mjs collect --out .tmp/release-data`, then `render --in .tmp/release-data` (`GATEWAY_TOKEN` must read `kombify-Gateway`).
 
 ## Telemetry regression journey
 

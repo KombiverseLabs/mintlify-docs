@@ -21,12 +21,12 @@ Cloud, AI Guide and Workbench, and Companion are published as the Apps tab
   application-delivery pages come from a strict release-manifest consumer
   (published release assets only, matching schema, tag, source SHAs, digests and
   release URL; internal gate fields and positive OS rows without public receipt
-  evidence are rejected). A repository dispatch and a weekly reconciliation open a
-  generated-only PR; a release missing either asset shows `DocsSyncPending`.
+  evidence are rejected). The weekly `release-docs` run of `delivery.yml` opens
+  one generated-only PR for all products.
 - Homelab: product and operating boundary including the public, signed
   Windows Beta (`homelab/install-windows`, `homelab/availability`); no
   general-availability claim.
-- SpeechKit: generated release block and `releases/latest` download links.
+- SpeechKit: `releases/latest` download links, no generated content.
 - Identity: one concise concept page plus the generated Gateway API reference,
   bound to a Gateway source snapshot; no internal architecture or runbooks.
 - No dependency on the retired legacy documentation repository.
@@ -53,8 +53,8 @@ Cloud, AI Guide and Workbench, and Companion are published as the Apps tab
 
 | Dependency | State |
 | --- | --- |
-| StackKits | Docs snapshot `v0.62.16` (`data/stackkits/latest.json`), the recommended release on `stackkits/reference/os-compatibility`. Newer snapshots arrive through the generated-only sync PR. |
-| Homelab | Public signed Windows Beta; API and CLI reference synced from release `v0.53.10` (source `fed70a819313`); `homelab/availability` states the current public boundary. |
+| StackKits | Docs snapshot in `data/stackkits/latest.json`; the recommended release is on `stackkits/reference/os-compatibility`. Newer snapshots arrive through the weekly generated-only PR. |
+| Homelab | Public signed Windows Beta; API and CLI reference synced from the release its pages name; `homelab/availability` states the current public boundary. |
 | SpeechKit | No version on the pages; they link `releases/latest`. |
 | Mintlify CLI / Node | `mint@4.3.176` / Node 24 through `mise`. |
 | Hosting / analytics | Mintlify at `docs.kombify.io`; repository configuration disables telemetry and page-feedback collection. PostHog and session recording are not configured. Anonymous hosted verification on 2026-11-26 found no PostHog or other analytics vendor script in the delivered configuration, the delivered Mintlify analytics feature variants disabled, and no session recording on the sampled pages; `mise run remote:public-safety` passed against the live surface. This is bounded runtime evidence, not a full privacy or accessibility certification. |
