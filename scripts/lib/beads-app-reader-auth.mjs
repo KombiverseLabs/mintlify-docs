@@ -1,40 +1,132 @@
 import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { credentialFilePrivate, githubOidcUrl } from './beads-github-auth.mjs';
 
-/** Explicit reader selection never falls back to a writer identity or cache. */
-export function trackerReaderMode(env = process.env) {
-  const mode = env.BEADS_CLOUDFLARE_ADMISSION_READER;
-  if (mode && (mode !== 'github-portfolio-reader' || env.BEADS_CLOUDFLARE_APP_JWT_FILE)) throw new Error('Ambiguous tracker reader identity');
-  return mode ? 'admission-reader' : env.BEADS_CLOUDFLARE_APP_JWT_FILE ? 'app-reader' : null;
+const WORKFLOW_TRANSIENT_STATUS = new Set([429, 500, 502, 503, 504]);
+
+const admissionCallers = new Map([
+  ['KombiverseLabs/kombify-AI-Platform', { repositoryId: '1262885859', workflow: 'delivery.yml' }],
+  ['KombiverseLabs/kombify-workspace', { repositoryId: '1252283457', workflow: 'privileged-secret-fill.yml' }],
+]);
+const secretFillWorkflow = 'KombiverseLabs/kombify-workspace/.github/workflows/privileged-secret-fill.yml@';
+
+class ReaderAdmissionRefusal extends Error {
+  constructor(diagnostics) {
+    super('Read-only admission identity unavailable');
+    this.code = 'ADMISSION_READER_UNAVAILABLE';
+    this.diagnostics = diagnostics;
+  }
 }
 
-/** Existing OIDC reader exchange, selected only by the immutable AI admission workflow. */
-export async function admissionReaderCredential(config, { env = process.env, fetchImpl = fetch } = {}) {
+/** Selected readers, including native secret-fill, never fall back to a writer identity or cache. */
+export function trackerReaderMode(env = process.env) {
+  const mode = env.BEADS_CLOUDFLARE_ADMISSION_READER;
+  if (env.BEADS_CLOUDFLARE_WORKFLOW_WRITER !== undefined) {
+    if (env.BEADS_CLOUDFLARE_WORKFLOW_WRITER !== 'true' || mode || env.BEADS_CLOUDFLARE_APP_JWT_FILE) throw new Error('Ambiguous tracker workflow identity');
+    return 'workflow-writer';
+  }
+  const secretFill = env.GITHUB_ACTIONS === 'true' && env.GITHUB_REPOSITORY === 'KombiverseLabs/kombify-workspace' &&
+    env.GITHUB_WORKFLOW_REF?.startsWith(secretFillWorkflow);
+  if ((mode || secretFill) && ((mode && !['github-portfolio-reader', 'github-workflow-reader'].includes(mode)) || env.BEADS_CLOUDFLARE_APP_JWT_FILE)) throw new Error('Ambiguous tracker reader identity');
+  return mode || secretFill ? 'admission-reader' : env.BEADS_CLOUDFLARE_APP_JWT_FILE ? 'app-reader' : null;
+}
+
+/** Exact admitted callers share one bounded reader exchange and never a writer cache. */
+export async function admissionReaderCredential(config, { env = process.env, fetchImpl = fetch, delayImpl = delay, exchangeForm = 'explicit' } = {}) {
+  if (env.BEADS_CLOUDFLARE_ADMISSION_READER === 'github-workflow-reader') return workflowReaderCredential(config, { env, fetchImpl, delayImpl });
+  let stage = 'context';
+  let httpStatus;
+  let contextChecks;
   try {
-  if (trackerReaderMode(env) !== 'admission-reader' || config.base !== 'https://beads-cloudflare.soulcreek.workers.dev' ||
-      config.github_repository !== 'KombiverseLabs/kombify-workspace' || config.tracker !== 'kombify-workspace' ||
-      env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REPOSITORY !== 'KombiverseLabs/kombify-AI-Platform' ||
-      env.GITHUB_REPOSITORY_ID !== '1262885859' || env.GITHUB_REPOSITORY_OWNER_ID !== '249091777' ||
-      env.GITHUB_REF !== 'refs/heads/main' || env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.GITHUB_RUN_ATTEMPT !== '1' ||
-      env.GITHUB_WORKFLOW_REF !== 'KombiverseLabs/kombify-AI-Platform/.github/workflows/delivery.yml@refs/heads/main' ||
-      !/^[0-9a-f]{40}$/.test(env.GITHUB_SHA ?? '') || env.GITHUB_WORKFLOW_SHA !== env.GITHUB_SHA ||
-      !env.ACTIONS_ID_TOKEN_REQUEST_URL || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) throw new Error('Admission reader identity is unavailable');
+  const caller = admissionCallers.get(env.GITHUB_REPOSITORY);
+  contextChecks = {
+    exchange_form: ['explicit', 'default'].includes(exchangeForm),
+    reader_mode: trackerReaderMode(env) === 'admission-reader',
+    target: config.base === 'https://beads-cloudflare.soulcreek.workers.dev' &&
+      config.github_repository === 'KombiverseLabs/kombify-workspace' && config.tracker === 'kombify-workspace',
+    repository: Boolean(caller && env.GITHUB_REPOSITORY_ID === caller.repositoryId && env.GITHUB_REPOSITORY_OWNER_ID === '249091777'),
+    runner: env.GITHUB_ACTIONS === 'true' && env.GITHUB_REF === 'refs/heads/main' &&
+      env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.GITHUB_RUN_ATTEMPT === '1',
+    workflow: Boolean(caller && env.GITHUB_WORKFLOW_REF === `${env.GITHUB_REPOSITORY}/.github/workflows/${caller.workflow}@refs/heads/main`),
+    source: /^[0-9a-f]{40}$/.test(env.GITHUB_SHA ?? '') && env.GITHUB_WORKFLOW_SHA === env.GITHUB_SHA,
+    oidc_request: Boolean(env.ACTIONS_ID_TOKEN_REQUEST_URL && env.ACTIONS_ID_TOKEN_REQUEST_TOKEN),
+  };
+  if (!Object.values(contextChecks).every(Boolean)) throw new Error('Admission reader identity is unavailable');
+  stage = 'identity_request';
   const url = githubOidcUrl(env.ACTIONS_ID_TOKEN_REQUEST_URL, config.base);
   const identityResponse = await fetchImpl(url, { headers: { Authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` },
     redirect: 'error', signal: AbortSignal.timeout(10_000) });
+  stage = 'identity_response'; httpStatus = identityResponse.status;
   if (!identityResponse.ok) { await identityResponse.body?.cancel(); throw new Error('Admission reader identity request refused'); }
   const identity = await boundedCredentialJson(identityResponse, 16_384);
   if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(identity.value ?? '')) throw new Error('Admission reader identity is malformed');
+  stage = 'exchange_request'; httpStatus = undefined;
   const response = await fetchImpl(`${config.base}/auth/github`, {
     method: 'POST', headers: { Authorization: `Bearer ${identity.value}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ repository: config.github_repository, tracker: config.tracker,
-      credential_type: 'github-portfolio-reader', reader: env.GITHUB_REPOSITORY }),
+      ...(exchangeForm === 'explicit' ? { credential_type: 'github-portfolio-reader', reader: env.GITHUB_REPOSITORY } : {}) }),
     redirect: 'error', signal: AbortSignal.timeout(10_000),
   });
+  stage = 'exchange_response'; httpStatus = response.status;
   return { ...(await issuedReaderCredential(response)), admissionReader: true };
   } catch {
-    throw Object.assign(new Error('Read-only admission identity unavailable'), { code: 'ADMISSION_READER_UNAVAILABLE' });
+    throw new ReaderAdmissionRefusal({ stage, ...(httpStatus === undefined ? {} : { http_status: httpStatus }),
+      ...(stage === 'context' && contextChecks ? { context_checks: contextChecks } : {}) });
+  }
+}
+
+/** Observe both native exchanges with GET-only scope checks; no token or upstream body enters the receipt. */
+export async function proveSecretFillTrackerReader(config, { env = process.env, fetchImpl = fetch } = {}) {
+  let stage = 'caller';
+  let form;
+  let route;
+  let httpStatus;
+  try {
+    if (env.GITHUB_REPOSITORY !== 'KombiverseLabs/kombify-workspace' || !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID ?? '')) {
+      throw new Error('Native secret-fill run is required');
+    }
+    const exchanges = [];
+    for (const exchangeForm of ['explicit', 'default']) {
+      form = exchangeForm; stage = 'admission'; route = undefined; httpStatus = undefined;
+      const credential = await admissionReaderCredential(config, { env, fetchImpl, exchangeForm });
+      const results = {};
+      for (const [endpoint, expected, scope] of [['context', 200, null], ['operations', 403, 'beads:write'], ['config:export', 403, 'beads:import']]) {
+        stage = 'scope_request'; route = endpoint; httpStatus = undefined;
+        const response = await fetchImpl(`${config.base}/t/${config.tracker}/v0/beads/${route}`, {
+          method: 'GET', headers: { Authorization: `Bearer ${credential.token}` },
+          redirect: 'error', signal: AbortSignal.timeout(10_000),
+        });
+        stage = 'scope_response'; httpStatus = response.status;
+        if (scope) {
+          const challenge = response.headers.get('WWW-Authenticate') ?? '';
+          await response.body?.cancel();
+          if (response.status !== expected || !/\berror="insufficient_scope"/.test(challenge) || !challenge.includes(scope)) {
+            throw new Error('Tracker scope ceiling was not observed');
+          }
+        } else {
+          if (response.status !== expected) { await response.body?.cancel(); throw new Error('Tracker context read refused'); }
+          const context = await boundedCredentialJson(response, 64 * 1024);
+          const identity = context?.x_identity;
+          const subject = `github-exchange:oidc-reader:1252283457:${env.GITHUB_WORKFLOW_REF}:admission:${env.GITHUB_SHA}:environment:privileged-ops`;
+          if (identity?.verified_principal?.subject !== subject || identity?.verified_principal?.kind !== 'key' ||
+              identity?.authorized_trackers?.length !== 1 || identity.authorized_trackers[0] !== config.tracker ||
+              identity.credential_expires_at !== credential.expires_at) throw new Error('Tracker context identity differs');
+        }
+        results[route] = response.status;
+      }
+      exchanges.push({ form: exchangeForm, expires_at: credential.expires_at, http: results });
+    }
+    return { schema: 'kombify.native-tracker-reader-proof.v1', observed_at: new Date().toISOString(),
+      source_sha: env.GITHUB_SHA, workflow_ref: env.GITHUB_WORKFLOW_REF, environment: 'privileged-ops',
+      run_id: env.GITHUB_RUN_ID, run_attempt: env.GITHUB_RUN_ATTEMPT, tracker: config.tracker, exchanges };
+  } catch (error) {
+    throw Object.assign(new Error('Native tracker read-only proof failed; inspect protected-job admission and Worker source'),
+      { code: 'NATIVE_TRACKER_READER_PROOF_FAILED', diagnostics: {
+        stage, ...(form ? { exchange_form: form } : {}), ...(route ? { route } : {}),
+        ...(httpStatus === undefined ? {} : { http_status: httpStatus }),
+        ...(error instanceof ReaderAdmissionRefusal ? { admission: error.diagnostics } : {}),
+      } });
   }
 }
 
@@ -97,4 +189,54 @@ export async function prepareAppReaderFile({ directory, runId, attempt, phase, p
   const fd = openSync(file, 'wx', 0o600);
   try { writeFileSync(fd, jwt); fsyncSync(fd); } finally { closeSync(fd); }
   return file;
+}
+
+export async function workflowWriterCredential(config, options = {}) {
+  const env = options.env ?? process.env;
+  if (trackerReaderMode(env) !== 'workflow-writer') throw new Error('Explicit workflow writer identity required');
+  return workflowReaderCredential(config, { env, fetchImpl: options.fetchImpl ?? fetch, delayImpl: options.delayImpl ?? delay }, true);
+}
+
+async function workflowFetchWithRetry(fetchImpl, url, init, label, delayImpl = delay) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    let failure;
+    try {
+      const response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(20_000) });
+      if (response.ok || !WORKFLOW_TRANSIENT_STATUS.has(response.status)) return response;
+      await response.body?.cancel();
+      failure = new Error(`${label} (HTTP ${response.status})`);
+    } catch (error) {
+      if (/redirect/iu.test(`${error?.message ?? ''} ${error?.cause?.message ?? ''}`)) throw error;
+      failure = error;
+    }
+    if (attempt === 3) throw failure;
+    await delayImpl(attempt * 1000);
+  }
+}
+
+// A test window runs its lanes on its own branch; the tracker admits that branch to an exact window reader grant only.
+const WINDOW_REF = /^refs\/heads\/test-window\/[a-z0-9][a-z0-9-]{0,79}$/;
+
+async function workflowReaderCredential(config, { env, fetchImpl, delayImpl = delay }, write = false) {
+  if (config.base !== 'https://beads-cloudflare.soulcreek.workers.dev' ||
+      config.github_repository !== 'KombiverseLabs/kombify-workspace' || config.tracker !== 'kombify-workspace' ||
+      env.GITHUB_ACTIONS !== 'true' || !(env.GITHUB_REF === 'refs/heads/main' || (!write && WINDOW_REF.test(env.GITHUB_REF ?? ''))) ||
+      !/^KombiverseLabs\/[A-Za-z0-9_.-]+$/.test(env.GITHUB_REPOSITORY ?? '') ||
+      !env.ACTIONS_ID_TOKEN_REQUEST_URL || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) {
+    throw new Error('Workflow tracker exchange requires a main-branch (or, to read, a test window branch) Actions OIDC identity');
+  }
+  const identityResponse = await workflowFetchWithRetry(fetchImpl, githubOidcUrl(env.ACTIONS_ID_TOKEN_REQUEST_URL, config.base), {
+    headers: { Authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` },
+    redirect: 'error',
+  }, 'Workflow OIDC request refused', delayImpl);
+  if (!identityResponse.ok) { await identityResponse.body?.cancel(); throw new Error('Workflow OIDC request refused'); }
+  const identity = await boundedCredentialJson(identityResponse, 16_384);
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(identity.value ?? '')) throw new Error('Workflow OIDC identity malformed');
+  const response = await workflowFetchWithRetry(fetchImpl, `${config.base}/auth/github`, {
+    method: 'POST', headers: { Authorization: `Bearer ${identity.value}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ repository: config.github_repository, tracker: config.tracker,
+      credential_type: write ? 'github-workflow-writer' : 'github-portfolio-reader', reader: env.GITHUB_REPOSITORY }),
+    redirect: 'error',
+  }, 'Tracker reader exchange refused', delayImpl);
+  return { ...(await issuedReaderCredential(response)), ...(write ? { workflowWriter: true } : { admissionReader: true }) };
 }

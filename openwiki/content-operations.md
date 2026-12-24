@@ -19,16 +19,11 @@ All content changes should remain public-safe, reviewable in Git, and validated 
 
 ## Generated StackKits release pages
 
-StackKits application pages under `stackkits/apps/` are authored in this repository. The former generated service guides under `guides/stackkits/services/` and their `generated-stackkit-docs.yml` refresh are retired; `docs.json` redirects the old URLs.
+StackKits application pages under `stackkits/apps/` are authored in this repository. The former generated service guides under `guides/stackkits/services/` are retired; `docs.json` redirects the old URLs.
 
-`.github/workflows/stackkits-release-docs.yml` projects the generated StackKits pages from published StackKits releases:
+No workflow on `main` projects the StackKits pages from published releases today. The generated paths are `data/stackkits/`, `stackkits/reference/use-case-catalog.mdx`, `stackkits/reference/os-compatibility.mdx`, `stackkits/reference/application-delivery-compatibility.mdx`, and the CLI reference under `stackkits/reference/cli/`.
 
-1. The workflow runs after the `stackkits-docs-release` repository-dispatch event, on a weekly schedule, or manually for one tag; without a tag it reconciles the public latest release.
-2. It downloads the release's immutable documentation assets from the public StackKits repository and renders `data/stackkits/`, `stackkits/reference/use-case-catalog.mdx`, `stackkits/reference/os-compatibility.mdx`, `stackkits/reference/application-delivery-compatibility.mdx`, and the CLI reference under `stackkits/reference/cli/` together with its `docs.json` navigation group.
-3. Generated pages carry provenance front matter: `generated: true`, `generated_by`, `content_hash`, and `source_hash`.
-4. It stages only those paths and opens a pull request with auto-merge enabled.
-
-The accompanying `.github/workflows/parity-gate.yml` runs on pull requests that change those pages, `data/stackkits/`, or `stackkits/apps/`. For files marked `generated: true` it validates the required provenance fields and the expected generator identifiers (`stackkit docs sync-release-manifests`, `stackkit docs emit-cli-reference`); a human-authored commit is warned rather than automatically rejected.
+Generated pages carry provenance front matter: `generated: true`, `generated_by`, `content_hash`, and `source_hash`. Keep these fields and the generator identifiers (`stackkit docs sync-release-manifests`, `stackkit docs emit-cli-reference`).
 
 This generated boundary **protects a subset of** [StackKits documentation map](stackkits.md). Before editing a StackKits reference page, inspect its front matter: generated output is fixed in the StackKits release source, not by hand here.
 
@@ -44,12 +39,7 @@ Use the changelog to understand chronology, not as a shortcut around present-day
 
 The changelog also **supplies maturity context for** [Identity & Access map](identity-access.md), but identity architecture retains its own explicit statement that live per-domain enforcement status is not publicly published.
 
-## Scheduled workflows
-
-| Workflow | Trigger / purpose | Maintainer implication |
-| --- | --- | --- |
-| `.github/workflows/stackkits-release-docs.yml` | `stackkits-docs-release` repository dispatch, weekly schedule, or manual tag; opens an auto-merge PR with the generated StackKits pages. | Change the StackKits release source, not the generated output. |
-| `.github/workflows/parity-gate.yml` | Pull requests changing StackKits application pages or generated StackKits pages. | Generated pages need expected provenance fields and generator identifiers. |
+## OpenWiki
 
 OpenWiki generation itself is not a repository workflow: the `openwiki/` tree is refreshed by the workspace-root `mise run openwiki:update mintlify-docs` task under a local subscription, and the generated content is committed for Git review restricted to `openwiki/`.
 

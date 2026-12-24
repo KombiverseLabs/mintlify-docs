@@ -10,7 +10,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { githubCredentialFresh, readGithubCredentials, updateCredentialFile } from './beads-github-auth.mjs';
 
-export const CONNECTOR = { name: 'kombify-Beads', path: '/mcp' };
+export const CONNECTOR = { name: 'cf-beads', path: '/mcp' };
 const SCOPE = 'beads:read beads:write offline_access';
 const b64 = (bytes) => Buffer.from(bytes).toString('base64url');
 
@@ -73,7 +73,8 @@ async function signIn(base, { fetchImpl, log, open, timeoutMs = 300_000 }) {
         const code = got.searchParams.get('code');
         res.writeHead(code ? 200 : 400, { 'Content-Type': 'text/plain; charset=utf-8' }).end(code ? 'Signed in. You can close this tab.' : 'Sign-in failed.');
         clearTimeout(timer);
-        code ? resolve(code) : reject(new Error('OAuth sign-in was denied'));
+        if (code) resolve(code);
+        else reject(new Error('OAuth sign-in was denied'));
       });
       log(`Sign in to the Kombify tracker in your browser: ${url.href}`);
       open(url.href);

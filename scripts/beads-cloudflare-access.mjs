@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { resolveGithubCredential, readGithubCredentials, updateCredentialFile, githubCredentialKey, githubCredentialFresh, throttledError } from './lib/beads-github-auth.mjs';
 import { resolveHostGithubToken, describeTried, withoutTokenEnv } from './lib/github-host-identity.mjs';
 import { ensureSessionTools } from './beads-session-tools.mjs';
-import { admissionReaderCredential, appReaderCredential, trackerReaderMode } from './lib/beads-app-reader-auth.mjs';
+import { admissionReaderCredential, appReaderCredential, trackerReaderMode, workflowWriterCredential } from './lib/beads-app-reader-auth.mjs';
 import { brokerAvailable, brokerCredential } from './lib/beads-session-broker.mjs';
 import { heldOauthCredential, oauthCredential } from './lib/beads-oauth-route.mjs';
 import { accessFailureDiagnostic } from './lib/beads-access-diagnostics.mjs';
@@ -55,7 +55,7 @@ export async function access(config, { allowStatic = false, env = process.env, f
   // A proxy-held GitHub identity (Claude cloud sessions) cannot be exchanged
   // directly; the repository's OIDC session workflow issues the credential.
   // Without any GitHub route the user's OAuth sign-in to the Worker serves
-  // (H2, 2026-10-17); a host without one is pointed at the kombify-Beads connector.
+  // (H2, 2026-10-17); a host without one is pointed at the cf-beads connector.
   const viaGithub = async () => {
     try { const held = await github(); return { ...held, route: held.cached ? 'cache' : 'github' }; }
     catch (error) {
@@ -81,7 +81,7 @@ export async function access(config, { allowStatic = false, env = process.env, f
     else if (githubCredentialFresh(held)) entry = { ...held, cached: true, route: 'cache' };
     else if (heldOauth) entry = { ...heldOauth, cached: true };
     else throw Object.assign(new Error('No usable cached tracker credential; run bootstrap to repair'), { code: 'READ_ONLY_CREDENTIAL_PENDING' });
-  } else entry = appReader ? { ...(await (readerMode === 'admission-reader' ? admissionReaderCredential : appReaderCredential)(config, { env, fetchImpl })), route: readerMode }
+  } else entry = appReader ? { ...(await (readerMode === 'workflow-writer' ? workflowWriterCredential : readerMode === 'admission-reader' ? admissionReaderCredential : appReaderCredential)(config, { env, fetchImpl })), route: readerMode }
     : machineKey ? { token: machineKey, expires_at: null, static: true, route: 'machine-key' } : await viaGithub();
   let context;
   try { context = await readTrackerContext({ ...config, token: entry.token }, { fetchImpl }); }
@@ -126,11 +126,28 @@ export function bootstrapCloudflare(config, repositoryRoot = root, { projectId }
   };
   atomic(join(beads, 'cloudflare.json'), { backend: 'cloudflare', base: config.base, tracker: config.tracker,
     github_repository: config.github_repository, token_env: 'BEADS_CLOUDFLARE_TOKEN' });
-  // The pinned upstream bd codec requires database:'dolt'; this is not a local backend.
-  atomic(metadataFile, { backend: 'cloudflare', database: 'dolt', ...(projectId || current.project_id ? { project_id: projectId || current.project_id } : {}) });
+  // Pure Cloudflare native metadata: never write legacy Dolt fields (bd 1.3.4+cloudflare).
+  const resolvedProjectId = projectId || current.project_id;
+  const desiredMetadata = { backend: 'cloudflare', ...(resolvedProjectId ? { project_id: resolvedProjectId } : {}) };
+  const currentKeys = Object.keys(current).sort().join(',');
+  const desiredKeys = Object.keys(desiredMetadata).sort().join(',');
+  if (currentKeys !== desiredKeys || current.backend !== 'cloudflare' || (resolvedProjectId && current.project_id !== resolvedProjectId)) {
+    atomic(metadataFile, desiredMetadata);
+  }
   // bd resolves this legacy redirect before consulting metadata. Retire only
   // the local pointer after the validated repository binding is complete.
   rmSync(join(beads, 'redirect'), { force: true });
+}
+// An agent sandbox whose egress policy refuses the store fails here, before a
+// broker dispatch or sign-in is spent on a credential that could not be used.
+// Any HTTP answer proves reach; only a transport failure behind a proxy is egress.
+// The writer's --credential pipe runs it too: without it a cloud session spent a
+// broker run and then saw the proxy's CONNECT refusal ("403 Forbidden") from bd,
+// which the writer reported as a tracker permission error (2026-11-19).
+async function requireStoreReach(base, { env = process.env, fetchImpl = fetch } = {}) {
+  if (!(env.HTTPS_PROXY || env.https_proxy)) return;
+  try { await fetchImpl(base, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(15000) }); }
+  catch { throw Object.assign(new Error('Tracker host not reachable through this host\'s egress proxy'), { code: 'TRACKER_EGRESS_BLOCKED' }); }
 }
 async function main(args) {
   const internal = args.includes('--credential');
@@ -140,6 +157,7 @@ async function main(args) {
     : JSON.parse(readFileSync(join(root, '.kombify', 'beads-cloudflare.json'), 'utf8'));
   // Only a direct, attended invocation may open a browser; the writer's --credential pipe never does.
   const interactive = !check && !internal && (args.includes('--sign-in') || Boolean(process.stdin.isTTY && process.stderr.isTTY));
+  await requireStoreReach(config.base);
   const entry = await access(config, { allowStatic: !internal, interactive, readOnly: check });
   if (!internal && !check) {
     if (await ensureSessionTools() !== 0) throw new Error('Pinned native Cloudflare bd could not be provisioned');
@@ -159,14 +177,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   }
   await main(process.argv.slice(2)).catch((error) => {
     // Fetch/header/JSON errors can contain supplied values. Never forward them;
-    // only the fixed classification code and an ISO reset time are printed.
-    const known = ['GITHUB_THROTTLED', 'GITHUB_IDENTITY_INVALID', 'GITHUB_IDENTITY_MISSING', 'GITHUB_EXCHANGE_REFUSED', 'MCP_CONNECTOR_REQUIRED', 'READ_ONLY_CREDENTIAL_PENDING'];
-    const kind = known.includes(error?.code) ? ` class=${error.code}` : '';
-    const reset = error?.code === 'GITHUB_THROTTLED' && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(error.reset ?? '') ? ` retry_after=${error.reset}` : '';
-    const advice = error?.code === 'READ_ONLY_CREDENTIAL_PENDING' ? 'inspection found no usable cached credential; run node scripts/beads-cloudflare-access.mjs to prepare access.'
-      : error?.code === 'GITHUB_THROTTLED' ? 'the GitHub identity is valid but throttled; retry after the reset, do not sign in again.'
-      : error?.code === 'MCP_CONNECTOR_REQUIRED' ? `no GitHub route and no OAuth sign-in here; in a cloud session use the kombify-Beads connector (${trustedOrigin}/mcp) and its beads_* tools, on a device rerun with --sign-in.`
-      : 'verify GitHub sign-in or CI OIDC, repository policy, credential-file permissions and store reachability.';
+    // accessFailureDiagnostic prints only the fixed classification code and an ISO reset time.
     console.error(accessFailureDiagnostic(error));
     process.exitCode = 1;
   });

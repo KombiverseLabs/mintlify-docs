@@ -42,8 +42,20 @@ export async function installTools(tools, dir, { fetchImpl = fetch, tokenImpl, l
       const temporary = `${target}.kombify-new-${randomUUID()}`;
       copyFileSync(path, temporary);
       chmodSync(temporary, 0o755);
-      renameSync(temporary, target);
-      log(`Verified ${tool.binary} ${tool.version} (sha256 ${tool.sha256.slice(0, 12)}) -> ${target}`);
+      let installedConcurrently = false;
+      try {
+        renameSync(temporary, target);
+      } catch (error) {
+        // Another session may have installed the same pinned tool after our
+        // version check. On Windows, rename over that existing executable can
+        // fail with EPERM; accept only the exact pinned version and keep every
+        // other installation failure fail-closed.
+        if (!sameVersion(tool.version, installedVersion(tool.binary, dir))) throw error;
+        installedConcurrently = true;
+      } finally {
+        rmSync(temporary, { force: true });
+      }
+      log(`Verified ${tool.binary} ${tool.version} (sha256 ${tool.sha256.slice(0, 12)}${installedConcurrently ? '; installed concurrently' : ''}) -> ${target}`);
     }
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -70,14 +82,14 @@ export async function ensureSessionTools(argv = []) {
   }
   if (!missing.length) return 0;
   try {
-    await installTools(missing, dir);
+    await installTools(missing, dir, { log: console.error });
   } catch (error) {
     console.error(`beads-session-tools: install failed closed, nothing installed: ${error.message}`);
     return 1;
   }
   const onPath = (process.env.PATH ?? '').split(delimiter).some(entry => entry && resolve(entry) === dir);
   if (!onPath && process.env.CLAUDE_ENV_FILE) appendFileSync(process.env.CLAUDE_ENV_FILE, `export PATH="${dir}${delimiter}$PATH"\n`);
-  else if (!onPath) console.log(`beads-session-tools: tools are usable by absolute path at ${dir}`);
+  else if (!onPath) console.error(`beads-session-tools: tools are usable by absolute path at ${dir}`);
   return 0;
 }
 

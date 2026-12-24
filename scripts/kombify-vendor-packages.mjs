@@ -137,9 +137,23 @@ export function writeOverrides(text, lines) {
   return `${source}${source && !source.endsWith('\n') ? '\n' : ''}overrides:\n${block}\n`;
 }
 
+function manualVendorTargets(text) {
+  const targets = new Set();
+  let generated = false;
+  for (const line of text.split('\n')) {
+    const entry = line.trim();
+    if (entry === START.trim() || entry === '# kombify-vendor:start') generated = true;
+    if (entry === END.trim()) generated = false;
+    if (generated || entry.startsWith('#')) continue;
+    const match = /^(?:"[^"]*"|'[^']*'|[^#]+?):\s+(["']?)file:vendor\/npm\/([^/]+?\.tgz)\1(?:\s+#.*)?$/.exec(entry);
+    if (match) targets.add(match[2]);
+  }
+  return targets;
+}
+
 // --- registry ----------------------------------------------------------------
 async function registryJson(name, token, fetchImpl) {
-  const response = await fetchImpl(`${REGISTRY}/${name.replace('/', '%2f')}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+  const response = await fetchImpl(`${REGISTRY}/${name.replaceAll('/', '%2f')}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
   if (!response.ok) throw new Error(`${name}: registry metadata refused (HTTP ${response.status})`);
   return response.json();
 }
@@ -242,7 +256,8 @@ export async function sync({ root = process.cwd(), latest = false, release = new
   if (latest || release.size) updatePins(root, consumed.filter((entry) => latest || release.has(entry.name) || !satisfies(resolved.get(entry.name), entry.range)), resolved);
   const dir = join(root, VENDOR_DIR);
   mkdirSync(dir, { recursive: true });
-  const wanted = new Set();
+  const before = existsSync(workspaceFile) ? readFileSync(workspaceFile, 'utf8') : '';
+  const wanted = manualVendorTargets(before);
   for (const [name, version] of resolved) {
     const file = tarballName(name, version);
     wanted.add(file);
@@ -255,9 +270,8 @@ export async function sync({ root = process.cwd(), latest = false, release = new
     if (!integrityOk(bytes, dist)) throw new Error(`${name}@${version}: tarball does not match the registry integrity`);
     writeFileSync(target, bytes);
   }
-  for (const file of readdirSync(dir)) if (file.endsWith('.tgz') && !wanted.has(file)) rmSync(join(dir, file));
-  const before = existsSync(workspaceFile) ? readFileSync(workspaceFile, 'utf8') : null;
   const after = writeOverrides(before, overrideLines(resolved, [...consumed, ...aliases], scoped));
+  for (const file of readdirSync(dir)) if (file.endsWith('.tgz') && !wanted.has(file)) rmSync(join(dir, file));
   if (after !== before) writeFileSync(workspaceFile, after);
   return { resolved, changed: after !== before };
 }
@@ -266,16 +280,18 @@ export async function sync({ root = process.cwd(), latest = false, release = new
 export function check(root = process.cwd()) {
   const consumed = consumedPackages(root);
   const problems = [];
-  if (!consumed.length) return problems;
-  const dir = join(root, VENDOR_DIR);
-  const files = existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith('.tgz')) : [];
   const workspaceFile = join(root, 'pnpm-workspace.yaml');
   const text = existsSync(workspaceFile) ? readFileSync(workspaceFile, 'utf8') : '';
+  const targets = manualVendorTargets(text);
+  if (!consumed.length && !targets.size) return problems;
+  const dir = join(root, VENDOR_DIR);
+  const files = existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith('.tgz')) : [];
   const start = text.indexOf(START);
   const end = text.indexOf(END);
-  if (start < 0 || end < 0) return [`${workspaceFile}: generated kombify-vendor overrides block is missing`];
-  const overrides = new Map([...text.slice(start, end).matchAll(/^\s+"([^"]+)": "file:([^"]+)"$/gm)].map((match) => [match[1], match[2]]));
-  const targets = new Set([...overrides.values()].map((target) => target.slice(VENDOR_DIR.length + 1)));
+  const block = start >= 0 && end > start ? text.slice(start, end) : '';
+  if (consumed.length && !block) problems.push(`${workspaceFile}: generated kombify-vendor overrides block is missing`);
+  const overrides = new Map([...block.matchAll(/^\s+"([^"]+)": "file:([^"]+)"$/gm)].map((match) => [match[1], match[2]]));
+  for (const target of overrides.values()) targets.add(target.slice(VENDOR_DIR.length + 1));
   for (const { alias, name, range, file } of consumed) {
     const target = overrides.get(alias);
     if (!target) { problems.push(`${file}: ${alias} has no vendored override`); continue; }

@@ -693,6 +693,26 @@ export async function dopplerSecret({ project, config, name }, { env = process.e
   return { value, source: access.source };
 }
 
+// Several secrets of one config with one Doppler request, for a reader that needs more than one value: the redaction
+// hook reads its host names after most tool calls, and one request per name used up the 480 requests a minute that
+// all sessions share. Refusals and routes are those of dopplerSecret, name by name; a refused name, a name routed to
+// 1Password and a name Doppler does not hold are missing from the answer and are never read anywhere else.
+export async function dopplerSecrets({ project, config, names }, { env = process.env, interactive = false, resolve = resolveDoppler, routes = loadSecretRoutes({ root: ROOT }), fetchImpl = fetch } = {}) {
+  const refused = sessionScopeRefusal({ project, config }, env);
+  if (refused) throw new Error(refused);
+  const readable = names.filter((name) => {
+    if (sessionNameRefusal({ project, config, name }, env)) return false;
+    try { return secretRoute({ project, config, name }, routes).route === 'doppler'; } catch { return false; }
+  });
+  if (!readable.length) return {};
+  const access = await resolve({ env, validate: true, requireToken: false, interactive });
+  if (typeof access.token !== 'string') throw new Error(access.gap ?? access.skipped ?? 'no Doppler route');
+  const q = new URLSearchParams({ project, config, format: 'json', secrets: readable.join(',') });
+  const { status, body } = await doppler(`/configs/config/secrets/download?${q}`, access.token, fetchImpl);
+  if (status !== 200 || !body || typeof body !== 'object') throw new Error(`Doppler answered HTTP ${status} for ${readable.length} names of ${project}/${config} through route ${access.source}`);
+  return Object.fromEntries(readable.filter((name) => typeof body[name] === 'string' && body[name]).map((name) => [name, body[name]]));
+}
+
 async function packagesToken(env, access) {
   if (env.NODE_AUTH_TOKEN) return { source: 'env', token: env.NODE_AUTH_TOKEN };
   const route = secretRoute(PACKAGES_SECRET, loadSecretRoutes({ root: ROOT }));

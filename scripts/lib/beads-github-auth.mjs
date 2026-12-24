@@ -165,6 +165,7 @@ export async function resolveGithubCredential({ base, repository, tracker, env =
 
 async function exchangeGithubCredential({ origin, repository, tracker, env, fetchImpl, spawnImpl, now }) {
   let identity = env.GH_TOKEN || env.GITHUB_TOKEN;
+  let oidcIdentity = false;
   if (env.ACTIONS_ID_TOKEN_REQUEST_URL || env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) {
     if (!env.ACTIONS_ID_TOKEN_REQUEST_URL || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) throw new Error("GitHub Actions OIDC is incomplete; grant this job id-token: write");
     const oidcUrl = githubOidcUrl(env.ACTIONS_ID_TOKEN_REQUEST_URL, origin);
@@ -173,6 +174,7 @@ async function exchangeGithubCredential({ origin, repository, tracker, env, fetc
       if (!oidc.ok) throw new Error("refused");
       identity = (await boundedJson(oidc)).value;
       if (typeof identity !== "string" || !/^[!-~]+$/.test(identity)) throw new Error("invalid");
+      oidcIdentity = true;
     } catch { throw new Error("GitHub Actions OIDC identity request failed; grant id-token: write and verify runner identity"); }
   }
   if (!identity) {
@@ -185,10 +187,16 @@ async function exchangeGithubCredential({ origin, repository, tracker, env, fetc
     response = await fetchImpl(`${origin}/auth/github`, { method: "POST", headers: { Authorization: `Bearer ${identity}`, "Content-Type": "application/json" }, body: JSON.stringify({ repository, tracker }), redirect: "error", signal: AbortSignal.timeout(15_000) });
   } catch { throw new Error("GitHub credential exchange failed (network, timeout or redirect)"); }
   if (!response.ok) {
-    const verdict = response.status === 401 || response.status === 403 || response.status === 429 ? await githubIdentityState(identity, fetchImpl) : { state: "unknown" };
+    // An Actions OIDC JWT is not a GitHub REST credential; probing it would
+    // misclassify every exchange refusal as an invalid GitHub login.
+    // A JWT-shaped identity is never an REST login; a 401 for it is the store's policy, not a revoked login.
+    const verdict = !oidcIdentity && identity.split(".").length !== 3 && (response.status === 401 || response.status === 403 || response.status === 429) ? await githubIdentityState(identity, fetchImpl) : { state: "unknown" };
     if (verdict.state === "throttled") throw throttledError(verdict.reset);
     if (verdict.state === "invalid") throw coded("GITHUB_IDENTITY_INVALID", "GitHub rejected this host's identity (HTTP 401: revoked or expired gh login or GH_TOKEN); use the next valid host identity, never a login prompt");
-    throw coded("GITHUB_EXCHANGE_REFUSED", `GitHub credential exchange refused (HTTP ${response.status}); check repository access and the server's repository-to-tracker policy`);
+    // The store's refusal text names the claim it did not admit (never the policy's values); keep it for the operator.
+    let said = "";
+    try { const problem = await boundedJson(response); if (typeof problem?.detail === "string") said = ` Store says: ${problem.detail.split(identity).join("[identity]").replace(/[^\x20-\x7e]/g, " ").slice(0, 400)}`; } catch { /* Body unreadable: the status stays. */ }
+    throw coded("GITHUB_EXCHANGE_REFUSED", `GitHub credential exchange refused (HTTP ${response.status}); check repository access and the server's repository-to-tracker policy.${said}`);
   }
   let entry;
   try { entry = await boundedJson(response); } catch { throw new Error("GitHub exchange returned an invalid response"); }

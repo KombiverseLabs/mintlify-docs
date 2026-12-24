@@ -63,7 +63,7 @@ and the trusted validator checks the exact tree before native `main` advances.
 
 <!-- BEGIN GENERATED: beads-cloudflare-access -->
 ## Cloudflare Beads access
-- Binding: `.kombify/beads-cloudflare.json`. On new hosts/clones run `node scripts/beads-cloudflare-access.mjs` and require `BEADS_CLOUDFLARE_ACCESS_OK` (auto-resolves via GitHub identity, OIDC in CI, or `beads-session.yml` in proxied cloud sessions; rerun before reporting a blocker).
+- Binding: `.kombify/beads-cloudflare.json`. On new hosts/clones run `node scripts/beads-cloudflare-access.mjs` and require `BEADS_CLOUDFLARE_ACCESS_OK` (auto-resolves via GitHub identity, OIDC in CI, or the workspace's `beads-session.yml` in proxied cloud sessions, for the `kombify-workspace` tracker only; rerun before reporting a blocker).
 - On `class=TRACKER_EGRESS_BLOCKED`, use `cf-beads` MCP or `.beads/requests/<id>.json` in your PR (never ask to allowlist a domain).
 - Cloudflare is sole operational authority (no Dolt/local fallback, no replaying uncertain writes); mutate only via `beads:write` with remote readback. Ref: `BEADS-REMOTE-WRITE-STANDARD.md`; regen: `scripts/repo-context-sync.mjs --repo mintlify-docs --beads-only`.
 <!-- END GENERATED: beads-cloudflare-access -->

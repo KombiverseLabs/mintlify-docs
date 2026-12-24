@@ -1,8 +1,10 @@
 // Beads credential for hosts whose GitHub identity is held by a proxy (Claude
 // cloud sessions): the GH_TOKEN they see is a placeholder that only github.com
 // accepts, so the store's direct GitHub exchange cannot verify it. The session
-// keeps an RSA key in memory, dispatches the repository's "Beads session token"
-// workflow (.github/workflows/beads-session.yml) through `gh api`, and decrypts
+// keeps an RSA key in memory, dispatches the "Beads session token" workflow of
+// kombify-workspace (.github/workflows/beads-session.yml, the only repository that
+// has it; the store lets it issue the kombify-workspace tracker alone) through
+// `gh api`, and decrypts
 // the store credential the workflow obtained with GitHub OIDC from that run's
 // annotation. Progress goes to stderr; nothing here prints the credential.
 import { execFileSync } from 'node:child_process';
@@ -10,6 +12,8 @@ import { constants, createDecipheriv, createHmac, generateKeyPairSync, privateDe
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export const WORKFLOW = 'beads-session.yml';
+export const WORKFLOW_REPOSITORY = 'KombiverseLabs/kombify-workspace';
+export const WORKFLOW_TRACKER = 'kombify-workspace';
 export const ANNOTATION_TITLE = 'beads-cloud-session';
 // One GitHub call per tick (shared REST budget); the run takes about 15 s.
 const FIRST_POLL_MS = 15_000;
@@ -57,7 +61,8 @@ export function decryptPayload(annotation, privateKey, requestId) {
 }
 
 export async function brokerCredential(config, { gh = ghApi, log = (line) => console.error(line), wait = sleep } = {}) {
-  const repo = config.github_repository;
+  if (config.tracker !== WORKFLOW_TRACKER) throw new Error(`no workflow issues a session credential for tracker ${config.tracker}: use the cf-beads connector or .beads/requests/<id>.json in your pull request`);
+  const repo = WORKFLOW_REPOSITORY;
   const requestId = randomBytes(16).toString('hex');
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 4096 });
   const startedAt = Date.now();
