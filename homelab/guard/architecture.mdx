@@ -1,111 +1,59 @@
 ---
-title: "Guard architecture and operation truth"
-description: "How server identity, durable operations and bounded execution preserve an explainable outcome"
-sidebarTitle: "Architecture"
+title: "How Guard works"
+description: "Technical background: how Guard identifies your server, runs an action and handles a lost connection"
+sidebarTitle: "How it works"
 icon: "diagram-project"
 mode: "explanation"
 ---
 
-Guard separates four questions: **which server is connected, who may request a
-change, which executor owns the effect, and what evidence shows its outcome**.
-Keeping them separate matters when a server restarts, a connection drops or a
-client retries a request.
+This page is for readers who want the technical background. You do not need it to use Homelab.
 
-This is an architecture explanation. The
-[published reference](/homelab/reference/cli/overview) identifies its release;
-the installed version and qualified transport determine available behavior.
-[Availability](/homelab/availability) describes the public and preview scope.
+## Your server has its own identity
 
-## Identity is not permission
+When you pair a server, Guard creates a key pair on it. Homelab stores only the public part.
+From then on, Guard signs every request with the private part, which stays on the server. A
+copied password or token alone is therefore not enough to pose as your server.
 
-Enrollment binds a server to its intended Homelab installation. Guard's
-host-key design makes that binding depend on a key generated on the server,
-instead of treating a copied bearer credential as sufficient host identity.
-Server identity, the application owner and a user's sign-in are different facts.
+Being known does not mean being allowed. Homelab checks each action again: is it meant for this
+server, and may you start it?
 
-The published [worker reference](/homelab/reference/cli/workers) exposes
-identity inspection and upgrade operations. A legacy bearer-only binding is
-observe-only until the proposed host key is approved through the documented
-owner flow. Listing a key or discovering a server grants no additional rights.
+A Guard from an old version without such a key can only report. It gets changes again after you
+[approve its key](/homelab/guard/pairing#approve-a-key-on-an-older-guard).
 
-Even an authenticated Guard must receive an operation admitted for the correct
-resource, capability and server generation. A replacement server must not
-inherit permission to replay an old server's commands.
-
-## One request, one durable operation identity
-
-The durable HTTPS command profile is designed around this sequence:
+## How an action runs
 
 <Steps>
-  <Step title="Admit the operation">
-    Homelab admits a command bound to the intended target and payload.
+  <Step title="You start it">
+    Homelab checks your permission and creates one action with its own number.
   </Step>
-  <Step title="Preserve intent before the effect">
-    Guard records the intent durably and checks the server generation.
+  <Step title="Guard writes it down">
+    Guard stores the action on the server before it changes anything.
   </Step>
-  <Step title="Execute through the owner">
-    The owning executor performs the typed operation and returns its result
-    and verification evidence.
+  <Step title="The server carries it out">
+    StackKits does the work, for example an update, and checks the result.
   </Step>
-  <Step title="Preserve the outcome before delivery">
-    Guard records the outcome, then delivers the original result to Homelab.
-  </Step>
-  <Step title="Acknowledge the same result">
-    Homelab durably acknowledges that exact command and result identity.
+  <Step title="Guard reports back">
+    Guard stores the result and sends it to Homelab, again if necessary, until Homelab
+    confirms it.
   </Step>
 </Steps>
 
-The intent binds the command identity, target generation and payload digest
-before a side effect. The local journal preserves an outcome before delivery.
-A retry can redeliver the original result without authorizing another execution.
-Fencing prevents an obsolete process or generation from continuing a mutation.
+## If the connection drops
 
-| Interruption | Required interpretation |
+| When | What happens |
 | --- | --- |
-| Before durable intent | The operation has not been admitted for execution |
-| After the outcome is recorded and before result delivery | Recover the recorded result and deliver it under the original identity |
-| After the effect but before its outcome can be recorded | The outcome is unknown until observation settles it |
-| After delivery and before acknowledgement | Redeliver the same result; delivery uncertainty does not grant another effect |
+| Before Guard stored the action | Nothing changes on the server |
+| After the action finished | Guard sends the stored result as soon as it is connected again. The action does not run twice |
+| In the middle, for example during a power cut | The result is unknown. Homelab shows this and allows no further changes until it is settled |
 
-This is not a generic exactly-once guarantee. If the system cannot determine
-whether an effect happened, guessing success or blindly repeating it can both
-damage the server.
+You settle an unknown result after looking at the server: it happened, it did not happen, or it
+stays unknown. The [worker commands](/homelab/reference/cli/workers) do the same.
 
-## Uncertainty stays visible
+## Limited rights on the server
 
-The released [worker operations](/homelab/reference/cli/workers) describe
-unresolved outcomes and their reconciliation. An unresolved outcome fences
-further changes. A timeout can change how the issue is presented to an operator;
-it does not itself release the fence.
+Guard talks to Homelab through an outgoing HTTPS connection. On current Linux installations the
+part that does this has no administrator rights. A separate part with administrator rights
+carries out only the actions it knows. Homelab does not use a general remote shell for this.
 
-An authorized resolution records whether the effect was verified as applied,
-verified as absent, or explicitly accepted as still unknown. It includes the
-actor and a revision check. Accepting uncertainty permits progress but does not
-retroactively turn an unknown operation into a successful one.
-
-## Bounded execution and privilege
-
-Guard supervises typed operations through the executor that owns them.
-StackKits owns the host baseline and application lifecycle. Homelab owns
-provider operations and coordination. Guard does not create a second lifecycle
-or use a general remote shell as a substitute for those contracts.
-
-The Linux privilege-split design runs the Guard daemon unprivileged and delegates
-admitted privileged effects to a restricted executor. That executor remains a
-sensitive boundary: permitted operations can materially change the host.
-Privilege isolation depends on the supported operating-system profile and its
-qualification, rather than applying automatically to every installation.
-
-## Transport security and operation reliability are separate
-
-HTTPS polling and gRPC/mTLS are distinct transport profiles. Encryption and a
-valid certificate do not by themselves prove journal durability, generation
-fencing or binding to the host key. The gRPC/mTLS profile is not qualified for
-the durable HTTPS profile's full Guard guarantees.
-
-Similarly, a heartbeat establishes recent contact. It does not prove that an
-authenticated command and its result completed a round trip, that the baseline
-is current or that an application is recoverable.
-
-Read [protection and recovery evidence](/homelab/guard/protection-and-recovery)
-for how these operation guarantees relate to the state of your services.
+Related: [What Guard sends and keeps](/homelab/guard/data) and
+[Read the Guard panel](/homelab/guard/protection-and-recovery).

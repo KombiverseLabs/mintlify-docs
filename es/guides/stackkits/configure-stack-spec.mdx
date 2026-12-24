@@ -1,90 +1,90 @@
 ---
 title: "Configura un StackSpec"
-description: "Cambia la intención publicada de StackKits sin editar los archivos de despliegue generados"
+description: "Cambia almacenamiento, dirección y aplicaciones en el archivo que describe tu homelab"
 sidebarTitle: "Configurar un StackSpec"
 icon: sliders
 ---
 
-`stack-spec.yaml` es el documento de intención deseada de un workspace de StackKits. Deja que la CLI publicada cree el documento completo y cambia solo la intención que entiendas.
+`stack-spec.yaml` describe tu homelab: su dirección, sus carpetas y sus aplicaciones. Si usaste el instalador, el archivo ya está en `~/my-homelab`. Cámbialo ahí.
+
+En una carpeta nueva y vacía, deja que el programa cree el archivo completo:
 
 ```bash
-stackkit init basement-kit --owner-source=local --owner-email you@example.com
+stackkit init basement-kit --catalog-defaults --owner-source=local --owner-email you@example.com
 stackkit validate
 ```
 
-La CLI publicada escribe un StackSpec nativo completo y establece la custodia local del propietario fuera de él. Conserva el `apiVersion` generado: los contratos CUE de la versión instalada aportan sus campos, valores por defecto y restricciones.
+`--catalog-defaults` acepta las opciones habituales para todo lo que no indiques. `init` registra una dirección en `kombify.me` y espera a que hagas clic en el enlace del correo. Añade `--domain example.com` para tu propio dominio o `--local-only` para usar solo tu red doméstica. No instala nada.
 
-## Campos habituales que conviene revisar
+Deja la línea `apiVersion` como está y cambia solo lo que entiendas.
 
-| Intención | Campo actual | Orientación |
+## Ajustes habituales
+
+| Ajuste | Campo | Qué debes saber |
 | --- | --- | --- |
-| Identidad del workspace | `metadata.name` | Mantenlo compatible con DNS y estable después de la primera aplicación. |
-| Kit | `kit.slug` | Usa `basement-kit` para un sitio doméstico o `cloud-kit` para un host en la nube existente. |
-| Salida generada | `generation.outputRoot` | Mantén los artefactos generados separados del StackSpec. |
-| Datos persistentes | `storage.dataRoot` | Usa una ruta absoluta en almacenamiento que operes y respaldes. |
-| Copias de seguridad | `storage.backupRoot` | Mantenla separada de la raíz de datos principal. |
-| Datos del stack | `storage.stacksRoot` | Usa una ruta absoluta propiedad del operador local. |
-| Dominio | `network.domain.base` | Por defecto se asigna `<base>.kombify.me` con kombify Me; pasa tu propio dominio o elige `--local-only` (`lab.home`). |
+| Nombre | `metadata.name` | Minúsculas, cifras y guiones. No lo cambies tras la primera aplicación. |
+| Kit | `kit.slug` | `basement-kit` en casa, `cloud-kit` en un servidor alquilado. |
+| Archivos generados | `generation.outputRoot` | La carpeta donde escribe `generate`. |
+| Datos de tus aplicaciones | `storage.dataRoot` | Una ruta completa en un disco con espacio suficiente. |
+| Copias de seguridad | `storage.backupRoot` | Una ruta completa fuera de la carpeta de datos. |
+| Definiciones de aplicaciones | `storage.stacksRoot` | Una ruta completa. |
+| Dirección | `network.domain.base` | Tu dirección en `kombify.me`, tu propio dominio o `lab.home`. |
 
-Esto es un extracto, no un sustituto del documento completo generado:
+Esto es un extracto. El archivo completo contiene mucho más; no lo sustituyas por esto:
 
 ```json
 {
   "metadata": { "name": "family-home" },
   "kit": { "slug": "basement-kit" },
   "generation": {
-    "outputRoot": "deploy",
-    "strategy": "kit-template",
-    "target": "compose"
+    "outputRoot": "deploy"
   },
   "storage": {
-    "dataRoot": "/opt/stackkit/data",
-    "backupRoot": "/opt/stackkit/backups",
-    "stacksRoot": "/opt/stackkit/stacks",
+    "dataRoot": "/opt/data",
+    "backupRoot": "/opt/backups",
+    "stacksRoot": "/opt/stacks",
     "volumeDriver": "local"
   },
   "network": {
-    "mode": "private",
     "domain": { "base": "lab.home" }
   }
 }
 ```
 
-## Selecciona el workload Files publicado
+<span id="add-an-app"></span>
 
-Los contratos de Basement y Cloud Kit exponen `files` como workload opcional para el caso de uso [Documents & Files](/es/guides/stackkits/use-cases/documents-and-files); el [catálogo de casos de uso](/es/stackkits/reference/use-case-catalog) enumera los componentes declarados por la versión publicada. Esta selección se validó y se generó con la CLI publicada:
+## Añade una aplicación
+
+Lo más fácil es el comando para ello. Añade una aplicación y deja lo demás como está:
+
+```bash
+stackkit use-cases list --kit basement-kit
+stackkit use-cases add files
+```
+
+El primer comando muestra todas las opciones. En el archivo, el resultado es así:
 
 ```json
 {
   "workloads": {
     "files": {
       "alternative": "cloudreve",
-      "runtimeAdapterRef": "standalone-compose",
-      "placement": {
-        "siteRefs": ["home"],
-        "nodeRefs": ["main"]
-      }
+      "runtimeAdapterRef": "standalone-compose"
     }
   }
 }
 ```
 
-Combina el objeto `workloads` con el StackSpec completo producido por `init`. El sitio `home` y el nodo `main` son los valores por defecto publicados de Basement; usa los identificadores que ya estén en tu documento generado.
+Si añades una aplicación a mano, ejecuta [`stackkit secrets materialize`](/es/stackkits/reference/day-2-operations) antes de `generate`. Crea las contraseñas que necesita la aplicación. No escribas nunca contraseñas en el archivo.
 
-Desde la v0.21.11, el bloque `placement` es opcional. Un workload seleccionado sin él recibe los valores por defecto gobernados de ubicación vacía de los contratos CUE integrados, así que los autores de StackSpec programáticos ya no necesitan código repetitivo específico de la CLI.
-
-<Warning>
-  No copies esta selección para Photos ni Vault ni inventes valores secretos. Esos workloads requieren una custodia de secretos vinculada al propietario. Desde la v0.21.11, ejecuta [`stackkit secrets materialize`](/es/stackkits/reference/day-2-operations#añadir-un-workload-a-un-workspace-existente) tras seleccionar un workload así y antes de `generate` para establecer esa custodia de forma explícita.
-</Warning>
-
-## Valida cada cambio
+## Comprueba cada cambio
 
 ```bash
 stackkit validate
 stackkit generate
-stackkit plan --json
+stackkit plan
 ```
 
-`validate` comprueba el StackSpec actual, `generate` crea la salida gobernada y `plan` inspecciona el plan resuelto exacto sin invocar a un ejecutor. Si algún comando falla, corrige el StackSpec; no modifiques archivos bajo `deploy/`.
+`validate` comprueba tu archivo, `generate` prepara la instalación y `plan` muestra qué se instalaría. En el ordenador todavía no cambia nada. Si un comando falla, corrige `stack-spec.yaml`, nunca los archivos de `deploy/`.
 
 Continúa con [Revisar, aplicar y verificar](/es/guides/stackkits/review-plan-and-apply).

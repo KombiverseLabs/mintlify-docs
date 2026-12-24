@@ -1,46 +1,73 @@
 ---
 title: "故障排除"
-description: "解决 StackKits 设置之后最常见的问题"
+description: "解决 StackKits 安装后最常见的问题"
 sidebarTitle: "故障排除"
 icon: "life-ring"
 ---
 
-先从你看到的问题入手，然后按顺序进行检查。
+从你看到的问题开始，然后按顺序检查。
 
-## 服务地址打不开
+<span id="a-service-address-does-not-open"></span>
 
-1. 把你输入的地址与 CLI 打印出的地址或 Node Hub 中显示的地址进行比较。请复制它，而不是凭记忆输入。
-2. 确保设备使用的是你的家庭实验室的名称解析。StackKits 不会悄悄更改每个路由器或设备。在显式 `--local-only` 模式（`lab.home`）下，该域名下的名称必须能在你正在使用的设备上解析。
-3. 从家庭网络中的另一台设备打开同一个地址。如果在那里可以打开，问题出在第一台设备上，而不是家庭实验室。
-4. 在工作区文件夹中运行 `stackkit verify --json`，并查看其中的发现项。
+## 地址打不开
 
-## Node Hub 打不开
+1. 从家庭实验室首页或 `~/my-homelab/.stackkit/access.json` 文件中复制地址。不要凭记忆输入。
+2. **设备已连接吗？** 打开家庭实验室地址后面加上 `/device/` 的页面，选择**用我的通行密钥连接**。
+3. **你在外面吗？** 保险库和管理页面只能在家庭网络中打开。
+4. **地址以 `.lab.home` 结尾吗？** 那么它只能在家庭网络中使用，并且这台设备必须先完成[两个额外步骤](/zh-Hans/stackkits/install-in-10-minutes#home-network-only-prepare-each-device)。访客网络、VPN，或设备和浏览器中的“私人 DNS”“安全 DNS”都可能造成阻碍。
+5. 在运行家庭实验室的电脑上，让它自我检查：
 
-请检查它预期的 `base.<domain>` 地址是否就是部署输出中的那个地址，该名称能否从你的设备解析，以及该路由是否属于当前工作区。请根据 StackSpec 重新生成，而不是编辑生成的 Node Hub 或路由器文件。参见 [Node Hub](/zh-Hans/guides/stackkits/node-hub)。
+   ```bash
+   cd ~/my-homelab
+   stackkit verify
+   ```
 
-## 浏览器对连接发出警告
+   每项失败的检查都会说明原因。
 
-不要点击跳过你不理解的警告。请询问设置家庭实验室的人，并把地址与 Node Hub 中的地址进行比较。不要为了让警告消失而关闭某个路由上的保护。
+## 浏览器对证书发出警告
 
-## 我无法登录某个服务
+- **`kombify.me` 上的地址或自己的域名：** 刚安装完时，证书可能需要几分钟。稍等后重新加载。如果警告仍在，请再次运行安装程序；它会检查地址并完成安装。
+- **以 `.lab.home` 结尾的地址：** 这台设备缺少证书。打开安装程序给出的 **Second device** 地址，把指纹与终端中的指纹比较，然后安装证书。如果不一致，请停止。
 
-TinyAuth 后面的服务会要求你通过 PocketID 登录。请使用所有者为你创建的账号。它不是你的 kombify Cloud 账号。
+不要直接忽略警告。
 
-## 设置因错误而停止
+## 我无法登录某个应用
 
-1. 使用 `stackkit logs latest --json` 阅读最新的日志。
-2. 在没有阅读错误信息之前，不要再次运行一行式安装程序。
-3. 检查你的操作系统是否列在[操作系统兼容性](/zh-Hans/stackkits/reference/os-compatibility)中。
-4. 如果你找不到原因，请把日志文本（但不要包含文件 `.stackkit/access.json`）发送到 [support@kombify.io](mailto:support@kombify.io)。
+应用使用家庭实验室的通行密钥，而不是 kombify 账户。有些应用（例如密码管理器）还有自己的账户，它们的指南会说明。
 
-## 我应用了一项更改，结果出了问题
+所有者的一次性链接过期了吗？创建新的：
 
-回到你审阅过的计划。如果你事先做了备份，请按照[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)中的说明从备份恢复。这就是为什么在更改之前备份是例行流程的一部分。
+```bash
+cd ~/my-homelab
+stackkit user owner activate --owner-approve
+```
+
+## 安装因错误而停止
+
+1. 阅读安装程序的最后一条消息，它会指出原因。
+2. 解决问题，然后再次运行同一条安装命令。它会保留已经成功的部分并从那里继续。
+3. 如果消息已不在屏幕上，请阅读日志：
+
+   ```bash
+   cd ~/my-homelab
+   stackkit logs latest --errors
+   ```
+
+4. 检查你的系统是否列在[操作系统兼容性](/zh-Hans/stackkits/reference/os-compatibility)中。
+5. 仍然无法解决？把消息发送到 [support@kombify.io](mailto:support@kombify.io)。不要发送 `access.json` 文件。
+
+## 安装报告内核设置被阻止
+
+安装会用 `fs.protected_fifos=2` 等设置保护电脑。如果消息显示 `fs.protected_fifos=1 (want >= 2)`，你很可能在一个不允许更改这些设置的容器中。请使用一台电脑或完整的虚拟机。重复安装没有帮助。
+
+## 我做了更改，现在不能用了
+
+撤销你在 `stack-spec.yaml` 中的更改，然后再次运行 `stackkit generate` 和 `stackkit apply`。如果缺少数据，请从备份中恢复。请参阅[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)。
 
 ## 公开的 kombify.me 名称打不开
 
-参见 [kombify.me 故障排除](/zh-Hans/kombify-me/troubleshooting)。
+请参阅 [kombify.me 故障排除](/zh-Hans/kombify-me/troubleshooting)。
 
 <Warning>
-绝不要把 `.stackkit/access.json` 的内容、密码或通行密钥恢复材料粘贴到聊天、问题单或电子邮件中。
+切勿把 `.stackkit/access.json` 的内容、密码、恢复密钥或恢复代码粘贴到聊天、issue 或邮件中。
 </Warning>

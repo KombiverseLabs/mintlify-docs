@@ -12,37 +12,27 @@ recover when something stops halfway. To run the command itself, use
 [Connect a server over SSH](/homelab/ssh-connection). Both install the same
 Guard.
 
-<Note>
-Homelab is pre-1.0 and connected operation is preview scope; see
-[availability](/homelab/availability). Details such as the key approval step
-depend on the Guard version installed on the server.
-</Note>
-
 ## What happens, in order
 
 <Steps>
   <Step title="You start pairing">
-    In the Add Node wizard Homelab creates a personal pairing token. It works
+    When you add a server, Homelab creates a personal pairing. It works
     once and expires after 15 minutes.
   </Step>
   <Step title="The server installs Guard">
-    The command downloads Guard from your own Homelab, not from a public
-    mirror, and checks it against the checksum served in the same response.
-    Signature verification starts with Guard's first update, so the first
-    install trusts the connection to your Homelab.
+    The command downloads Guard from your Homelab and checks that the
+    download is complete.
   </Step>
   <Step title="The server creates its own key">
-    Guard generates an identity key on the server. The key stays on the server.
-    Homelab binds that key's public thumbprint to your server.
+    Guard creates a key on the server. It stays there. Homelab stores only its
+    public fingerprint.
   </Step>
-  <Step title="The server redeems the token">
-    The token is spent and Guard receives its credential. Homelab keeps only
-    a hash of it. Once the pairing is confirmed, Guard deletes the token it
-    held.
+  <Step title="The pairing is used up">
+    The pairing cannot be used a second time, and Guard receives its own
+    access.
   </Step>
   <Step title="Guard connects">
-    From now on every request Guard makes carries a short-lived token and a
-    proof signed with the server's key, so a copied credential alone is refused.
+    From now on Guard signs every request with the key of the server.
   </Step>
 </Steps>
 
@@ -57,10 +47,8 @@ time it was observed:
 | **Bound** | The server proves its identity with its own key on every connection |
 | **Connected** | Guard answered a command over its authenticated connection |
 
-**Connected** needs a command round trip, not only a heartbeat. A freshly paired
-server can show reports arriving and still wait for the first operation to
-confirm the connection. A fact with no fresh evidence shows as not evidenced,
-never as fine.
+A freshly paired server can take a moment until **Connected** is confirmed. All seven facts
+are explained in [Read the Guard panel](/homelab/guard/protection-and-recovery).
 
 ## Approve a key on an older Guard
 
@@ -79,17 +67,16 @@ panel shows a fingerprint under **Approve this server's key**.
 ## If pairing is interrupted
 
 - **The command was cut off or the connection dropped.** Run the same command
-  again while its token is still valid. Guard resumes the same enrollment
-  instead of starting over.
-- **The token expired.** Select **Generate new command** and run the new one.
-  A new token with the same server key replaces a credential that never
-  confirmed, so you do not end up with two entries for one machine.
+  again within the 15 minutes. It goes on where it stopped.
+- **The pairing expired.** Select **Get a new pairing**, run the command on the
+  server again and paste the new pairing when it asks for it. You do not end up
+  with two entries for one machine.
 - **The server was already confirmed.** A confirmed server is never taken over.
   A different key enrolls as an additional machine.
 - **Guard reports a clock problem.** Proofs are accepted within one minute of
   the server's clock, once each. A wrong clock shows the reason
   `proof_clock_skew`; correct the time on the server.
-- **A token was copied or shown by mistake.** Delete it with
+- **You showed the pairing to someone by mistake.** Delete it with
   `homelab api pairing-tokens delete <id>`; see the
   [pairing token reference](/homelab/reference/cli/pairing-tokens).
 
@@ -97,9 +84,8 @@ panel shows a fingerprint under **Approve this server's key**.
 
 After a [detach or revoke](/homelab/guard/revoke-and-uninstall), the server
 shows as revoked and Guard stops executing. To manage the machine again, create
-a new pairing command and run it. The new pairing is a new binding at a higher
-generation, so check the server's remote reach setting afterwards instead of
-assuming the earlier one carried over.
+a new pairing and run the command. Then check which addresses of the server are
+published; earlier settings do not carry over by themselves.
 
 <CardGroup cols={2}>
   <Card title="Pairing command" icon="terminal" href="/homelab/pairing-command">

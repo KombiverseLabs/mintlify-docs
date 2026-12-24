@@ -1,6 +1,6 @@
 ---
 title: mintlify-docs Roadmap
-last_verified: 2026-11-26
+last_verified: 2026-12-24
 roadmap_standard: kombify-roadmap@v1
 track: v0-expansion
 ---

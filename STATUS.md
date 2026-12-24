@@ -1,13 +1,14 @@
 ---
 title: mintlify-docs Status
-last_verified: 2026-12-03
+last_verified: 2026-12-24
 maturity: alpha
 ---
 
 # mintlify-docs Status
 
-Cloud, AI Guide and Workbench, and Companion are published as the Apps tab
-(`apps/`) in all six locales.
+Cloud, AI Guide and Workbench, Companion and Paperwork are published as the Apps
+tab (`apps/`). The Paperwork pages exist in English only so far; the others in
+all six locales.
 
 ## Public surface
 
@@ -15,8 +16,7 @@ Cloud, AI Guide and Workbench, and Companion are published as the Apps tab
 - Seven tabs (the `docs.json` navigation is the page inventory): Start,
   StackKits (largest; CLI reference generated), Homelab, SpeechKit, Apps,
   Identity & Access, Changelog.
-- StackKits: Get started, six use-case guides (Photos, Files, Passwords, Media,
-  Personal AI, Development) each nesting the applications that provide them,
+- StackKits: Get started, thirteen use-case guides each nesting the applications that provide them,
   Guides, Platform services, Reference. Use-case, OS-compatibility and
   application-delivery pages come from a strict release-manifest consumer
   (published release assets only, matching schema, tag, source SHAs, digests and
@@ -69,7 +69,7 @@ Cloud, AI Guide and Workbench, and Companion are published as the Apps tab
 - The English StackKits CLI reference renders command pages that the translated
   trees do not carry yet; a missing locale counterpart is pending translation,
   not a publication failure.
-- The Gateway API reference describes source snapshot `5b5bc1e04262`, not a
+- The Gateway API reference describes source snapshot `498e577a6984`, not a
   published release; deployed availability is not asserted.
 
 ## Verification
