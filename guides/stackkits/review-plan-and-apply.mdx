@@ -1,11 +1,16 @@
 ---
 title: "Review, apply, and verify"
-description: "Inspect generated StackKits intent before changing a host"
+description: "Check a change before it touches your homelab, apply it, and confirm that it worked"
 sidebarTitle: "Apply safely"
 icon: clipboard-check
 ---
 
-Use the same workspace and released CLI from configuration through verification. Generated files are evidence-bearing outputs; the StackSpec remains the editable input.
+You changed `stack-spec.yaml`, for example to add an app. These four steps bring the
+change into your homelab. Run all commands in the folder of your homelab, usually
+`~/my-homelab`.
+
+Before a larger change, take a backup: `stackkit backup run`. The apps are off for a
+short time while it runs.
 
 ## 1. Validate and generate
 
@@ -14,45 +19,43 @@ stackkit validate
 stackkit generate
 ```
 
-Generation writes the resolved plan, generation manifest, receipt, and governed artifacts below the configured output root.
+`validate` tells you whether the file is correct. `generate` prepares the installation.
+Nothing on the computer has changed yet.
 
-## 2. Inspect the plan
+## 2. Look at the plan
 
 ```bash
-stackkit plan --json
+stackkit plan
 ```
 
-Before applying, confirm:
+Go on only if **Generation** and **Apply** both say `ready`. Further down, the table
+compares what your apps need with what the computer has. If something is missing, correct
+`stack-spec.yaml` and start again at step 1.
 
-- the plan and spec hashes are present
-- `readiness.generation.status` is `ready`
-- `readiness.apply.status` is `ready`
-- the selected workloads, sites, nodes, and adapter match your intent
-- every generated artifact has an owner and expected path
-
-`plan` inspects the native v2 closure without invoking an executor. A ready plan is necessary, but it is not proof that a host has already changed.
-
-## 3. Apply explicitly
+## 3. Apply
 
 ```bash
 stackkit apply
 ```
 
-Review the local approval prompt. `apply` is the step that changes the host.
-The toolchain installer leaves that step to you; the Basement bootstrap at
-`base.stackkit.cc` already performs the initial apply. After that bootstrap,
-apply again only for an intentional configuration change.
+<Warning>
+  `apply` starts at once. It does not ask again, so look at the plan first.
+</Warning>
 
-## 4. Verify the result
+It can take several minutes. If it stops, solve the reported cause and run it again; it
+goes on from there.
+
+## 4. Check the result
 
 ```bash
-stackkit verify --http --json
-stackkit drift detect --json
-stackkit logs list --json
+stackkit verify --http
 ```
 
-Keep the JSON output with the workspace. It binds the observed result to the local lifecycle rather than to a screenshot or an edited Compose file.
+This checks every service and also opens each address. A failed check names its reason.
+To see later whether something was changed by hand, run `stackkit drift detect`.
 
-<Warning>
-  Stop when the resolved plan reports an apply blocker. Do not bypass it with direct Docker, Compose, or generated-file edits; correct the StackSpec or the target host and generate again.
-</Warning>
+If a plan or a check reports a problem, do not work around it with Docker commands or by
+editing the files in `deploy/`. The next `apply` would undo that. Change `stack-spec.yaml`
+instead.
+
+More help: [Troubleshooting](/guides/stackkits/troubleshooting).

@@ -4,8 +4,8 @@ description: "Admit and join member hosts of one StackInstance. Reference for th
 sidebarTitle: "fleet"
 generated: true
 generated_by: "stackkit docs emit-cli-reference"
-content_hash: "sha256:d83e1cc4925345990627395e0ead12b02279492aa74c9e00edc55d860fe3ded1"
-source_hash: "025927d0f1f8b050f33f7b08e4ff4ff16e60065d"
+content_hash: "sha256:8e110603059829b22cec590e569d0229e37b7e86002c29ba8ff53e43e8000292"
+source_hash: "7f189c4ac41ceba8f68788d6bbaad32e4a7b015d"
 ---
 Admit and join member hosts of one StackInstance.
 
@@ -21,11 +21,15 @@ The Foundation Node pins the first key it certifies for a member node and refuse
 stackkit fleet [flags]
 ```
 
-Subcommands: [`stackkit fleet admit-member`](#stackkit-fleet-admit-member), [`stackkit fleet certify-member-key`](#stackkit-fleet-certify-member-key), [`stackkit fleet import-member-key`](#stackkit-fleet-import-member-key), [`stackkit fleet join`](#stackkit-fleet-join), [`stackkit fleet revoke-member-key`](#stackkit-fleet-revoke-member-key), [`stackkit fleet update-plan`](#stackkit-fleet-update-plan)
+Subcommands: [`stackkit fleet admit-member`](#stackkit-fleet-admit-member), [`stackkit fleet authorize-member-removal`](#stackkit-fleet-authorize-member-removal), [`stackkit fleet certify-member-key`](#stackkit-fleet-certify-member-key), [`stackkit fleet import-member-key`](#stackkit-fleet-import-member-key), [`stackkit fleet join`](#stackkit-fleet-join), [`stackkit fleet revoke-member-key`](#stackkit-fleet-revoke-member-key), [`stackkit fleet sign-member-recipient`](#stackkit-fleet-sign-member-recipient), [`stackkit fleet update-plan`](#stackkit-fleet-update-plan)
 
 ## stackkit fleet admit-member
 
 Owner-sign a member admission for one Cloud edge node.
+
+Owner-sign the admission of one member node under the current StackSpec.
+
+With `--candidate-spec` the admission carries a relocation candidate instead: the exact placement change of this StackSpec that moves applications onto the member. Home keeps running the current StackSpec until relocate-finish, so the member can receive the application first. Any other difference between the candidate and the current StackSpec is refused.
 
 ```bash
 stackkit fleet admit-member [flags]
@@ -33,6 +37,8 @@ stackkit fleet admit-member [flags]
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
+| `--candidate-spec` | string | — | Relocation candidate StackSpec that moves applications onto this member |
+| `--capability` | string | — | Managed node: Homelab receive capability for this exact relocation candidate |
 | `--inventory` | string | — | Inventory declaring both execution channels (otherwise one conventional inventory file is selected) |
 | `--node` | string | — | Member node ID from the StackSpec (an enabled worker or edge at a Cloud Site) |
 | `--output` | string | — | Workspace-confined admission output (default .stackkit/fleet/member-admissions/&lt;node&gt;.json) |
@@ -43,6 +49,35 @@ stackkit fleet admit-member [flags]
 ```bash
 # On the Foundation Node, admit the Cloud edge declared in the plan
 stackkit fleet admit-member --node cloud-edge
+
+# Admit the member under a candidate from backup relocate-candidate
+stackkit fleet admit-member --node cloud-edge --candidate-spec relocated.yaml
+```
+
+## stackkit fleet authorize-member-removal
+
+Owner-sign the removal of one application from a Cloud member.
+
+Sign, on the Foundation Node, Home's approval to remove one application from a Cloud member.
+
+The member holds no Owner key. This grant names the member, the application, the plan Home last admitted the member under and whether its data is kept or deleted; it is valid for 15 minutes. The member runs "stackkit remove `--workload` &lt;ref&gt; `--home-authorization` &lt;grant&gt;" and verifies the grant against the Home key it pinned at fleet join. A member whose access Home ended can still remove its applications and, last, its core (cloud-core). A node Home never admitted is refused with member_removal_not_admitted.
+
+```bash
+stackkit fleet authorize-member-removal [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--delete-data` | bool | — | Approve deleting the application's data volumes (default keeps them) |
+| `--node` | string | — | Member node ID the application runs on |
+| `--output` | string | — | Workspace-confined grant output (default .stackkit/fleet/member-removals/&lt;node&gt;-&lt;workload&gt;.json) |
+| `--workload` | string | — | Exact workload ref of the application to remove |
+
+**Examples**
+
+```bash
+# On the Foundation Node; relay member-removal.json to the Cloud host
+stackkit fleet authorize-member-removal --node cloud-edge --workload wiki --output member-removal.json
 ```
 
 ## stackkit fleet certify-member-key
@@ -61,6 +96,7 @@ stackkit fleet certify-member-key <request-file> [flags]
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
+| `--candidate-spec` | string | — | Relocation candidate this member was admitted under with admit-member `--candidate-spec`, while Home still runs the current StackSpec |
 | `--inventory` | string | — | Inventory declaring both execution channels (otherwise one conventional inventory file is selected) |
 | `--output` | string | — | Additional workspace-confined certificate output to relay to the member |
 | `--valid-for` | duration | `720h0m0s` | Certificate validity (at most 2160h) |
@@ -129,6 +165,31 @@ stackkit fleet revoke-member-key [flags]
 ```bash
 # On the Foundation Node
 stackkit fleet revoke-member-key --node cloud-edge
+```
+
+## stackkit fleet sign-member-recipient
+
+Countersign a Cloud member's recipient key on Home.
+
+Countersign the recipient statement of the Cloud server of a Modern Homelab.
+
+The Cloud server holds no Owner key. It prints a statement of its recipient key signed by its own member key ('stackkit backup target recipient' on the Cloud server). On Home this command checks that statement against the member key Home pinned and certified for that server, and only when the person confirmed the Cloud server at home (pin state pinned-owner-confirmed). It then prints the ordinary host recipient statement for that server, signed by Home's Owner key, to which a delivering authority seals the off-site store. No secret passes through Home.
+
+Refusals: member_not_confirmed (not confirmed at home yet), member_revoked, member_key_pinned, member_recipient_other_node, member_recipient_invalid.
+
+```bash
+stackkit fleet sign-member-recipient <statement-file|-> [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--challenge` | string | — | The delivering authority's challenge the member statement answers |
+
+**Examples**
+
+```bash
+# On Home, with the statement the Cloud server printed
+stackkit fleet sign-member-recipient cloud-recipient.json --challenge "$CHALLENGE"
 ```
 
 ## stackkit fleet update-plan

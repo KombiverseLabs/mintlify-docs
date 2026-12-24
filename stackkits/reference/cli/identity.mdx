@@ -4,8 +4,8 @@ description: "Manage the standalone local identity plane. Reference for the stac
 sidebarTitle: "identity"
 generated: true
 generated_by: "stackkit docs emit-cli-reference"
-content_hash: "sha256:d83e1cc4925345990627395e0ead12b02279492aa74c9e00edc55d860fe3ded1"
-source_hash: "025927d0f1f8b050f33f7b08e4ff4ff16e60065d"
+content_hash: "sha256:8e110603059829b22cec590e569d0229e37b7e86002c29ba8ff53e43e8000292"
+source_hash: "7f189c4ac41ceba8f68788d6bbaad32e4a7b015d"
 ---
 Manage the standalone local identity plane.
 
@@ -13,7 +13,7 @@ Manage the standalone local identity plane.
 stackkit identity [flags]
 ```
 
-Subcommands: [`stackkit identity agent-link`](#stackkit-identity-agent-link), [`stackkit identity join`](#stackkit-identity-join), [`stackkit identity projection`](#stackkit-identity-projection), [`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
+Subcommands: [`stackkit identity agent-link`](#stackkit-identity-agent-link), [`stackkit identity join`](#stackkit-identity-join), [`stackkit identity kombify-signin`](#stackkit-identity-kombify-signin), [`stackkit identity projection`](#stackkit-identity-projection), [`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
 
 ## stackkit identity agent-link
 
@@ -74,7 +74,63 @@ Several servers of one homelab share one Authority, the server that runs Pocket 
 stackkit identity join [flags]
 ```
 
-Subcommands: [`stackkit identity join approve`](#stackkit-identity-join-approve), [`stackkit identity join client`](#stackkit-identity-join-client), [`stackkit identity join install`](#stackkit-identity-join-install), [`stackkit identity join install-renewal`](#stackkit-identity-join-install-renewal), [`stackkit identity join leave`](#stackkit-identity-join-leave), [`stackkit identity join remove`](#stackkit-identity-join-remove), [`stackkit identity join renew`](#stackkit-identity-join-renew), [`stackkit identity join request`](#stackkit-identity-join-request), [`stackkit identity join status`](#stackkit-identity-join-status), [`stackkit identity join zone`](#stackkit-identity-join-zone)
+Subcommands: [`stackkit identity join app`](#stackkit-identity-join-app), [`stackkit identity join approve`](#stackkit-identity-join-approve), [`stackkit identity join client`](#stackkit-identity-join-client), [`stackkit identity join install`](#stackkit-identity-join-install), [`stackkit identity join install-renewal`](#stackkit-identity-join-install-renewal), [`stackkit identity join leave`](#stackkit-identity-join-leave), [`stackkit identity join remove`](#stackkit-identity-join-remove), [`stackkit identity join renew`](#stackkit-identity-join-renew), [`stackkit identity join request`](#stackkit-identity-join-request), [`stackkit identity join status`](#stackkit-identity-join-status), [`stackkit identity join zone`](#stackkit-identity-join-zone)
+
+### stackkit identity join app
+
+Register the applications of a joined server that sign people in themselves at the Authority.
+
+A joined server runs no Pocket ID, so the Authority registers the sign-in of its applications. The joined server writes one signed request for all of them, the Owner approves it with a passkey step-up at the Authority, and the joined server binds the answer. Both documents may be carried by anyone: each secret is sealed to a key that never leaves the joined server. Repeat the three steps when an application or its address is added or removed: the request lists every application, and one that is no longer listed loses its sign-in.
+
+```bash
+stackkit identity join app [flags]
+```
+
+Subcommands: [`stackkit identity join app bind`](#stackkit-identity-join-app-bind), [`stackkit identity join app register`](#stackkit-identity-join-app-register), [`stackkit identity join app request`](#stackkit-identity-join-app-request)
+
+#### stackkit identity join app bind
+
+On a joined server: take the registered sign-in of its applications into custody.
+
+Admits only the Authority's answer to this server's open request, once. Run stackkit apply afterwards: it configures the applications with their sign-in.
+
+```bash
+stackkit identity join app bind [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--clients` | string | — | **Required.** The answer (stackkit.homelab-app-sign-in/v1) the Authority wrote |
+
+#### stackkit identity join app register
+
+At the Authority: register a joined server's applications with the Owner's passkey; secrets leave sealed only.
+
+Admits only a request signed by a current joined server, with addresses inside the names the Owner approved for it. After the Owner approved exactly this request in the Hub, the Authority's Pocket ID registers each application under the same groups as on this server and deletes the clients of applications the request no longer lists.
+
+```bash
+stackkit identity join app register [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--out` | string | — | Write the sealed clients to this file instead of standard output |
+| `--request` | string | — | **Required.** The request (stackkit.homelab-app-sign-in-request/v1) the joined server wrote |
+
+#### stackkit identity join app request
+
+On a joined server: write the sign-in request for the applications of the generated plan.
+
+Reads the current generated plan, so run stackkit generate first. An application keeps the secret it has; `--rotate` asks for new ones, and the earlier secrets end when the Authority registers the request. The request is valid for one hour and replaces an open one.
+
+```bash
+stackkit identity join app request [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--out` | string | — | Write the request to this file instead of standard output |
+| `--rotate` | bool | — | Ask for a new secret for every application |
 
 ### stackkit identity join approve
 
@@ -142,6 +198,8 @@ On the joining server: install the Authority's trust bundle under the root pinne
 
 Install the bundle only when it answers this server's pending request, carries the root the Owner pinned with join request, is signed by the Owner of that root and its intermediate CA has exactly the requested scope. Then read the Authority's verification state once.
 
+With `--member` this server is a Modern Homelab Cloud member: the bundle must be signed by the Home key pinned at fleet join and answer exactly this server's pending request. The trust replaces an earlier one, needs no new apply, and the running core reads Home's state through the inter-site link. Installing the installed bundle again succeeds (outcome already-installed).
+
 ```bash
 stackkit identity join install [flags]
 ```
@@ -149,12 +207,13 @@ stackkit identity join install [flags]
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--bundle` | string | — | **Required.** The trust bundle file the Authority wrote |
+| `--member` | bool | — | This server is a Modern Homelab Cloud member |
 
 ### stackkit identity join install-renewal
 
 On a Cloud member: install Home's renewed identity bundle, signed by the Home key the fleet custody pinned.
 
-Install the renewal only when the Home key this member pinned at fleet join signed it, it names the same Authority, member and client key as the installed bundle, carries no intermediate CA, is newer in both times, valid now and at most 90 days long. Only the times, the hostnames and the issuer keys and revocations change. An expired installed bundle is renewed.
+Install the renewal only when the Home key this member pinned at fleet join signed it, it names the same Authority, member and client key as the installed bundle, carries no intermediate CA, is newer in both times, valid now and at most 90 days long. Only the times, the hostnames and the issuer keys and revocations change. An expired installed bundle is renewed. Installing the installed bundle again succeeds (outcome already-installed).
 
 ```bash
 stackkit identity join install-renewal [flags]
@@ -166,7 +225,7 @@ stackkit identity join install-renewal [flags]
 
 ### stackkit identity join leave
 
-On a joined server: remove the Authority's trust; its credentials stop verifying here at once.
+On a joined server or Cloud member: remove the Authority's trust; nobody signs in here from it within seconds.
 
 ```bash
 stackkit identity join leave [flags]
@@ -174,9 +233,9 @@ stackkit identity join leave [flags]
 
 ### stackkit identity join remove
 
-At the Authority: end a joined server's trust.
+At the Authority: end a joined server's trust and its sign-in clients.
 
-Refuse the server's verification-state reads at once: it opens no new browser session, and every credential it still accepts expires within the one hour credential lifetime.
+Refuse the server's verification-state reads at once: it opens no new browser session, and every credential it still accepts expires within the one hour credential lifetime. The sign-in clients of the server and of its applications are deleted in the Authority's Pocket ID, so nobody signs in there again. If Pocket ID does not confirm that, the command fails and the server stays removed; run it again to finish.
 
 ```bash
 stackkit identity join remove <server-ref> [flags]
@@ -186,7 +245,7 @@ stackkit identity join remove <server-ref> [flags]
 
 At Home: renew a Cloud member's identity bundle for its approved client key, without a passkey.
 
-Re-sign the member's trust bundle for the client key the Owner approved at join, for the hostnames this Home's plan now routes from the member, valid for 90 days. Refused unless the member's joined-server entry is current, its key pin is Owner-confirmed for the key the join was approved under, and this Home's certificate for that key is valid. The member installs it with identity join install-renewal.
+Re-sign the member's trust bundle for the client key the Owner approved at join, for the hostnames this Home's plan now routes from the member, valid for 90 days. Refused unless the member's joined-server entry is current, its key pin is Owner-confirmed for the key the join was approved under, and this Home's certificate for that key is valid. The member installs it with identity join install-renewal. A member Home has not joined yet gets, instead of a bundle, the document &#123;schema: stackkit.homelab-member-renewal-outcome/v1, outcome: not-identity-joined, server&#125;.
 
 ```bash
 stackkit identity join renew [flags]
@@ -204,19 +263,22 @@ On the joining server: pin the Authority's root and create the join request (pub
 
 Enter the Authority's root fingerprint as the Authority shows it (stackkit device bootstrap there, or the Hub): only a trust bundle under that root ever installs here. Generate this server's intermediate CA key (kept in host custody) and its verification-state key, and write the join request: this server's owner, site and node references, the hostnames it serves, the pinned root and the two public keys. The request holds no secret. The request code it prints is the one the Owner sees again in the Hub before approving.
 
+With `--member` this server is a certified Modern Homelab Cloud member: the request (stackkit.homelab-member-join-request/v1) names the member and its new state-read key and is signed with its member key; Home derives the hostnames from its own plan and its key is the one pinned at fleet join, so neither flag is given. Running it again returns the same request and code while Home still accepts it.
+
 ```bash
 stackkit identity join request [flags]
 ```
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--authority-root` | string | — | **Required.** The Authority's root fingerprint (SHA-256, hex) the Owner read at the Authority |
-| `--hostname` | strings | — | **Required.** A hostname this server serves inside the homelab domain (repeatable); its intermediate CA may name only these DNS subtrees |
+| `--authority-root` | string | — | The Authority's root fingerprint (SHA-256, hex) the Owner read at the Authority |
+| `--hostname` | strings | — | A hostname this server serves inside the homelab domain (repeatable); its intermediate CA may name only these DNS subtrees |
+| `--member` | bool | — | This server is a certified Modern Homelab Cloud member |
 | `--out` | string | — | Write the request to this file instead of standard output |
 
 ### stackkit identity join status
 
-Show the joined Authority (on a joined server) or the joined servers (at the Authority).
+Show the joined Authority (on a joined server or Cloud member) or the joined servers (at the Authority).
 
 ```bash
 stackkit identity join status [flags]
@@ -255,6 +317,59 @@ Show this server's role, domain and LAN address for the homelab zone.
 ```bash
 stackkit identity join zone site [flags]
 ```
+
+## stackkit identity kombify-signin
+
+Enable, disable or inspect Owner-approved kombify-account sign-in on this homelab.
+
+Sign-in with a kombify account is an optional, Owner-approved addition for user-tier homelab services. It defaults to OFF even when an agent link is pinned, requires an explicit Owner passkey step-up in the Hub to turn on or off, and clears automatically on unlink, key rotation, new binding generation, or owner change. Disabling kombify-account sign-in leaves the agent link untouched. The homelab's own passkey always keeps working offline and remains required for administration, Vault, secrets and recovery.
+
+```bash
+stackkit identity kombify-signin [flags]
+```
+
+Subcommands: [`stackkit identity kombify-signin disable`](#stackkit-identity-kombify-signin-disable), [`stackkit identity kombify-signin enable`](#stackkit-identity-kombify-signin-enable), [`stackkit identity kombify-signin status`](#stackkit-identity-kombify-signin-status)
+
+### stackkit identity kombify-signin disable
+
+Disable kombify-account sign-in with an Owner passkey step-up without modifying the agent link.
+
+```bash
+stackkit identity kombify-signin disable [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emit the updated projection as a command result |
+| `--owner-approve` | bool | — | Approve requesting an Owner passkey step-up to disable kombify-account sign-in |
+| `--wait` | duration | `5m0s` | How long to wait for the Owner's passkey step-up in the Hub |
+
+### stackkit identity kombify-signin enable
+
+Enable kombify-account sign-in with an Owner passkey step-up bound to the pinned node key and sign-in origin.
+
+```bash
+stackkit identity kombify-signin enable [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emit the updated projection as a command result |
+| `--owner-approve` | bool | — | Approve requesting an Owner passkey step-up to enable kombify-account sign-in |
+| `--signin-origin` | string | — | Canonical https://&lt;host&gt; sign-in origin (defaults to this node's public Hub or key-bound kombifyid.com origin) |
+| `--wait` | duration | `5m0s` | How long to wait for the Owner's passkey step-up in the Hub |
+
+### stackkit identity kombify-signin status
+
+Show the local kombify-account sign-in policy, projected key, sign-in origin and D10 member mapping.
+
+```bash
+stackkit identity kombify-signin status [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emit the projection as a command result |
 
 ## stackkit identity projection
 

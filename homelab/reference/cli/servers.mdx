@@ -4,17 +4,17 @@ description: "Generated reference for the homelab api servers commands"
 sidebarTitle: "servers"
 generated: true
 generated_by: "render-api-surface-reference"
-release: "v0.57.3"
-content_hash: "sha256:4316aaeec142ca918fe443e724f8b1a6a2d84570130779464e338019878700d7"
-source_hash: "40f47c4942d356c43e2d4ea21358b875152fafbe"
+release: "v0.64.2"
+content_hash: "sha256:1fe17e7e8d2c6ce84fbe226acd97ce945b1c1bf714677538ad6853b928cf5b78"
+source_hash: "a3ef7bf012d47336c066e9974545502c1fe14e3a"
 ---
-<Note>Generated from the Homelab v0.57.3 release (source `40f47c4942d3`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generated from the Homelab v0.64.2 release (source `a3ef7bf012d4`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
 
 ## homelab api servers access authorize-key
 
 Install one kombify Vault SSH public key on a managed server for direct owner SSH.
 
-Installs the public key of a kombify Vault SSH item on a connected managed server and records the owner SSH grant. The body names the kombify Vault item (`wallet_item_id`, never key material) and must carry `confirm: true`. A fresh server-access re-authentication is required, supplied by the signed-in session or as `reauth_timestamp` and `reauth_signature`; without it the answer is 403 `server_access_step_up_required`. Refused on the demo account, when owner SSH access is disabled for the server (409) and when the kombify Vault is unavailable (503).
+Installs the public key of a kombify Vault SSH item on a connected managed server and records the owner SSH grant. The body names the kombify Vault item (`wallet_item_id`, never key material) and must carry `confirm: true`. A fresh server-access re-authentication is required (403 `server_access_step_up_required` without it): on the Homelab itself supplied by the signed-in session or as `reauth_timestamp` and `reauth_signature`; through the Gateway only the person's sign-in time the edge signs counts (at most 5 minutes old, never an agent or a device sign-in) and both fields are ignored. Refused on the demo account, when owner SSH access is disabled for the server (409) and when the kombify Vault is unavailable (503).
 
 ```bash
 homelab api servers access authorize-key <server-id> [flags]
@@ -34,6 +34,26 @@ homelab api servers access authorize-key <server-id> [flags]
 | `--reauth-timestamp` | string | — |
 | `--wallet-item-id` | string | **Required.** kombify Vault item that holds the SSH key. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+
+## homelab api servers access show
+
+Read the owner's access facts of one server.
+
+Answers the managed SSH identity of a leased server (host, user, port, the confirmed host key and the SSH command) and the two browser terminal facts. `host_terminal` is the server shell, offered only over managed SSH: `managed_servers_only` on a server without a managed lease, `turned_off`, or a managed-SSH reason (`server_&lt;connection&gt;`, `managed_access_unavailable`, `invalid_access_identity`, `confirmed_host_key_required`, `managed_ssh_custody_unavailable`). `application_terminal` is a shell inside one of the server's managed application containers: on a leased server over the same managed SSH, otherwise through the server's kombify Guard. Its reasons are `turned_off` (always reported first, so it also reads the owner's switch), `server_offline`, the managed-SSH reasons on a leased server, and on any other server `guard_not_connected`, `guard_update_required`, `guard_layout_legacy`, `guard_identity_upgrade_required`, `repair_required`, `engine_unsupported`, `host_turned_off` or `guard_terminal_unavailable`. While the Guard terminal is not offered to the owner, both facts carry the one managed-SSH fact with its reasons (`server_&lt;connection&gt;`, `guard_terminal_unavailable`, `managed_access_unavailable` and the SSH custody reasons), and `turned_off` when the owner's stored switch is off. Each service's own reason is its `terminal` in the service reads.
+
+```bash
+homelab api servers access show <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/access` |
+| Changes state | No |
+| MCP tool | None |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<server-id>` | string | **Required.** Canonical server runtime ID. |
 
 ## homelab api servers applied-state
 
@@ -97,6 +117,29 @@ homelab api servers availability set <server-id> [flags]
 | `--class` | string | **Required.** always-on or part-time confirms; unknown or null withdraws the confirmation. One of `always-on`, `part-time`, `unknown`, `null`. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
+## homelab api servers confirm-server-home
+
+Bring the home on this server under management.
+
+A home that a person installed with the StackKits installer before they connected the server appears as `home` on the server. The signed-in owner of the server confirms once that this home joins their account. The confirmation also approves a server that still waits for approval, records the home and starts a job that updates it to the StackKits version of kombify in its own folder; the home then offers the same `stack_actions` as any other. The body repeats the folder and the identity the owner saw, and a server that reports another home by then is refused. Accepted only while `allowed_actions` contains `join_home`, and only from the owner's own sign-in, on every plan: an agent or a delegated token is answered with 403. Repeating the call returns the running job, or starts a failed one again. 409 carries the `reason_code` of `home.reason`.
+
+```bash
+homelab api servers confirm-server-home [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/home` |
+| Changes state | Yes |
+| MCP tool | None |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--server-id` | string | **Required.** Canonical server runtime ID. |
+| `--folder` | string | **Required.** `home.folder` as shown to the owner. |
+| `--instance-id` | string | **Required.** `home.instance_id` as shown to the owner. |
+| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+
 ## homelab api servers detach
 
 Revoke and detach one exact customer-operated BYO server.
@@ -120,6 +163,56 @@ homelab api servers detach <server-id> [flags]
 | `<server-id>` | string | **Required.** Canonical server runtime ID. |
 | `--confirm-server-id` | string | **Required.** Must exactly equal the serverId path parameter. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+
+## homelab api servers drives change
+
+Use a connected drive, update its backup copy, or stop using it.
+
+Requires ownership of the server and `owner_approved`. The owner's own sign-in needs no plan or entitlement, because backup belongs to every homelab; an agent, a delegated token or a tool key also needs `homelab.inventory.operate`, which is part of the paid plans. `use` reads the drive list from the server first: formatting (`erase`) is admitted only for a drive on which nothing was found, with `confirm_name` and `confirm_size_bytes` equal to what the server reports now. `copy_now` updates the backup copy in the background. `stop` ends one use and deletes nothing. 409 `reason_code` is one of update_required, offline, not_applicable, erase_confirmation_required, drive_missing, drive_unusable, drive_not_empty, drive_in_use, drive_full, drive_not_closed, drive_driver_missing, no_backup_yet, copy_running or drive_operation_failed.
+
+```bash
+homelab api servers drives change <server-id> [flags]
+```
+
+<Warning>Requires confirmation: This operation changes what a drive connected to the server is used for; with erase it formats an empty drive. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/drives` |
+| Changes state | Yes |
+| MCP tool | `change_server_drive` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<server-id>` | string | **Required.** Canonical server runtime ID. |
+| `--action` | string | **Required.** One of `use`, `copy_now`, `stop`. |
+| `--confirm-name` | string | — |
+| `--confirm-size-bytes` | integer | — |
+| `--drive-id` | string | — |
+| `--erase` | boolean | — |
+| `--owner-approved` | boolean | **Required.** |
+| `--purpose` | string | One of `backup`, `media`. |
+| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+
+## homelab api servers drives list
+
+Read the connected drives of an owned server and the second backup copy.
+
+Ownership of the server in the tenant is the whole authorization; no plan or entitlement is consulted. `support` is `available` when the server's current Guard advertises `stackkit.drives.v1` (its pinned StackKits release ships `stackkit drive`), `update_required` when it does not yet, `offline` without a current connection and `not_applicable` for a rented server, which has no drive its owner could plug in. Only an available server is asked; it runs `stackkit drive list` and `stackkit drive status`. Responses are private and must not be cached.
+
+```bash
+homelab api servers drives list <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/drives` |
+| Changes state | No |
+| MCP tool | `list_server_drives` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<server-id>` | string | **Required.** Canonical server runtime ID. |
 
 ## homelab api servers get
 
@@ -335,6 +428,51 @@ homelab api servers maintenance run <server-id> [flags]
 | `--expected-inventory-revision` | integer | **Required.** |
 | `--expected-plan-digest` | string | os_update only: the plan_digest of a completed os_update_plan for this server that is at most 15 minutes old. |
 | `--owner-approved` | boolean | Optional legacy field; it does not grant maintenance authority. |
+| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+
+## homelab api servers maintenance-window end
+
+End the maintenance window of the server now.
+
+Ends the active window at now; the time until now stays planned time. Answers the same inactive state when no window is active. Owner only.
+
+```bash
+homelab api servers maintenance-window end <server-id> [flags]
+```
+
+<Warning>Requires confirmation: This operation ends the planned maintenance now; unreachable notifications and alerts of the server resume. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/servers/{serverId}/maintenance-window` |
+| Changes state | Yes |
+| MCP tool | None |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<server-id>` | string | **Required.** Canonical server runtime ID. |
+
+## homelab api servers maintenance-window set
+
+Declare planned maintenance of the server, starting now.
+
+Starts a maintenance window now and ends it at `ends_at` (in the future, at most 7 days away). While it is active the server's `maintenance.active` is true, the time counts as planned time in the availability report (outside `observed_seconds` and `down_seconds`, as `maintenance_seconds` and the day state `maintenance`), and neither the `node.unreachable` / `node.recovered` notification nor a runtime alert of that server is raised. A window that is still running is closed at now and replaced. This is not a server action and needs no step-up. Owner only; any other caller gets 404.
+
+```bash
+homelab api servers maintenance-window set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/servers/{serverId}/maintenance-window` |
+| Changes state | Yes |
+| MCP tool | None |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<server-id>` | string | **Required.** Canonical server runtime ID. |
+| `--ends-at` | string | **Required.** In the future. |
+| `--reason` | string | — |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
 ## homelab api servers network get
@@ -595,6 +733,28 @@ homelab api servers summary [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `--tenant` | string | — |
+
+## homelab api servers terminal-access set
+
+Turn the browser terminals of one server on or off.
+
+The owner's switch for both browser terminals of the server, the managed-SSH server shell and the application terminal. Turning off is never gated and ends the server's live terminal sessions; turning on needs no fresh re-authentication, because every session asks for one. Answers the server's access facts after the change. The server's own switch (`homelab guard terminal off`) is separate and reads as `host_turned_off`. Only the server's owner as a person in a browser session of the server's tenant may call it: through the Gateway a verified user principal without an agent (which includes the person's own sign-in token, which the Gateway signs as the person), on the Homelab its session cookie. Agents, delegated users, demo, machine, service and API-key principals, MCP calls and bearer tokens presented to the Homelab directly are refused with 403 `owner_session_required`. The change holds once it is stored; a write that fails answers 503 `terminal_access_not_saved` and changes nothing. After an off, new sessions are refused at once and running sessions end within 30 seconds on every control-plane replica. While the Guard terminal is not offered to the owner, only turning on is admitted, so a server left off when the terminal was withdrawn gets its terminals back from its owner; anything else answers 404.
+
+```bash
+homelab api servers terminal-access set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/servers/{serverId}/terminal-access` |
+| Changes state | Yes |
+| MCP tool | None |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<server-id>` | string | **Required.** Canonical server runtime ID. |
+| `--enabled` | boolean | **Required.** |
+| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
 ## homelab api servers transitions
 

@@ -4,12 +4,14 @@ description: "Manage backups (Kopia engine). Reference for the stackkit backup c
 sidebarTitle: "backup"
 generated: true
 generated_by: "stackkit docs emit-cli-reference"
-content_hash: "sha256:d83e1cc4925345990627395e0ead12b02279492aa74c9e00edc55d860fe3ded1"
-source_hash: "025927d0f1f8b050f33f7b08e4ff4ff16e60065d"
+content_hash: "sha256:8e110603059829b22cec590e569d0229e37b7e86002c29ba8ff53e43e8000292"
+source_hash: "7f189c4ac41ceba8f68788d6bbaad32e4a7b015d"
 ---
 Manage backups (Kopia engine).
 
 Manage backups for this StackKit deployment.
+
+Every server backs itself up: each Apply configures the local repository and starts the daily schedule, with or without a kombify plan. A drive connected with 'stackkit drive' holds a second copy.
 
 Backups are powered by Kopia (see ADR-0016) and run in the local kopia-agent service rendered by the kit core (Basement or Cloud standalone). Native configure, status, and run revalidate the exact local Plan, generated artifacts, owner custody, and Apply evidence before touching Kopia. Repository, source, exclusions, service identity, and credentials are CUE- or owner-custody-owned.
 
@@ -20,26 +22,28 @@ stackkit backup [flags]
 **Examples**
 
 ```bash
-# Configure the local Kopia repository after stackkit apply
-stackkit backup configure
+# Check repository readiness and the latest snapshot and restore receipts
+stackkit backup status
 
 # Take a snapshot now
 stackkit backup run
 
-# Check repository readiness and the latest snapshot and restore receipts
-stackkit backup status
+# Keep a second copy on a connected drive
+stackkit drive list
 
 # Restore a snapshot into isolated staging
 stackkit backup restore sha256:<snapshot-anchor-id> --owner-approve
 ```
 
-Subcommands: [`stackkit backup configure`](#stackkit-backup-configure), [`stackkit backup emergency-export`](#stackkit-backup-emergency-export), [`stackkit backup emergency-restore`](#stackkit-backup-emergency-restore), [`stackkit backup init`](#stackkit-backup-init), [`stackkit backup restore`](#stackkit-backup-restore), [`stackkit backup run`](#stackkit-backup-run), [`stackkit backup schedule`](#stackkit-backup-schedule), [`stackkit backup status`](#stackkit-backup-status), [`stackkit backup target`](#stackkit-backup-target), [`stackkit backup transfer-abort`](#stackkit-backup-transfer-abort), [`stackkit backup transfer-candidate`](#stackkit-backup-transfer-candidate), [`stackkit backup transfer-configuration`](#stackkit-backup-transfer-configuration), [`stackkit backup transfer-export`](#stackkit-backup-transfer-export), [`stackkit backup transfer-fetch`](#stackkit-backup-transfer-fetch), [`stackkit backup transfer-finish`](#stackkit-backup-transfer-finish), [`stackkit backup transfer-import`](#stackkit-backup-transfer-import), [`stackkit backup transfer-prepare`](#stackkit-backup-transfer-prepare), [`stackkit backup transfer-push`](#stackkit-backup-transfer-push), [`stackkit backup transfer-recover`](#stackkit-backup-transfer-recover), [`stackkit backup transfer-resume`](#stackkit-backup-transfer-resume), [`stackkit backup transfer-serve`](#stackkit-backup-transfer-serve), [`stackkit backup transfer-target`](#stackkit-backup-transfer-target), [`stackkit backup transfer-withdraw`](#stackkit-backup-transfer-withdraw)
+Subcommands: [`stackkit backup configure`](#stackkit-backup-configure), [`stackkit backup emergency-export`](#stackkit-backup-emergency-export), [`stackkit backup emergency-restore`](#stackkit-backup-emergency-restore), [`stackkit backup ensure`](#stackkit-backup-ensure), [`stackkit backup init`](#stackkit-backup-init), [`stackkit backup photos`](#stackkit-backup-photos), [`stackkit backup relocate-abort`](#stackkit-backup-relocate-abort), [`stackkit backup relocate-candidate`](#stackkit-backup-relocate-candidate), [`stackkit backup relocate-finish`](#stackkit-backup-relocate-finish), [`stackkit backup relocate-target`](#stackkit-backup-relocate-target), [`stackkit backup restore`](#stackkit-backup-restore), [`stackkit backup run`](#stackkit-backup-run), [`stackkit backup schedule`](#stackkit-backup-schedule), [`stackkit backup status`](#stackkit-backup-status), [`stackkit backup target`](#stackkit-backup-target), [`stackkit backup transfer-abort`](#stackkit-backup-transfer-abort), [`stackkit backup transfer-candidate`](#stackkit-backup-transfer-candidate), [`stackkit backup transfer-configuration`](#stackkit-backup-transfer-configuration), [`stackkit backup transfer-export`](#stackkit-backup-transfer-export), [`stackkit backup transfer-fetch`](#stackkit-backup-transfer-fetch), [`stackkit backup transfer-finish`](#stackkit-backup-transfer-finish), [`stackkit backup transfer-import`](#stackkit-backup-transfer-import), [`stackkit backup transfer-prepare`](#stackkit-backup-transfer-prepare), [`stackkit backup transfer-push`](#stackkit-backup-transfer-push), [`stackkit backup transfer-recover`](#stackkit-backup-transfer-recover), [`stackkit backup transfer-resume`](#stackkit-backup-transfer-resume), [`stackkit backup transfer-serve`](#stackkit-backup-transfer-serve), [`stackkit backup transfer-target`](#stackkit-backup-transfer-target), [`stackkit backup transfer-withdraw`](#stackkit-backup-transfer-withdraw)
 
 ## stackkit backup configure
 
 Configure the CUE-governed local Kopia repository.
 
 Configure the local Kopia repository from the exact generated StackSpec v2 backup policy.
+
+Every Apply does this by itself; 'stackkit backup ensure' repeats the whole automatic setup, including the schedule.
 
 The repository path and kopia-agent service are CUE-owned and cannot be overridden at the command line.
 
@@ -54,7 +58,7 @@ stackkit backup configure [flags]
 **Examples**
 
 ```bash
-# Configure the repository once the Basement core is applied
+# Create or reconnect the repository only
 stackkit backup configure
 
 # Configure it and print the command result as JSON
@@ -113,6 +117,32 @@ stackkit backup emergency-restore [flags]
 stackkit backup emergency-restore --archive <export-dir>/<archive>.tar.gz.age --identity-file ~/.config/age/key.txt --target ./restore-staging
 ```
 
+## stackkit backup ensure
+
+Set up or repair the standard local backup.
+
+Set up or repair the standard local backup of this server.
+
+Every converged Apply does this by itself. The command configures the local repository, starts the schedule of the applied Plan and carries both forward to the current Apply and CLI. A server without any snapshot takes its first one about ten minutes later. A schedule the owner stopped stays stopped.
+
+```bash
+stackkit backup ensure [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emit stackkit.command-result/v1 JSON |
+
+**Examples**
+
+```bash
+# Set up the local backup, or repair it after a failed automatic setup
+stackkit backup ensure
+
+# The same, with the result as JSON
+stackkit backup ensure --json
+```
+
 ## stackkit backup init
 
 Print first-run setup instructions.
@@ -124,6 +154,177 @@ This command is read-only. It describes the native lifecycle that renders and ap
 ```bash
 stackkit backup init [flags]
 ```
+
+## stackkit backup photos
+
+Show, update or read back the copy of your photos.
+
+Photos are part of the backup of every server.
+
+They are copied after every backup run while the applications keep running: to the backup drive when one is in use, otherwise to the disk of this server as long as it has room for them.
+
+```bash
+stackkit backup photos [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emit stackkit.command-result/v1 JSON |
+
+Subcommands: [`stackkit backup photos copy`](#stackkit-backup-photos-copy), [`stackkit backup photos restore`](#stackkit-backup-photos-restore), [`stackkit backup photos status`](#stackkit-backup-photos-status)
+
+### stackkit backup photos copy
+
+Update the copy of your photos now.
+
+```bash
+stackkit backup photos copy [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--background` | bool | — | Copy in the background and return |
+
+Inherited from [`stackkit backup photos`](#stackkit-backup-photos):
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emit stackkit.command-result/v1 JSON |
+
+**Examples**
+
+```bash
+# Copy new photos now instead of after the next backup run
+stackkit backup photos copy
+```
+
+### stackkit backup photos restore
+
+Write the newest copy of your photos into an empty folder.
+
+Write the newest copy of every photo library into an empty folder.
+
+Running applications and their photos are not touched. When this server is gone, use 'stackkit drive restore' on another computer instead.
+
+```bash
+stackkit backup photos restore [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--owner-approve` | bool | — | Approve writing the photos into this folder |
+| `--to` | string | — | **Required.** Empty folder the photos are written to |
+
+Inherited from [`stackkit backup photos`](#stackkit-backup-photos):
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emit stackkit.command-result/v1 JSON |
+
+**Examples**
+
+```bash
+# Read the photos back into a folder
+stackkit backup photos restore --to /srv/restored-photos --owner-approve
+```
+
+### stackkit backup photos status
+
+Show whether your photos are in the backup.
+
+```bash
+stackkit backup photos status [flags]
+```
+
+Inherited from [`stackkit backup photos`](#stackkit-backup-photos):
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emit stackkit.command-result/v1 JSON |
+
+**Examples**
+
+```bash
+# Show the copy of every photo library
+stackkit backup photos status
+```
+
+## stackkit backup relocate-abort
+
+Restore the prior placement and hold the destination runtime stopped.
+
+```bash
+stackkit backup relocate-abort [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--archive-sha256` | string | — | Exact admitted relocation authority |
+| `--candidate-output` | string | — | New candidate path for the restored placement |
+| `--capability` | string | — | Homelab capability for this exact destination unwind |
+| `--expected-plan-hash` | string | — | Exact admitted relocation authority |
+| `--inventory` | string | — | Existing local inventory for the restored placement |
+| `--member-admission` | string | — | Cloud member: Home's signed admission of this member under the prior placement (fleet admit-member) |
+| `--owner-approve` | bool | — | Restore the prior placement; the application stays in the shared StackSpec |
+| `--source-fingerprint` | string | — | Exact admitted relocation authority |
+| `--source-owner` | string | — | Exact admitted relocation authority |
+| `--source-receipt` | string | — | Exact admitted relocation authority |
+| `--transfer-id` | string | — | Exact admitted relocation authority |
+
+## stackkit backup relocate-candidate
+
+Author a same-StackSpec placement change that keeps the application and its data.
+
+```bash
+stackkit backup relocate-candidate [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--node` | string | — | Destination node in this StackSpec |
+| `--output` | string | — | New relocation candidate StackSpec path |
+| `--use-case` | string | — | Relocate every currently selected member of this catalog use case |
+| `--workload` | stringArray | — | Selected application to relocate; repeat for a use case |
+
+## stackkit backup relocate-finish
+
+After a verified destination, retire only this node's runtime and adopt the relocation.
+
+```bash
+stackkit backup relocate-finish [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--candidate-output` | string | — | Exact relocation source-retirement input |
+| `--candidate-spec` | string | — | Exact relocation source-retirement input |
+| `--capability` | string | — | Homelab capability for this exact runtime retirement |
+| `--home-authorization` | stringArray | — | Cloud member: Home's signed removal grant for one leaving application (fleet authorize-member-removal); repeat per application |
+| `--inventory` | string | — | Exact relocation source-retirement input |
+| `--member-admission` | string | — | Cloud member: Home's signed admission of this member under the adopted relocation (fleet admit-member) |
+| `--owner-approve` | bool | — | Approve retiring this node's runtime while the application stays in the shared StackSpec |
+| `--source-receipt` | string | — | Exact relocation source-retirement input |
+| `--target-fingerprint` | string | — | Exact relocation source-retirement input |
+| `--target-outcome` | string | — | Exact relocation source-retirement input |
+
+## stackkit backup relocate-target
+
+Admit a same-StackSpec relocation candidate and issue the receiving-node admission.
+
+```bash
+stackkit backup relocate-target [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--candidate-spec` | string | — | Homelab-approved relocation candidate StackSpec to persist and generate |
+| `--capability` | string | — | Managed node: Homelab capability for this exact receiving admission |
+| `--expected-plan-hash` | string | — | Exact receiving candidate Plan hash |
+| `--expected-spec-hash` | string | — | Exact current intent the relocation candidate was authored from |
+| `--identity-file` | string | — | Existing private receiving age identity (default: a new node-held identity) |
+| `--inventory` | string | — | Home receiving from its Cloud server: Inventory whose link binding was issued for the candidate, when the relocation changes the bridge |
+| `--portable-configuration-digest` | string | — | Canonical digest of the portable application configuration |
+| `--source-owner` | string | — | Source Owner the Homelab receive capability names |
 
 ## stackkit backup restore
 
@@ -257,7 +458,7 @@ stackkit backup run --operation-id manual-2026-09-18
 
 ## stackkit backup schedule
 
-Control the Owner-approved local backup timer.
+Control the local backup timer.
 
 ```bash
 stackkit backup schedule [flags]
@@ -271,7 +472,7 @@ Subcommands: [`stackkit backup schedule disable`](#stackkit-backup-schedule-disa
 
 ### stackkit backup schedule disable
 
-Revoke scheduled backup execution and stop its timer.
+Stop scheduled backups until the owner turns them on again.
 
 ```bash
 stackkit backup schedule disable [flags]
@@ -296,7 +497,11 @@ stackkit backup schedule disable --owner-approve
 
 ### stackkit backup schedule enable
 
-Approve and enable the exact CUE backup cadence.
+Turn scheduled backups on again after the owner stopped them.
+
+Turn scheduled backups on again after the owner stopped them.
+
+Every converged Apply starts the schedule by itself and keeps it current, so this command is only needed after 'stackkit backup schedule disable'.
 
 ```bash
 stackkit backup schedule enable [flags]
@@ -315,7 +520,7 @@ Inherited from [`stackkit backup schedule`](#stackkit-backup-schedule):
 **Examples**
 
 ```bash
-# Approve the backup cadence from the applied plan and start its timer
+# Start the backup timer of the applied plan again
 stackkit backup schedule enable --owner-approve
 ```
 
@@ -378,13 +583,38 @@ Bind an owner-supplied S3 target to the generated backup policy.
 stackkit backup target [flags]
 ```
 
-Subcommands: [`stackkit backup target import`](#stackkit-backup-target-import), [`stackkit backup target recipient`](#stackkit-backup-target-recipient), [`stackkit backup target status`](#stackkit-backup-target-status)
+Subcommands: [`stackkit backup target copy`](#stackkit-backup-target-copy), [`stackkit backup target import`](#stackkit-backup-target-import), [`stackkit backup target open-key`](#stackkit-backup-target-open-key), [`stackkit backup target recipient`](#stackkit-backup-target-recipient), [`stackkit backup target restore`](#stackkit-backup-target-restore), [`stackkit backup target status`](#stackkit-backup-target-status)
+
+### stackkit backup target copy
+
+Copy the newest local backup to the attached off-site store now.
+
+Copy the newest local backup to the off-site store attached with 'stackkit backup target import' and a copyPolicy.
+
+The copied backup is already consistent, so no application is stopped. The settings and keys of this server go along, encrypted with the same key, because the data opens on no other server without them. Every 'stackkit backup run' starts this copy by itself. An interrupted copy continues with the next run.
+
+```bash
+stackkit backup target copy [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--operation-id` | string | — | Backup run this copy belongs to |
+
+**Examples**
+
+```bash
+# Copy the newest backup now instead of after the next backup run
+stackkit backup target copy
+```
 
 ### stackkit backup target import
 
 Import encrypted S3 custody from JSON on stdin.
 
 Import JSON fields endpoint, bucket, prefix, region, accessKeyId, secretAccessKey and passphrase from stdin. The passphrase is a string for an existing Kopia repository. Only opaque target references are printed. This imports custody; it does not create a bucket or verify offsite readiness.
+
+With the field copyPolicy (&#123;"retention":&#123;"keepDaily":7,"keepWeekly":4,"keepMonthly":0,"keepYearly":0&#125;,"photos":false&#125;) the store is attached to the running server without a StackSpec capability: every backup run then copies there and keeps that many copies. An empty passphrase uses the server's own key; from then on the server refuses a passphrase of a provider. A joined server, including the Cloud server of a Modern Homelab, seals that key to Home's recovery key from the Owner-signed statement. A later import replaces the store or its policy.
 
 ```bash
 stackkit backup target import [flags]
@@ -403,6 +633,29 @@ stackkit backup target import [flags]
 ```bash
 # Import the S3 target from a private JSON file with the fields listed above
 stackkit backup target import --owner-approve < s3-target.json
+```
+
+### stackkit backup target open-key
+
+Print the passphrase of a Cloud copy sealed with that server's own key.
+
+Print the repository passphrase of a Cloud copy sealed with that server's own key.
+
+Run it on Home. Standard input takes the same JSON fields as 'stackkit backup target import', so the sealed key next to the copies (StackKitsRepositoryKey.age) can be read. `--key-file` is the Owner's recovery key, and it stays on Home. The passphrase is printed on standard output and is not written to a log, a receipt or observability. Pass it to 'stackkit backup target restore' on the new Cloud server. A Cloud server refuses this command.
+
+```bash
+stackkit backup target open-key [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--key-file` | string | — | Read the owner's recovery key from this file |
+| `--owner-approve` | bool | — | Authorize opening the sealed repository key |
+
+**Examples**
+
+```bash
+stackkit backup target open-key --key-file recovery.txt --owner-approve < s3-target.json
 ```
 
 ### stackkit backup target recipient
@@ -425,6 +678,43 @@ stackkit backup target recipient [flags]
 
 ```bash
 stackkit backup target recipient --challenge "$CHALLENGE" --owner-approve
+```
+
+### stackkit backup target restore
+
+Build a lost home again on an empty server from its off-site copy.
+
+Build a lost home again on an empty server from its off-site copy.
+
+Run it in an empty workspace directory of the new server. Standard input takes the same JSON fields as 'stackkit backup target import'; a key that may only read is enough, because nothing in the store changes. When the copies are encrypted with the lost server's own key, leave the passphrase empty and pass the recovery key with `--key-file`.
+
+`--preview` shows the date of the copy and what it brings back, and changes nothing. The restore fills fresh Docker volumes and installs the settings and keys of the lost server. 'stackkit generate' and 'stackkit apply' then start the home under the same addresses, and the Owner's passkey keeps working.
+
+On the Cloud server of a Modern Homelab the same command brings back only the persistent volumes of the applications that ran there, into fresh Docker volumes, before the first Apply. It installs no accounts, no settings and no keys, and the copy holds no workspace file. A copy of a Home is refused on that server, a copy of another homelab is refused, and a copy of the Cloud server is refused on a server that is not the member. `--key-file` is refused there: the Owner's recovery key stays at home. A copy sealed with the Cloud server's own key is opened on Home with 'stackkit backup target open-key', and that passphrase comes here on standard input. 'stackkit generate' and 'stackkit apply' then start the applications with their data.
+
+Run it only when the old server is gone or switched off for good: both would be the same home. The copy cannot know a device or a person removed after it was written. Every device therefore connects again with its owner's passkey, and every other person stays suspended until the Owner admits them again. `--nothing-removed-since` keeps devices and people as they were in the copy. An interrupted restore starts again with the same command.
+
+```bash
+stackkit backup target restore [flags]
+```
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--copy` | string | — | Restore this copy of `--preview` instead of the newest one |
+| `--key-file` | string | — | Read the owner's recovery key from this file |
+| `--nothing-removed-since` | bool | — | Confirm that no device and no person was removed after the copy was written, and keep all of them |
+| `--owner-approve` | bool | — | Authorize building the home on this server |
+| `--preview` | bool | — | Show what the copy brings back and change nothing |
+
+**Examples**
+
+```bash
+# See what the newest copy brings back
+stackkit backup target restore --preview < s3-target.json
+
+# Restore it and start the home
+stackkit backup target restore --owner-approve < s3-target.json
+stackkit generate && stackkit apply
 ```
 
 ### stackkit backup target status
