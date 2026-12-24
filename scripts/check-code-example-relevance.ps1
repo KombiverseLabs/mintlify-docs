@@ -28,6 +28,7 @@ $executableExamplePages = [System.Collections.Generic.HashSet[string]]::new(
     "guides/stackkits/review-plan-and-apply.mdx",
     "guides/stackkits/support.mdx",
     "guides/stackkits/troubleshooting.mdx",
+    "guides/stackkits/use-cases/automation.mdx",
     "guides/stackkits/use-cases/game.mdx",
     "guides/stackkits/use-cases/personal-ai.mdx",
     "stackkits/apps/cloudreve.mdx",
@@ -38,6 +39,7 @@ $executableExamplePages = [System.Collections.Generic.HashSet[string]]::new(
     "stackkits/install-in-10-minutes.mdx",
     "stackkits/overview.mdx",
     "stackkits/quickstart.mdx",
+    "stackkits/reference/application-catalog.mdx",
     "stackkits/reference/day-2-operations.mdx",
     "stackkits/reference/mcp-connector.mdx",
     "stackkits/reference/spec-format.mdx",
@@ -150,9 +152,6 @@ $allowedInlineCommands = @{
     )
     "stackkits/apps/kombify-point.mdx" = @(
         "stackkit verify --json"
-    )
-    "stackkits/apps/komodo.mdx" = @(
-        "stackkit app compatibility --json"
     )
     "stackkits/apps/pocketid.mdx" = @(
         "stackkit verify --json"
