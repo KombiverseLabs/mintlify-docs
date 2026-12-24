@@ -1,58 +1,55 @@
 ---
 title: "Prüfen, anwenden und verifizieren"
-description: "Prüfe die generierte StackKits-Absicht (Intent), bevor du einen Host änderst"
+description: "Eine Änderung prüfen, bevor sie dein Homelab erreicht, sie anwenden und das Ergebnis bestätigen"
 sidebarTitle: "Sicher anwenden"
 icon: clipboard-check
 ---
 
-Nutze von der Konfiguration bis zur Verifikation denselben Workspace und dieselbe veröffentlichte CLI. Generierte Dateien sind nachweistragende Ausgaben; die StackSpec bleibt die bearbeitbare Eingabe.
+Du hast `stack-spec.yaml` geändert, zum Beispiel um eine App hinzuzufügen. Diese vier Schritte bringen die Änderung in dein Homelab. Führe alle Befehle im Ordner deines
+Homelabs aus, meist `~/my-homelab`.
 
-## 1. Validieren und generieren
+Mach vor einer größeren Änderung eine Sicherung: `stackkit backup run`. Die Apps sind währenddessen kurz aus.
+
+## 1. Validieren und erzeugen
 
 ```bash
 stackkit validate
 stackkit generate
 ```
 
-Die Generierung schreibt den aufgelösten Plan, das Generierungs-Manifest, den Beleg und die geregelten Artefakte unter den konfigurierten Ausgabestamm.
+`validate` sagt dir, ob die Datei stimmt. `generate` bereitet die Installation vor. Am Computer hat sich noch nichts geändert.
 
-## 2. Den Plan prüfen
+## 2. Den Plan ansehen
 
 ```bash
-stackkit plan --json
+stackkit plan
 ```
 
-Bestätige vor dem Anwenden:
+Mach nur weiter, wenn **Generation** und **Apply** beide `ready` zeigen. Die Tabelle weiter unten vergleicht, was deine Apps brauchen, mit dem, was der Computer hat. Fehlt
+etwas, berichtige `stack-spec.yaml` und beginne wieder bei Schritt 1.
 
-- die Hashes von Plan und Spec sind vorhanden
-- `readiness.generation.status` ist `ready`
-- `readiness.apply.status` ist `ready`
-- die ausgewählten Workloads, Standorte, Nodes und der Adapter entsprechen deiner Absicht
-- jedes generierte Artefakt hat einen Verantwortlichen und einen erwarteten Pfad
-
-`plan` untersucht den nativen v2-Abschluss, ohne einen Executor aufzurufen. Ein bereitgestellter Plan ist notwendig, aber kein Beweis dafür, dass sich ein Host bereits geändert hat.
-
-## 3. Ausdrücklich anwenden
+## 3. Anwenden
 
 ```bash
 stackkit apply
 ```
 
-`apply` ändert den Host. Es startet sofort und fragt nicht noch einmal nach, prüfe also vorher den Plan.
-Den Schritt überlässt dir der Toolchain-Installer; der Basement-Bootstrap unter
-`base.stackkit.cc` führt das erste Apply bereits aus. Wende nach diesem
-Bootstrap nur bei einer beabsichtigten Konfigurationsänderung erneut an.
+<Warning>
+  `apply` startet sofort und fragt nicht noch einmal nach. Sieh dir deshalb vorher den Plan an.
+</Warning>
 
-## 4. Das Ergebnis verifizieren
+Das kann mehrere Minuten dauern. Hält es an, behebe die genannte Ursache und führe es noch einmal aus; es macht dort weiter.
+
+## 4. Das Ergebnis prüfen
 
 ```bash
-stackkit verify --http --json
-stackkit drift detect --json
-stackkit logs list --json
+stackkit verify --http
 ```
 
-Bewahre die JSON-Ausgabe beim Workspace auf. Sie bindet das beobachtete Ergebnis an den lokalen Lifecycle statt an einen Screenshot oder eine bearbeitete Compose-Datei.
+Das prüft jeden Dienst und öffnet auch jede Adresse. Eine fehlgeschlagene Prüfung nennt ihren Grund. Ob später jemand etwas von Hand geändert hat, zeigt
+`stackkit drift detect`.
 
-<Warning>
-  Halte an, wenn der aufgelöste Plan einen Apply-Blocker meldet. Umgehe ihn nicht mit direkten Änderungen an Docker, Compose oder generierten Dateien; korrigiere die StackSpec oder den Zielhost und generiere erneut.
-</Warning>
+Meldet ein Plan oder eine Prüfung ein Problem, umgehe es nicht mit Docker-Befehlen oder Änderungen in `deploy/`. Das nächste `apply` würde sie überschreiben. Ändere
+stattdessen `stack-spec.yaml`.
+
+Mehr Hilfe: [Fehlerbehebung](/de/guides/stackkits/troubleshooting).

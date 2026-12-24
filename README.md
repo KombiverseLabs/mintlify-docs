@@ -14,9 +14,9 @@ and operator runbooks stay out.
 | --- | --- |
 | Start | Product entry points and current availability. |
 | StackKits | Released kits, modules, workflows, CLI and MCP documentation. |
-| Homelab | Preview product boundary, operating modes, availability, release-bound API and `homelab api` CLI reference. |
-| SpeechKit | Released Windows beta, voice modes, Go framework. |
-| Apps | Cloud, AI Guide and Workbench, and Companion (`apps/`), in all six locales. |
+| Homelab | Beta: install, availability, servers, Guard, release-bound API and `homelab api` CLI reference. |
+| SpeechKit | Released Windows and macOS betas, voice modes, Go framework. |
+| Apps | Cloud, AI Guide and Workbench, Companion and Paperwork (`apps/`). Six locales; the Paperwork pages are English only so far. |
 | Identity & Access | The identity boundary relevant to StackKits. |
 | Changelog | Customer-facing product updates. |
 
@@ -41,7 +41,7 @@ Truth sources, never the retired legacy documentation repository:
   file safe.
 - A StackKits page needs the current public release as evidence; presence in the
   repository, draft metadata or preview status is not evidence.
-- SpeechKit instructions are pinned to its exact public release and assets.
+- SpeechKit pages link `releases/latest`; labels and claims follow that release.
 - The trusted workspace session publisher checks the exact candidate before
   pushing a PR branch, including its provider preview. The merge batch checks
   the complete integration result and conditionally fast-forwards that exact
@@ -103,7 +103,9 @@ source and keeps its URLs (`/stackkits/quickstart`). The other locales (`ar`,
 Simplified) are generated from the English pages into `<code>/` folders
 (`de/stackkits/quickstart` is served at `/de/stackkits/quickstart`) and arrive
 as pull requests that are reviewed and merged like any other change. Nobody
-translates a page by hand and no English change waits for a translation.
+translates a page by hand as a routine and no English change waits for a
+translation. A correction that a customer relies on may go into the existing
+copies in the same change.
 
 Mintlify's own automatic translation is a paid add-on of its Pro plan with
 usage-based AI credits, which is above the documentation budget. The
