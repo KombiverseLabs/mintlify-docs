@@ -16,17 +16,23 @@ on:
         required: false
         type: string
         default: ""
+      release-docs:
+        description: Only update the generated reference pages to the newest published releases (at most one pull request)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: docs-native-publication
+  # A waiting run is replaced by a newer one of its group: the weekly page update must never replace a publication.
+  group: ${{ inputs.release-docs && 'docs-release-pages' || 'docs-native-publication' }}
   cancel-in-progress: false
 
 jobs:
   delivery:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.release-docs
     name: Compile plan and publish docs
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -109,3 +115,174 @@ jobs:
             node standards/scripts/mintlify-publication.mjs publish --repo "$GITHUB_WORKSPACE" --source "$SOURCE_SHA" --receipt "$GITHUB_WORKSPACE/receipts/publication-safety.json"
             node standards/scripts/mintlify-publication.mjs promote --repo "$GITHUB_WORKSPACE" --source "$SOURCE_SHA"
           fi
+
+  # The weekly update of the generated reference pages (D-2026-12-24-10), started by the workspace scheduler Worker.
+  # Three machines: read with a read-only identity, generate without any, publish data only with the write identity.
+  release-docs-collect:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-docs
+    name: Read the newest published releases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Mint the read identity for the Gateway contract
+        id: gateway-reader
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.KOMBIFY_CI_APP_ID }}
+          private-key: ${{ secrets.KOMBIFY_CI_APP_PRIVATE_KEY }}
+          owner: KombiverseLabs
+          repositories: kombify-Gateway
+          permission-contents: read
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+
+      - name: Read the published release data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GATEWAY_TOKEN: ${{ steps.gateway-reader.outputs.token }}
+        run: node scripts/release-docs.mjs collect --out "$RUNNER_TEMP/release-data"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-data-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-data/
+          if-no-files-found: error
+          retention-days: 1
+
+  release-docs-render:
+    needs: release-docs-collect
+    name: Generate the pages without an identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      changed: ${{ steps.render.outputs.changed }}
+      failed: ${{ steps.render.outputs.failed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-data-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-data
+
+      - name: Render the pages and export the patch as data
+        id: render
+        run: node scripts/release-docs.mjs render --in "$RUNNER_TEMP/release-data" --export "$RUNNER_TEMP/generated"
+
+      - name: Check public content
+        if: steps.render.outputs.changed == 'true'
+        run: node scripts/assert-public-safety.mjs
+
+      - name: Validate the pages with the site's own compiler
+        if: steps.render.outputs.changed == 'true'
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/mint-local.mjs validate
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mintlify-generated-releases-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/generated/
+          if-no-files-found: error
+          retention-days: 1
+
+  release-docs-publish:
+    needs: release-docs-render
+    if: needs.release-docs-render.outputs.changed == 'true' || needs.release-docs-render.outputs.failed != ''
+    name: Admit the data and open one pull request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+    env:
+      CHANGED: ${{ needs.release-docs-render.outputs.changed }}
+      FAILED_PRODUCTS: ${{ needs.release-docs-render.outputs.failed }}
+      STANDARDS_REF: ${{ vars.KOMBIFY_DELIVERY_STANDARDS_REF }}
+    steps:
+      - name: Require an immutable publisher
+        run: '[[ "$STANDARDS_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::KOMBIFY_DELIVERY_STANDARDS_REF missing"; exit 1; }'
+
+      - name: Mint the publisher reader
+        id: authority-reader
+        if: env.CHANGED == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.KOMBIFY_CI_APP_ID }}
+          private-key: ${{ secrets.KOMBIFY_CI_APP_PRIVATE_KEY }}
+          owner: KombiverseLabs
+          repositories: kombify-workspace
+          permission-contents: read
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.CHANGED == 'true'
+        with:
+          repository: KombiverseLabs/kombify-workspace
+          ref: ${{ env.STANDARDS_REF }}
+          path: authority
+          token: ${{ steps.authority-reader.outputs.token }}
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.CHANGED == 'true'
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          path: candidate
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.CHANGED == 'true'
+        with:
+          node-version: "24.24.0"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.CHANGED == 'true'
+        with:
+          name: mintlify-generated-releases-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/generated-data
+
+      - name: Install the publisher's parser without lifecycle scripts
+        if: env.CHANGED == 'true'
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/publisher-parser" --no-save --ignore-scripts --no-audit --no-fund --package-lock=false yaml@2.9.1
+          ln -s "$RUNNER_TEMP/publisher-parser/node_modules" authority/node_modules
+
+      - name: Mint the publication identity
+        id: publisher
+        if: env.CHANGED == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.KOMBIFY_CI_APP_ID }}
+          private-key: ${{ secrets.KOMBIFY_CI_APP_PRIVATE_KEY }}
+          owner: KombiverseLabs
+          repositories: mintlify-docs
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Admit the generated data with the trusted publisher
+        if: env.CHANGED == 'true'
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+        run: node authority/scripts/mintlify-generated-publication.mjs --producer releases --repo "$GITHUB_WORKSPACE/candidate" --data "$RUNNER_TEMP/generated-data" --source "$GITHUB_SHA"
+
+      - name: Report products that kept their old pages
+        if: always() && env.FAILED_PRODUCTS != ''
+        run: |
+          echo "::error::Not updated: $FAILED_PRODUCTS. The reasons are in the summary of the generate job."
+          exit 1
