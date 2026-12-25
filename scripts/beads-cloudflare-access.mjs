@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { resolve, join } from 'node:path';
+import { resolve, join, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { resolveGithubCredential, readGithubCredentials, updateCredentialFile, githubCredentialKey, githubCredentialFresh, throttledError } from './lib/beads-github-auth.mjs';
 import { resolveHostGithubToken, describeTried, withoutTokenEnv } from './lib/github-host-identity.mjs';
@@ -16,6 +16,7 @@ import { brokerAvailable, brokerCredential } from './lib/beads-session-broker.mj
 import { heldOauthCredential, oauthCredential } from './lib/beads-oauth-route.mjs';
 import { accessFailureDiagnostic } from './lib/beads-access-diagnostics.mjs';
 import { readTrackerContext } from './lib/beads-tracker-context.mjs';
+import { readCloudflareAgentKey } from './lib/beads-target.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 // This adapter is part of the trusted Kombify bootstrap, not an arbitrary URL
@@ -27,6 +28,7 @@ function credentialFile(env = process.env) {
   return home && join(home, 'beads-cloudflare', 'credentials.json');
 }
 export async function access(config, { allowStatic = false, env = process.env, fetchImpl = fetch, cacheFile = credentialFile(env),
+  agentKeyFile = cacheFile ? join(dirname(cacheFile), 'agent-key.env') : null,
   broker = { available: brokerAvailable, credential: brokerCredential }, hostIdentity = resolveHostGithubToken,
   oauth = oauthCredential, interactive = false, readOnly = false } = {}) {
   if (config.base !== trustedOrigin || !/^KombiverseLabs\/[A-Za-z0-9_.-]+$/.test(config.github_repository)
@@ -35,7 +37,10 @@ export async function access(config, { allowStatic = false, env = process.env, f
   const readerMode = trackerReaderMode(env);
   const appReader = Boolean(readerMode);
   const credentials = !appReader && file && existsSync(file) ? readGithubCredentials(file) : {};
-  const machineKey = !appReader && allowStatic && env.BEADS_CLOUDFLARE_TOKEN;
+  const fileAgentKey = !appReader && allowStatic && !env.BEADS_CLOUDFLARE_TOKEN && agentKeyFile
+    ? readCloudflareAgentKey({ base: config.base, env, file: agentKeyFile })?.token ?? ''
+    : '';
+  const machineKey = !appReader && allowStatic && (env.BEADS_CLOUDFLARE_TOKEN || fileAgentKey);
   if (machineKey && !/^[!-~]+$/.test(machineKey)) throw new Error('Machine tracker credential is malformed');
   const github = (identityEnv = env) => resolveGithubCredential({ base: config.base, repository: config.github_repository,
     tracker: config.tracker, credentials,
