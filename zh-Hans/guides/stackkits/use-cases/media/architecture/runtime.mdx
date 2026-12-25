@@ -1,0 +1,32 @@
+---
+title: "运行时"
+description: "媒体工作负载的容器拓扑、健康探针、内存上限与计算配置档要求。"
+sidebarTitle: "运行时"
+icon: server
+---
+
+## 组件
+
+在 **Standalone Compose** 上，每个媒体应用都作为单个守护进程容器运行，连接至各自隔离的内部 Docker 网络以及共享的 `stackkit-routing` 网络，以便 Traefik 访问其内部 HTTP 端口。四款媒体模块均不部署外部 SQL 数据库或缓存容器；各自都将嵌入式数据库保存在持久应用卷中。
+
+| 服务 | 容器与网络 | 内部 HTTP 健康探针 | 内存预留 / 上限 | 启动与运行时说明 |
+| --- | --- | --- | --- | --- |
+| **Jellyfin** | `jellyfin-internal` 上的 `jellyfin` | 端口 `8096` 上 `GET /health` | `512m` / `2g` | 空闲时 CPU 占用较低；播放、媒体库扫描和软件转码会产生 CPU 与内存突发负载。 |
+| **Emby** | `emby-internal` 上的 `emby` | 端口 `8096` 上 `GET /emby/System/Ping` | `512m` / `2g` | 与 Jellyfin 占用同一个主 `media` 槽位。健康状态由 StackKits 对 `/emby/System/Ping` 的 HTTP 探针校验。 |
+| **Navidrome** | `navidrome-internal` 上的 `navidrome` | 端口 `4533` 上 `GET /ping` | `128m` / `512m` | 轻量级常驻服务；扫描 `/music` 中的内嵌音频标签。 |
+| **Audiobookshelf** | `audiobookshelf-internal` 上的 `audiobookshelf` | 端口 `80` 上 `GET /healthcheck` | `128m` / `1g` | 通过 `NODE_EXTRA_CA_CERTS` 信任家庭 CA 证书包，以支持 Pocket ID OIDC 发现。 |
+
+### 计算配置档与硬件限制
+
+- **需要 Standard 或 High 配置档：** 四款媒体模块均仅声明支持 `standard` 和 `high` 计算配置档。`low` 计算配置档不包含媒体工作负载，因为视频库索引与转码突发负载会超出低配预算。
+- **直接播放与转码：** Jellyfin 实测空闲内存占用较为温和（在 4 核 / 8 GB 主机上约 210–230 MiB），但并发串流或软件视频转码会迅速拉高 CPU 负载并占满 Jellyfin 的 `/cache` 卷。
+- **不自动配置 GPU：** StackKits 所有者初始化不会自动发现主机 GPU 或配置硬件转码。请先在客户端上测试**直接播放（Direct Play）**；仅当主机和所选应用支持时再另行配置硬件加速。
+- **适合专用主机：** 媒体存储和转码需要由你掌控的服务器（Basement Kit 或挂载存储的 Cloud Kit）；媒体工作负载不适用于托管无服务器环境。
+
+## 验证
+
+使用[服务状态命令](/zh-Hans/stackkits/reference/cli/status)检查运行中的容器健康状态和 HTTP 路由。在主机或容器重启后，在真实客户端上播放一段视频或音轨并确认续播位置得以保留。如果容器健康但播放卡顿，请检查主机 CPU、`/cache` 可用空间，以及客户端是否正在转码而非直接播放。
+
+[服务状态](/zh-Hans/stackkits/reference/cli/status) · [Jellyfin 参考](/zh-Hans/stackkits/apps/jellyfin)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/media/architecture) · [媒体](/zh-Hans/guides/stackkits/use-cases/media)

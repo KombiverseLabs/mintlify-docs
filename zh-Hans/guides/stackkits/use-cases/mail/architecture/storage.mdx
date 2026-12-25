@@ -1,0 +1,39 @@
+---
+title: "存储"
+description: "核对 Kopia 为 Roundcube 和 Stalwart 备份哪些数据卷、外部服务商保留什么以及如何安全测试恢复。"
+sidebarTitle: "存储"
+icon: database
+---
+
+## 组件
+
+存储责任会因你的套件是仅运行网页邮箱客户端还是同时托管域名邮箱而截然不同：
+
+| 工作负载 | 数据卷与容器路径 | 是否由 Kopia 备份 | 包含内容 | 主机丢失时的损失范围 |
+| --- | --- | --- | --- | --- |
+| `mail`（Roundcube） | `roundcube-database`（`/var/roundcube/db`） | **是**（`quiesce-stop`） | 本地 SQLite 数据库：用户偏好设置、发件人身份与 Roundcube 通讯录 | 本地偏好设置、身份及仅存于 Roundcube 的联系人（外部邮箱中的邮件仍保留在你的服务商处） |
+| `mail`（Roundcube） | `roundcube-mailbox`（`/var/roundcube/mailbox`） | **是**（`quiesce-stop`） | 所有者保存的 IMAP 与 SMTP 服务器端点（不含密码） | 已保存的端点文件（可通过所有者设置轻松重建） |
+| `mail`（Roundcube） | `roundcube-config`（`/var/roundcube/config`）与 `roundcube-temp`（`/tmp/roundcube-temp`） | **否** | 受治理的静态文件与临时上传/缓存 | 重新应用时自动重建 |
+| `mail-server`（Stalwart） | `stalwart-data`（`/var/lib/stalwart`） | **是**（`quiesce-stop`） | 权威 RocksDB 存储：**全部托管邮箱、用户账号、Ed25519/RSA DKIM 密钥与服务器设置** | 除非存在已验证的主机外 Kopia 备份，否则**全部托管邮件、账号与 DKIM 密钥都将丢失** |
+| `mail-server`（Stalwart） | `stalwart-config`（`/etc/stalwart`） | **否** | 容器启动时写入的轻量数据存储指针 | 启动时自动重建 |
+
+### 容器数据卷之外的内容
+
+- **外部服务商邮箱（Roundcube）：**对 Roundcube 做 Kopia 快照绝不会备份你外部邮件服务商保存的邮件，请单独核查服务商端的导出或备份策略。
+- **所有者保管密钥：**Roundcube 的 `session-key` 与 Stalwart 的兜底 `admin-password` 保存在所有者密钥保管中，而非工作负载交付包里。
+- **外部 DNS 与反向 DNS：**`A`、`MX`、`SPF`、`DKIM`、`DMARC` 和 `PTR` 记录保存在你的 DNS 与服务器服务商处，StackKits 绝不会备份或修改它们。
+
+## 验证
+
+`mail` 与 `mail-server` 均声明了 Kopia 备份支持（`quiesce-stop` 钩子），但**目前尚无自动化生命周期测试覆盖任一工作负载的恢复**。请将四个层次的验证严格区分：
+
+1. **策略检查：**确认 `roundcube-database` 与 `roundcube-mailbox`（或 `stalwart-data`）已出现在备份策略中。
+2. **完成主机外快照：**核实快照已保存在服务器丢失后仍可访问的主机外存储上。
+3. **暂存解包验证：**在托付生产域名之前，先在隔离环境解包一份测试快照。
+4. **恢复应用验证：**在重新接通外部投递前，先在隔离环境核对凭据与待发队列，避免旧快照重发旧草稿或重新启用已撤销的账号。
+
+遵循[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)在你的安装实例上执行并验证快照。
+
+[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore) · [维护](/zh-Hans/guides/stackkits/use-cases/mail/architecture/maintenance)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/mail/architecture) · [邮件](/zh-Hans/guides/stackkits/use-cases/mail)

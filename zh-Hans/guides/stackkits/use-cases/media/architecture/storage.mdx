@@ -1,0 +1,58 @@
+---
+title: "存储"
+description: "了解 Kopia 快照覆盖哪些媒体数据卷、为什么原始媒体文件保持只读且被排除，以及如何演练恢复。"
+sidebarTitle: "存储"
+icon: database
+---
+
+![媒体存储与备份托管边界：应用状态卷（/config、/data、/metadata）包含在 Kopia 快照中，Jellyfin 的 /cache 为临时数据且被排除，所有者独立托管的媒体库（/media、/music、/audiobooks）以只读方式挂载且不包含在 StackKits 备份中。](/images/guides/media/media-storage.svg)
+
+## 组件
+
+媒体工作负载将**应用状态**与**媒体文件字节**严格分离。Kopia 快照会保留你的账号、媒体库定义、播放列表、书签和观看进度，但**绝不会备份你的电影、音乐或有声书文件**。
+
+### 卷覆盖范围与排除项
+
+| 应用 | 数据卷（容器挂载点） | 备份覆盖 | 挂载模式 | 存放内容 |
+| --- | --- | --- | --- | --- |
+| **Jellyfin** | `jellyfin-config`（`/config`） | **已包含**（静默停止钩子） | 读写 | 账号、媒体库元数据、观看/续播历史与 SSO 插件配置 |
+| **Jellyfin** | `jellyfin-cache`（`/cache`） | **已排除**（缓存） | 读写 | 临时转码切片与临时缩略图 |
+| **Jellyfin** | `storage.mediaRoot` 或 `jellyfin-library`（`/media`） | **已排除**（所有者独立托管） | **只读（`:ro`）** | 电影、剧集与家庭视频——请保留独立异地副本 |
+| **Emby** | `emby-config`（`/config`） | **已包含**（静默停止钩子） | 读写 | 账号、媒体库设置与观看历史 |
+| **Emby** | `storage.mediaRoot` 或 `emby-library`（`/media`） | **已排除**（所有者独立托管） | **只读（`:ro`）** | 电影、剧集与家庭视频——请保留独立异地副本 |
+| **Navidrome** | `navidrome-data`（`/data`） | **已包含**（静默停止钩子） | 读写 | SQLite 数据库、用户、标星曲目与播放列表 |
+| **Navidrome** | `storage.mediaRoot` 或 `navidrome-library`（`/music`） | **已排除**（所有者独立托管） | **只读（`:ro`）** | 音乐文件——请保留独立异地副本 |
+| **Audiobookshelf** | `audiobookshelf-config`（`/config`） | **已包含**（静默停止钩子） | 读写 | 用户、收听进度、书签与 OIDC 配置 |
+| **Audiobookshelf** | `audiobookshelf-metadata`（`/metadata`） | **已包含**（静默停止钩子） | 读写 | 封面、章节缓存与解析后的书籍元数据 |
+| **Audiobookshelf** | `storage.mediaRoot` 或 `audiobookshelf-library`（`/audiobooks`） | **已排除**（所有者独立托管） | **只读（`:ro`）** | 有声书与播客文件——请保留独立异地副本 |
+
+### 关键托管规则
+
+- **主机目录缺失即故障关闭：** 如果你设置了 `storage.mediaRoot`，该绝对路径目录必须在目标 Docker 主机上已存在且可读。StackKits 绝不会创建空目录或修改主机权限。
+- **移除工作负载默认保留数据卷：** 移除媒体工作负载会将持久卷保留在磁盘上，除非你显式删除它们，并且绝不会触碰所有者挂载的主机目录。
+- **适配器差异：** 在 Coolify 上，[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)将 `media` 列为不含备份与恢复。如果你依赖 StackKits 的 Kopia 模块备份，请使用 **Standalone Compose**。
+
+## 验证
+
+使用[备份状态参考](/zh-Hans/stackkits/reference/cli/backup#stackkit-backup-status)检查仓库就绪状态及受覆盖数据卷。如果尚未配置 Kopia，请先从[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)开始。
+
+- 确认 `data.ready` 为 `true`，并在信赖任何计划备份前解决所有警告。
+- 在 `data.coverage` 中确认每个已启用应用的状态卷均已列出（`jellyfin-config` 或 `emby-config`、`navidrome-data`，以及 `audiobookshelf-config` 和 `audiobookshelf-metadata`）。
+- 确认你的 Kopia 仓库位于存放主数据的主机**之外**，并单独核实你对 `/media`、`/music` 和 `/audiobooks` 的独立备份是最新的且可正常读取。
+
+<span id="recovery"></span>
+
+## 恢复
+
+请使用可丢弃的示例文件在**独立测试套件**上演练恢复——切勿在家庭生产服务器上直接操作。请按[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)步骤进行：
+
+1. 在测试套件上添加一个无害的测试视频（或音轨），创建一个测试播放列表或书签并验证播放。在套件外部保留该媒体文件的独立副本。
+2. 拍摄一次新的 Kopia 快照，随后在应用中重命名该播放列表或删除测试书签，并确认更改已在线上生效。
+3. 先**暂存（Stage）**恢复以验证解包过程——处于暂存状态时，线上应仍显示变更后的状态。
+4. 仅在测试套件上**激活（Activate）**已暂存的恢复（激活会替换该套件上所有受覆盖的数据卷，包括其他应用）。激活完成后重新登录，确认原先的播放列表或书签已恢复，并验证媒体文件仍能从其只读挂载正常播放。
+
+**验证范围：** Standalone Media 目前在[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)中列为 `unverified`，正等待当前版本的生命周期验证凭据；Emby、Navidrome 与 Audiobookshelf 也尚无自动化恢复凭据。单次恢复演练仅证明你所测试的特定套件、快照与媒体副本可以恢复。
+
+[Jellyfin 备份检查](/zh-Hans/guides/stackkits/use-cases/media/jellyfin#jf-backup) · [你的媒体库与备份](/zh-Hans/guides/stackkits/use-cases/media/library) · [备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/media/architecture) · [媒体](/zh-Hans/guides/stackkits/use-cases/media)

@@ -1,0 +1,29 @@
+---
+title: "维护"
+description: "安全准备保险库更新、排查重启后的常见问题，并避免高风险降级。"
+sidebarTitle: "维护"
+icon: wrench
+---
+
+## 组件
+
+升级 StackKits 或 Vaultwarden 之前，先记下当前 CLI 版本、剩余磁盘空间以及最近一次 Kopia 快照的时间戳和覆盖范围，并确认每位家庭成员都保存了最新的离线加密导出文件。将目标版本与[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)进行核对。
+
+| 遇到的现象 | 首选检查项 | 排查期间保持不变的内容 |
+| --- | --- | --- |
+| Node Hub 能打开，保险库打不开 | 先检查[网络](/zh-Hans/guides/stackkits/use-cases/vault/architecture/network)（Traefik 路由、DNS 与 TLS），再检查容器健康状态 | 排查期间保持现有主机名与 `vaultwarden-data` 挂载不动。 |
+| 网页保险库正常，原生 Bitwarden 应用失败 | [客户端](/zh-Hans/guides/stackkits/use-cases/vault/architecture/interfaces)：检查服务器 URL（`https://`，无端口）以及路由是否受 Access Gate 转发认证保护 | 切勿为了绕过客户端报错而禁用 TLS 校验或放宽 `/admin` 暴露。 |
+| 提示“Registration not allowed or user already exists” | 核对 `SIGNUPS_ALLOWED=false` 策略、准确的受邀邮箱，以及用户是否已完成注册 | 不要长期开启公开注册；仅邀请预期的家庭邮箱。 |
+| 浏览器警告连接不私密 | 检查设备 CA 信任、系统时钟与 DNS 目标（[日常使用](/zh-Hans/guides/stackkits/daily-use)） | 立即停止——绝不要忽略证书警告，也不要在不受信任页面输入主密码。 |
+| 所有者持有 `admin-token`，但用户忘记了主密码 | 说明 `admin-token` 无法解密个人保险库（[访问](/zh-Hans/guides/stackkits/use-cases/vault/architecture/access)） | 在删除账号重新开始前，先寻找用户的离线应急备忘单或加密导出文件。 |
+| 更新后 Passbolt CE 无法启动 | 先检查 `passbolt-mariadb` 健康状态，再检查 `passbolt-gpg` 与 `passbolt-jwt` 卷（[运行时](/zh-Hans/guides/stackkits/use-cases/vault/architecture/runtime)） | 将三个持久化卷保持完整在一起；排查时切勿重建密钥卷。 |
+
+## 验证
+
+1. 运行 `stackkit version` 记录已安装的 CLI 版本，再运行 `stackkit status --http --json` 确认保险库容器与 HTTPS 路由均报告健康。
+2. 登录网页保险库，用主密码解锁，读取一条现有的非敏感测试条目，再新建、同步并删除一条一次性测试条目。
+3. 如果升级后解锁或同步失败，立即暂停后续操作并保留升级前的 Kopia 快照与离线导出。重新安装旧版 Vaultwarden 或 MariaDB 镜像无法安全撤销前向数据库表结构迁移——请改为在已验证路径上恢复对应的升级前快照。
+
+[日常运维](/zh-Hans/stackkits/reference/day-2-operations) · [演练恢复](/zh-Hans/guides/stackkits/use-cases/vault/architecture/storage#recovery)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/vault/architecture) · [保险库](/zh-Hans/guides/stackkits/use-cases/vault)

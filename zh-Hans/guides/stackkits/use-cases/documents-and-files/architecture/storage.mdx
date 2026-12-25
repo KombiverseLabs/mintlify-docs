@@ -1,0 +1,62 @@
+---
+title: "存储"
+description: "查看默认内容备份包含哪些 Cloudreve 和 Paperless-ngx 卷、排除了哪些卷，以及如何验证恢复。"
+sidebarTitle: "存储"
+icon: database
+---
+
+## 组件
+
+与照片（Photos）中原始图片需要 `media` 覆盖范围不同，StackKits 将 **Cloudreve** 的文件存储（`user-content`）和 **Paperless-ngx** 的归档（`documents`、`config`、`database`）均归类在默认的 **`content`** 备份覆盖范围内。你仍然需要在主机之外配置一个 Kopia 仓库，并核验已完成的快照。
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo" src="/images/guides/files/marks/cloudreve.png" alt="" width="40" height="40" /><div><strong>cloudreve-data</strong><small>文件、配置与 SQLite 数据库</small></div><span>user-content</span></div>
+<div><img noZoom className="uc-logo uc-kombify" src="/images/guides/files/marks/paperless-ngx.png" alt="" width="40" height="40" /><div><strong>Paperless 归档 + 数据库</strong><small>media、consume、data 与 Postgres</small></div><span>documents · database</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Kopia 快照（默认 content）</strong><small>确认所有必需卷均已列出，并保留异地备份目标</small></div></div>
+</div>
+</div>
+
+### 卷覆盖范围与排除项
+
+| 应用 | 数据卷（挂载路径） | 备份类别 | 默认 `content` 覆盖 | 说明 |
+| --- | --- | --- | --- | --- |
+| **Cloudreve** | `cloudreve-data`（`/cloudreve/data`） | `user-content` | 已包含 | 保存已上传文件、配置与嵌入式 SQLite 数据库。快照期间会使用静默停止钩子，确保 SQLite 与文件字节保持一致。 |
+| **Paperless-ngx** | `paperless-postgres-database`（`/var/lib/postgresql`） | `database` | 已包含 | 用户、标签、往来方、权限和文档元数据。 |
+| **Paperless-ngx** | `paperless-data`（`/usr/src/paperless/data`） | `config` | 已包含 | 搜索索引、分类数据与运行时状态。 |
+| **Paperless-ngx** | `paperless-media`（`/usr/src/paperless/media`） | `documents` | 已包含 | 原始文件、生成的归档 PDF 和缩略图。 |
+| **Paperless-ngx** | `paperless-consume`（`/usr/src/paperless/consume`） | `documents` | 已包含 | 等待被摄入处理的文档收件目录。 |
+| **Paperless-ngx** | `paperless-export`（`/usr/src/paperless/export`） | —（`backup: false`） | **已排除** | 手动导出目录；切勿将唯一备份存放在此处。 |
+| **Paperless-ngx** | `paperless-valkey-cache`（`/data`） | —（`backup: false`） | **已排除** | 临时队列代理/缓存；启动时会自动重建。 |
+| **Nextcloud**（备选） | `nextcloud-html`、`nextcloud-postgres-database` | `user-content`、`database` | 已包含 | `nextcloud-valkey-cache` 已被排除。 |
+| **OpenCloud**（备选） | `opencloud-config`、`opencloud-data` | `config`、`user-content` | 已包含 | 两个持久卷均受覆盖；无 SQL 容器。 |
+| **Euro-Office**（附加组件） | `euro-office-data` | `documents` | 已包含 | 编辑器日志已被排除。 |
+
+Cloudreve 和 Paperless-ngx 绝不会共享数据卷。移除工作负载时默认保留其持久数据卷；删除数据卷是一项需要显式执行的独立操作。
+
+## 验证
+
+`stackkit backup status --json`
+
+如果尚未配置 Kopia 仓库，请先从[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)开始。
+
+- 确认 `data.ready` 为 `true`，并在信赖任何备份计划之前解决所有 `data.warning`。
+- 检查 `data.coverage`：对于 Cloudreve，确认 `cloudreve-data` 已列出；对于 Paperless-ngx，确认 `paperless-postgres-database`、`paperless-data`、`paperless-media` 和 `paperless-consume` 全部出现，且没有任何一项位于排除列表中。
+- 确认备份仓库位于存放主数据的主机之外。修改备份策略仅对后续快照生效——请核验下一次完成的快照。
+
+<span id="recovery"></span>
+
+## 恢复
+
+请在带有可丢弃测试数据的**独立测试套件**上使用[恢复演练](/zh-Hans/guides/stackkits/back-up-and-restore)——切勿在家庭生产服务器上直接演练。
+
+1. 在测试套件的 Cloudreve 中，将一个无害文件上传到名为 **Restore-Test** 的文件夹（或在 Paperless-ngx 中归档一份带有 **Restore-Test** 标签的测试 PDF）。同时在别处保留原始文件的独立副本。
+2. 拍摄一次全新快照，然后在应用中重命名该文件夹（或标签）并确认新名称生效。
+3. 先暂存（stage）恢复以验证解包过程——处于暂存状态时，线上看到的仍应是重命名后的文件夹。
+4. 仅在测试套件上激活已暂存的恢复（激活会替换该套件上所有受覆盖的卷，包括其他应用）。激活完成后重新登录，确认 **Restore-Test** 已恢复，下载该文件并与独立副本逐字节比对。
+
+在[已发布的兼容性结果](/zh-Hans/stackkits/reference/application-delivery-compatibility)中，独立部署的文件（Cloudreve）生命周期测试已在全新虚拟机中通过备份与恢复验证；Paperless-ngx、Nextcloud 与 OpenCloud 尚无自动化恢复验证凭据。单次演练仅证明所测试的特定套件、版本与快照可以恢复。
+
+[Cloudreve 备份检查](/zh-Hans/guides/stackkits/use-cases/documents-and-files/cloudreve#cloudreve-backup) · [Paperless-ngx 备份检查](/zh-Hans/guides/stackkits/use-cases/documents-and-files/paperless#paperless-backup) · [备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/documents-and-files/architecture) · [文件](/zh-Hans/guides/stackkits/use-cases/documents-and-files)

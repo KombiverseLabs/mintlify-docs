@@ -1,0 +1,30 @@
+---
+title: "网络"
+description: "了解 Traefik 如何将 HTTPS 主机名路由到私有内部端口上的 Cloudreve、可选 Paperless-ngx 和可选 Euro-Office。"
+sidebarTitle: "网络"
+icon: network-wired
+---
+
+## 组件
+
+你的套件会将每个服务主机名解析到 **Traefik**，由其在端口 `443` 上终止 HTTPS，应用 **Access Gate** 和 **TinyAuth** 前置认证，并将 HTTP 转发到内部 Docker 网络中的对应容器。请将 `example.org` 替换为你在 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 中看到的域名。在所有套件（Basement Kit、Cloud Kit 和 Modern Homelab）中，`remote-private` 访问方式（通过 `*.kombify.me` 或自有域名提供 TLS 证书、Pocket ID 身份、通行密钥与已注册设备验证，无需 VPN 应用）均为标准默认配置；可选的 `local-only` 模式（`*.lab.home`）会将地址严格限制在本地网络内，而未认证的 `public` 暴露需要按服务显式开启。
+
+![Traefik 在 Access Gate 和 TinyAuth 之后终止 HTTPS，随后将 files.example.org 路由到端口 5212 上的 Cloudreve（或端口 80 上的 Nextcloud、端口 9200 上的 OpenCloud），将可选的 documents.example.org 路由到端口 8000 上的 Paperless-ngx，并将可选的 office.example.org 路由到端口 80 上的 Euro-Office。](/images/guides/files/files-routes.svg)
+
+| 主机名 | 后端与内部端口 | 绑定的源站设置 | 若失败如何排查 |
+| --- | --- | --- | --- |
+| `files.example.org` | 端口 `5212` 上的 Cloudreve（或端口 `80` 上的 Nextcloud、端口 `9200` 上的 OpenCloud） | Cloudreve 将 `CR_SETTING_siteURL` 设置为声明的 HTTPS 根 URL | 检查本地 DNS、TLS 信任和 Cloudreve 容器健康状态。切勿在浏览器中附加 `:5212`。 |
+| `documents.example.org` | 端口 `8000` 上的 Paperless-ngx（可选 `documents` 工作负载） | Paperless 将 `PAPERLESS_URL` 和 `PAPERLESS_CSRF_TRUSTED_ORIGINS` 设置为该 HTTPS 源站 | 检查 `documents` 是否已部署、Pocket ID 回调是否可到达 `/accounts/oidc/pocketid/login/callback/`，以及 CSRF 源站是否与精确 HTTPS URL 一致。 |
+| `office.example.org` | 端口 `80` 上的 Euro-Office（面向 Nextcloud 的可选 `files-office` 附加组件） | 来自 Nextcloud 的 JWT 签名服务器间调用 | 确认 Nextcloud 是当前启用的 `files` 应用，且双方共享托管的 JWT 密钥。 |
+
+内部容器端口（`5212`、`8000`、`9200`、`80`）仅绑定在套件内部（或回环地址），绝不应输入到浏览器或移动应用 URL 中。PostgreSQL 和 Valkey 容器位于隔离的内部网络上，没有任何公开路由。
+
+## 验证
+
+1. 在家庭 Wi-Fi 下，在手机或笔记本电脑上打开 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 中的文件（以及若已安装时的文档）HTTPS 链接。遇到任何证书警告时请立即停止，并核对[设备 DNS 与证书信任](/zh-Hans/guides/stackkits/daily-use)。
+2. 在套件工作区中运行 `stackkit status --http --json`，将报告的路由与浏览器中打开的 URL 进行比对。
+3. 下载一个已上传的文件（或执行一次 Paperless 搜索），确认 Traefik 路由和后端存储路径均正常工作。
+
+[客户端地址](/zh-Hans/guides/stackkits/use-cases/documents-and-files/architecture/interfaces) · [访问](/zh-Hans/guides/stackkits/use-cases/documents-and-files/architecture/access)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/documents-and-files/architecture) · [文件](/zh-Hans/guides/stackkits/use-cases/documents-and-files)

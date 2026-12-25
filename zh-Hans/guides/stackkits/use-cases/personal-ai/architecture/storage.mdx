@@ -1,0 +1,34 @@
+---
+title: "存储"
+description: "了解哪些私有 AI 数据卷保存对话与工作区、为何 Ollama 模型权重被排除在备份之外，以及哪些恢复流程尚未验证。"
+sidebarTitle: "存储"
+icon: database
+---
+
+## 组件
+
+私有 AI 将用户创建的状态与可重新下载的大型模型权重分开存放，使备份快照保持精简，并在切换聊天应用时完整保留已下载模型。
+
+| 数据卷 | 挂载路径 | 保存内容 | 备份策略 |
+| --- | --- | --- | --- |
+| `open-webui-data`（`private-ai`） | `/app/backend/data` | Open WebUI SQLite 数据库（`webui.db` + WAL）、`uploads/`、`vector_db/` 与 `cache/` | **已声明备份源**（完整 AI 恢复尚未验证） |
+| `anythingllm-storage`（`anythingllm`） | `/app/server/storage` | AnythingLLM 工作区、上传文档、LanceDB 向量以及链接的 `.env` 界面设置 | **已声明备份源**（完整 AI 恢复尚未验证） |
+| `ollama-models`（共享） | `/root/.ollama` | 已下载的 Ollama 模型权重与清单 | **排除在备份之外**；在容器重建和聊天卷恢复期间保留 |
+| `qdrant-storage`（仅在添加 `ai-vectors` 时） | `/qdrant/storage` | Qdrant 向量集合 | **已声明备份源**（仅启用 Qdrant 附加组件时） |
+
+### 恢复边界
+
+- **容器持久化不等于备份恢复。**普通容器重建会保留对话和模型，但主机磁盘损坏或误删数据卷会直接摧毁未备份的数据。
+- **自动化生命周期验证尚待完成。**当前版本中，私有 AI 状态为 `可用，尚未完成生命周期验证`（[兼容性表](/zh-Hans/stackkits/reference/application-delivery-compatibility)），尚无自动化测试认证端到端备份与恢复。
+- **快照与应急导出如何处理 SQLite：**协同快照会在捕获聊天卷期间停止聊天应用和 Ollama，激活恢复时也仅替换聊天卷而不触碰 `ollama-models`。执行手动应急导出前，请先停止 `ai` 工作负载以确保 SQLite 数据库及其 WAL 处于静止状态（可重建的 `cache/` 子目录在应急导出时忽略）。
+- **为重新下载模型做好准备。**请单独记下准确的模型标签与摘要（digest）。若主机磁盘损毁，你需要从上游重新下载权重，其可用性取决于上游仓库。
+
+## 验证
+
+1. 在测试环境完成主机外备份与恢复验证之前，请在 AI 容器之外单独保留任何重要提示词、草稿或已上传工作区文档的副本。
+2. 使用[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)和[备份 CLI 参考](/zh-Hans/stackkits/reference/cli/backup)检查备份配置与主机外仓库状态。
+3. 记下你所依赖的每一个 Ollama 模型的标签与摘要。
+
+[什么数据保存在哪里](/zh-Hans/guides/stackkits/use-cases/personal-ai#什么数据保存在哪里) · [备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore) · [维护](/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/maintenance)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture) · [私有 AI](/zh-Hans/guides/stackkits/use-cases/personal-ai)

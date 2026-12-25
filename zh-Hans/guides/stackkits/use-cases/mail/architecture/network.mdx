@@ -1,0 +1,42 @@
+---
+title: "网络"
+description: "对比 Roundcube 的纯 HTTPS 占用与 Stalwart 开放的邮件端口、固定 IPv4、反向 DNS、TLS-ALPN-01 透传及出站中继。"
+sidebarTitle: "网络"
+icon: network-wired
+---
+
+## 组件
+
+网络要求是私有邮件与自有邮件服务器之间最鲜明的分界线。Roundcube 只需一条常规 HTTPS 网页路由以及对外部服务商的出站连接；Stalwart 则需要具备直接公网邮件监听、正反向 DNS 匹配且出站 SMTP 路径畅通的专用 Cloud 节点。
+
+| 边界 | 私有邮件（`mail` / Roundcube） | 自有邮件服务器（`mail-server` / Stalwart） |
+| --- | --- | --- |
+| 网页路由（HTTPS） | `https://mail.<domain>` → Traefik → HTTP `80`（`mail-internal`） | `https://mail-server.<domain>` → Traefik → HTTP `8080`（`mail-server-internal`） |
+| 发布的邮件端口 | **无** | TCP `25`（SMTP）、`465`（SMTPS）、`587`（Submission/STARTTLS）、`993`（IMAPS）、`4190`（ManageSieve） |
+| 证书路径 | 通过 Traefik 获取标准套件 HTTPS | 网页管理经 Traefik；邮件 TLS 经 Let’s Encrypt **TLS-ALPN-01**（Traefik 在 TCP `443` 上仅将 `acme-tls/1` 透传给 Stalwart） |
+| IP 地址要求 | 支持家庭 NAT 或云主机 IP | **必须具备固定公网 IPv4**；拒绝纯 IPv6，避免丢弃纯 IPv4 发件方邮件 |
+| 家庭套件资格 | 支持（`local`、`remote-private`、`public`） | **拒绝**（家庭套件经外部访问网络出站发布，缺少直连入站 MX IPv4 与 TLS-ALPN-01 透传） |
+| 出站流量 | 出站连接你的服务商 IMAP（`993`/`143`）与 SMTP（`465`/`587`） | 直连出站 SMTP（`25`）**或**可选的已验证 TLS 中继（`587` STARTTLS / `465` SSL） |
+| DNS 与 PTR 记录 | **无** | 所有者自行发布 `A`、`MX`、`SPF`、`DKIM`、`DMARC`、可选 `SRV`，并在服务器商处设置 IPv4 `PTR` |
+
+### Roundcube 提供的自动配置端点
+
+所有者设置保存 IMAP 和 SMTP 端点后，`https://mail.<domain>` 会提供三个不含任何密码的设备配置端点（均附带 `Cache-Control: no-store` 与 `X-Content-Type-Options: nosniff`）：
+
+- `/mail/config-v1.1.xml?emailaddress=<address>`（以及 `/.well-known/autoconfig/mail/config-v1.1.xml`）——供 Thunderbird 与 FairEmail 参考的 Mozilla 自动配置 XML。
+- `/mail.mobileconfig?email=<address>`——供 iPhone、iPad 和 Mac 使用的未签名 Apple 配置描述文件。
+- `/autodiscover/autodiscover.xml`——Outlook POX 自动发现端点。
+
+由于邮件应用会在你外部服务商的域名下而非套件域名下查询自动配置，基于 DNS 的自动发现不在私有邮件范围内；请直接打开描述文件链接或手动复制设置。
+
+### 托管 IONOS Cloud 说明与出站 25 端口
+
+当 Homelab 预配 kombify 托管的 IONOS Cloud 邮件节点时，会自动配置预留公网 IPv4、通过 IONOS DNS 反向记录 API 设置反向 DNS（`PTR`），并配置网卡防火墙放行 TCP `25`、`465`、`587`、`993`、`4190` 和 `443`。特定云服务商或托管节点是否放行出站端口 `25` 取决于服务商实时策略；若端口 `25` 被封，请在设置中添加已验证的 TLS 智能主机中继，并在你的域名 SPF 记录中包含该中继服务商。
+
+## 验证
+
+对于 Roundcube，确认 `https://mail.<domain>` 通过 TLS 正常加载，且自动配置端点返回你保存的 IMAP/SMTP 主机名且不暴露任何密码。对于 Stalwart，核实外部 `A` 与 `PTR` 查询均指向 `mail-server.<domain>`，确认 TCP `25`、`465`、`587`、`993`、`4190` 和 `443` 可达该 Cloud 节点，并在切换 MX 记录前确认 Let’s Encrypt 证书已替换初始自签名邮件证书。
+
+[DNS 与服务器要求](/zh-Hans/guides/stackkits/use-cases/mail/dns) · [客户端](/zh-Hans/guides/stackkits/use-cases/mail/architecture/interfaces)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/mail/architecture) · [邮件](/zh-Hans/guides/stackkits/use-cases/mail)

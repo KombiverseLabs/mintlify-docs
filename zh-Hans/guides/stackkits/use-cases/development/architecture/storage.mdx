@@ -1,0 +1,51 @@
+---
+title: "存储"
+description: "查看 Kopia 快照覆盖哪些 Dev 数据卷，以及如何演练仓库恢复。"
+sidebarTitle: "存储"
+icon: database
+---
+
+
+## 组件
+
+笔记本上的 Git 克隆虽然保存了提交历史，却不包含议题、拉取请求、用户账号、仓库设置以及未拉取的 Git LFS 对象。在 **Standalone Compose** 上，StackKits 会在执行 Kopia 快照前先停止唯一的 SQLite 写入进程（`quiesce-stop`），确保数据库元数据与仓库文件保持一致。
+
+### 数据卷覆盖范围与排除项
+
+| 工作负载 / 附加组件 | 数据卷（容器挂载路径） | 备份类别 | 覆盖状态 | 说明 |
+| --- | --- | --- | --- | --- |
+| **Gitea**（`dev`） | `gitea/data`（`/var/lib/gitea`） | `user-content` | **包含**（quiesce-stop） | SQLite 数据库、Git 仓库、LFS 对象与附件。 |
+| **Gitea**（`dev`） | `gitea/config`（`/etc/gitea`） | `config` | **包含**（quiesce-stop） | `app.ini` 及持久化的应用密钥/配置，必须与 `gitea/data` 一同捕获与恢复。 |
+| **Forgejo**（`dev`） | `forgejo/data`（`/var/lib/gitea`） | `user-content` | **包含**（quiesce-stop） | SQLite 数据库、Git 仓库、LFS 对象及 `app.ini`（`custom/conf`）集中在一个卷内。 |
+| **Workbench 主机**（`dev-workbench`） | `state`（`/var/lib/workbench-host`） | 持久化 | **包含**（quiesce-stop） | 可选实验性附加组件的工作区与运行时状态。 |
+| **Workbench 主机**（`dev-workbench`） | `archive-cache`（`/var/cache/workbench-host`） | 缓存 | **排除** | 仅限可抛弃缓存。 |
+
+### 核心存储规则
+
+- **同时捕获 Gitea 的两个卷：**仅复制运行中的 SQLite 文件并不是有效恢复点。必须在停止写入的情况下，将 `gitea/data` 与 `gitea/config` 一同捕获并一同激活恢复。
+- **不可跨布局混用：**无根与有根 Gitea 布局不同，Gitea 与 Forgejo 的数据卷也不能仅靠替换容器镜像来互换。
+- **移除工作负载默认保留数据卷：**移除 `dev` 后，持久化数据卷默认留在磁盘上，除非你显式删除它们。
+
+## 验证
+
+通过[备份状态参考](/zh-Hans/stackkits/reference/cli/backup#stackkit-backup-status)检查仓库就绪状态与覆盖的数据卷。如果尚未配置 Kopia，请先阅读[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)。
+
+- 确认 `data.ready` 为 `true`，在信赖任何备份计划前先解决所有告警。
+- 在 `data.coverage` 中确认 Gitea **同时**包含 `gitea/data` 与 `gitea/config`（Forgejo 包含 `forgejo/data`），且 Kopia 仓库位于存放主数据的主机**之外**。
+
+<span id="recovery"></span>
+
+## 恢复
+
+请在**独立的测试套件**上使用一次性数据演练恢复——切勿在生产服务器上操作。遵循[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)：
+
+1. 在测试套件上创建名为 `restore-test` 的一次性私有仓库，推送一次提交并开启一条测试议题（同时覆盖 Git 对象与 SQLite 元数据），并在套件之外保留一份独立镜像克隆。
+2. 制作一次新的 Kopia 快照，然后关闭测试议题并推送第二次虚拟提交，确认这些新改动已生效。
+3. 先**暂存（Stage）**恢复以校验解包——在暂存期间，第二次提交与已关闭的议题仍应显示在运行中的服务里。
+4. 仅在测试套件上**激活（Activate）**已暂存的恢复（激活会替换该套件上所有被覆盖的卷，包括其他应用）。激活完成后重新登录，确认测试议题恢复为打开状态，通过 HTTPS 重新克隆 `restore-test`，并将提交和文件内容与你的独立副本核对。
+
+**验证范围：**[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)中的自动化生命周期测试尚未覆盖 `dev` 恢复（`not tested`）。一次演练仅证明你所测试的特定套件、版本与快照可以恢复。
+
+[Gitea 备份检查](/zh-Hans/guides/stackkits/use-cases/development/gitea#gt-backup) · [Forgejo 备份检查](/zh-Hans/guides/stackkits/use-cases/development/forgejo#fj-backup) · [备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/development/architecture) · [开发](/zh-Hans/guides/stackkits/use-cases/development)

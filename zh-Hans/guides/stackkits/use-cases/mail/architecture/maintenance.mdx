@@ -1,0 +1,35 @@
+---
+title: "维护"
+description: "区分目录测试版可用性与生命周期验证状态，分层定位邮件投递故障并规划安全升级或迁移。"
+sidebarTitle: "维护"
+icon: wrench
+---
+
+## 组件
+
+`mail`（Roundcube）与 `mail-server`（Stalwart）均在目录中以 `beta` 状态发布并可在 Standalone Compose 上直接应用，但在[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)中**自动化生命周期测试仍为 `not tested`**。请谨慎对待升级和域名迁移，每次变更前务必保留一份独立备份副本。
+
+### 按层级定位故障
+
+| 症状 | 首选检查层 | 安全处理方式 |
+| --- | --- | --- |
+| Roundcube 拒绝所有登录并提示尚未配置 | 所有者邮箱设置（`roundcube-mailbox`） | 完成所有者邮箱端点设置；切勿手动编辑容器内部文件 |
+| Roundcube 读信正常，但随后发信失败 | 外部服务商的 SMTP 主机、端口（`587`/`465`）、TLS 模式或应用密码 | 单独检查已保存的 SMTP 端点；保持 IMAP 和 DNS 不动 |
+| Stalwart 网页管理正常，但邮件应用提示 TLS 警告 | 端口 `443` 上的 Let’s Encrypt **TLS-ALPN-01** 证书订单 | 确认 `mail-server.<domain>` 的 A 记录指向该 Cloud 节点，并等待挂起订单完成 |
+| Stalwart 能收信，但外发邮件一直滞留队列 | 云/VPS 服务商对出站 TCP 端口 `25` 的封锁 | 联系服务商解封端口 `25`，或配置已验证的 TLS 出站中继（`587`/`465`）并更新 SPF |
+| 收件方服务商拒收或将 Stalwart 邮件判为垃圾邮件 | 反向 DNS（`PTR`）、`SPF`、`DKIM` 选择器与 `DMARC` 对齐 | 核对 IPv4 `PTR` 与 `mail-server.<domain>` 一致，并逐字核对 DNS 托管商处的每条 TXT 记录 |
+| Roundcube 设备配置 URL 返回 `404` | 所有者邮箱设置状态 | 运行所有者邮箱设置，确保持久化卷上存在 `mailbox.php` |
+
+### 升级与切换服务商
+
+- **升级之前：**确认存在一份新鲜的主机外 Kopia 快照（Roundcube 为 `roundcube-database` + `roundcube-mailbox`；Stalwart 为 `stalwart-data`），并复查[日常运维](/zh-Hans/stackkits/reference/day-2-operations)升级流程。
+- **更换指南绝不会迁移邮件：**启用或停用 `mail` 不会把邮件移出外部服务商，启用 `mail-server` 也不会自动导入既有邮箱。在测试邮箱双向收发验证通过之前，保持原有投递路径有效。
+- **安全替换端点：**重新运行 Roundcube 设置会原子替换存储的 IMAP/SMTP 服务器，若登录验证失败会自动回滚。重新运行 Stalwart 设置可不重启服务器即更新出站中继，且绝不会覆盖已有邮箱密码。
+
+## 验证
+
+每次更新或重启后，请按顺序逐层核验：首先检查网页路由健康状态（`mail.<domain>` 或 `mail-server.<domain>` 的 `/healthz/ready`），其次检查 IMAP 登录和文件夹可见性；对于 Stalwart，还需在恢复正常域名流量前确认队列健康且邮件 TLS 证书受信任。每次升级 StackKits 时请查阅[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)。
+
+[日常运维](/zh-Hans/stackkits/reference/day-2-operations) · [故障排查](/zh-Hans/guides/stackkits/troubleshooting) · [存储](/zh-Hans/guides/stackkits/use-cases/mail/architecture/storage)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/mail/architecture) · [邮件](/zh-Hans/guides/stackkits/use-cases/mail)

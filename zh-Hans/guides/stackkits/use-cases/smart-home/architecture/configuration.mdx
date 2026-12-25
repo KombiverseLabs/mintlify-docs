@@ -1,0 +1,41 @@
+---
+title: "配置"
+description: "在 StackSpec 中选择智能家居及可选桥接，审查执行计划并完成已验证的所有者设置。"
+sidebarTitle: "配置"
+icon: sliders
+---
+
+## 组件
+
+本流程在已验证的 [Basement Kit](/zh-Hans/stackkits/kits/basement-kit) 上通过 **Standalone Compose** 部署 **Home Assistant Container**。如果你更倾向于在 Proxmox VE 上运行专用 **Home Assistant OS** 虚拟机，请先阅读[在 Proxmox VE 上运行 kombify](/zh-Hans/guides/stackkits/proxmox) 和 [kombify 上的 Home Assistant](/zh-Hans/guides/stackkits/home-assistant-os)。
+
+| 阶段 | StackKits 的准备工作 | 预期结果 |
+| --- | --- | --- |
+| **1 · 选择** | 在 `stack-spec.yaml` 中记录 `smart-home`（`home-assistant` 或外部替代项）以及显式选定的附加组件 | 一项智能家居选择，包含预期主机、替代方案及可选开关（`kombify-notify`、`home-assistant-link`）。 |
+| **2 · 密钥保管** | 在本地生成加密密钥槽位（例如选中 Mosquitto 或 Zigbee2MQTT 时的 `mqtt-password`），不向 `stack-spec.yaml` 写入明文密码 | 返回本地保管确认；保管缺失或无效时立即失败停止。 |
+| **3 · 生成与规划** | 解析容器、Traefik 路由、Pocket ID `auth_oidc` 客户端（`stackkit-smart-home`）、只读基线配置挂载与持久化卷 | 仅含预期变更；现有存储路径与无关工作负载保持不变。 |
+| **4 · 应用并设置所有者** | StackKits 在各个引导级别都会部署 Home Assistant。在 `tailored` 或 `identity` 级别，它会使用私密文件 `.stackkit/setup/home-assistant-owner.json` 尝试设置或验证所有者。 | 核查 Pocket ID 绑定；在 `clean` 级别，由你亲自完成首次启动向导。 |
+| **5 · 验证** | 检查容器健康与 HTTPS 路由可达性 | 智能家居出现在 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 中，个人偏好设置直接在 Home Assistant 内完成。 |
+
+### 关键配置选择
+
+1. **选择工作负载：**使用批准的[添加使用场景](/zh-Hans/stackkits/reference/cli/use-cases#stackkit-use-cases-add)流程，或按[配置 StackSpec](/zh-Hans/guides/stackkits/configure-stack-spec) 编辑 `stack-spec.yaml`。除非明确需要 `home-assistant-existing`、`home-assistant-haos` 或 `home-assistant-imported`，否则先从单独的 `home-assistant` 开始。
+2. **保持既有实例完整：**如果将智能家居指向既有安装，保持其原有配置文件不变。如果既有的 `configuration.yaml` 未包含 `auth_oidc: !include stackkit-oidc.yaml`，设置会停止并报告，而不会覆盖你的 YAML。
+3. **显式添加可选桥接：**
+   - 仅当存在 MQTT 设备或 Zigbee2MQTT 时启用 `smart-home-mqtt`（`mosquitto`）。若需让 Mosquitto 在同一主机上加入 Home Assistant Container 的私密网络而不向局域网开放 `1883` 端口，设置 `workloads.smart-home-mqtt.settings.home-assistant-link: true`。
+   - 仅当你具备真实 USB Zigbee 适配器路径（`/dev/zigbee`）、MQTT 服务器与共享代理凭据保管时，才启用 `smart-home-zigbee`（`zigbee2mqtt`）。
+   - 仅当你需要为 ESP32/ESP8266 开发板编译固件时，才启用 `smart-home-esphome`（`esphome`）。
+4. **按需开启 Companion Feed 通知（`kombify-notify`）：**默认关闭。仅当你希望 Home Assistant 自动化通过 `notify.kombify` 向本地节点智能体发送简短文字通知时，设置 `workloads.smart-home.settings.kombify-notify: true`。
+5. **校验、生成密钥、生成并审查计划：**遵循[审查计划并应用](/zh-Hans/guides/stackkits/review-plan-and-apply)、[本地密钥设置](/zh-Hans/stackkits/reference/cli/secrets)和[日常运维](/zh-Hans/stackkits/reference/day-2-operations)。切勿在宿主机上直接编辑生成的 Compose 文件，也不要把密码或 `HOMEASSISTANT_TOKEN` 写入 `stack-spec.yaml` 或生成的 `.stackkit/` 文件。
+
+## 验证
+
+如果 `smart-home` 报告 `bootstrap_degraded`，服务器可能已可达但所有者设置尚未完成。请查看报错信息、保留现有所有者文件，并在排除原因后[重试智能家居设置](/zh-Hans/stackkits/reference/cli/retry-appsetup)。
+
+在新主机上应用前，请先完成[主机准备检查](/zh-Hans/stackkits/reference/cli/prepare)。应用并通过 [CLI 演练](/zh-Hans/guides/stackkits/cli-walkthrough)与[设置参考](/zh-Hans/stackkits/reference/cli/setup)验证 HTTP 可达后，从 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 打开**智能家居**并执行非致动的[虚拟开关测试](/zh-Hans/guides/stackkits/use-cases/smart-home/home-assistant#ha-open)。
+
+将你的配置与[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)及[操作系统兼容性](/zh-Hans/stackkits/reference/os-compatibility)对照：独立智能家居在当前规划版本上标注为 `unverified`，因此请手动核验每一步，而不要假定其已通过全生命周期认证。
+
+[网络](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/network) · [kombify 上的 Home Assistant](/zh-Hans/guides/stackkits/home-assistant-os) · [日常运维](/zh-Hans/stackkits/reference/day-2-operations)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture) · [智能家居](/zh-Hans/guides/stackkits/use-cases/smart-home)

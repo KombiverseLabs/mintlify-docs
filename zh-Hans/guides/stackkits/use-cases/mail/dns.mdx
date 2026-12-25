@@ -1,0 +1,53 @@
+---
+title: "DNS 与服务器要求"
+description: "决定是继续使用现有邮件服务商，还是为 Stalwart 承担专用 Cloud 节点、DNS 记录、反向 DNS 与出站中继。"
+sidebarTitle: "DNS"
+icon: globe
+keywords: ["DNS", "MX", "SPF", "DKIM", "DMARC", "PTR", "反向 DNS", "25 端口", "智能主机", "中继", "Cloud 节点"]
+---
+
+配合 [Roundcube](/zh-Hans/guides/stackkits/use-cases/mail/roundcube) 继续使用你现有的邮件服务商**无需修改 DNS、无需固定公网 IPv4，也无需开放邮件端口**。下方全部内容仅适用于你单独选配了带有 [Stalwart](/zh-Hans/guides/stackkits/use-cases/mail/stalwart) 的可选 `mail-server` 工作负载的情况。
+
+## 对比两种选择
+
+| 问题 | 继续使用现有服务商（`mail` / Roundcube） | 自建邮件服务器（`mail-server` / Stalwart） |
+| --- | --- | --- |
+| 运行在哪里？ | 家里的 Basement Kit 或 Cloud 节点 | 仅限专用 Cloud 节点；家庭节点会被拒绝 |
+| 能否与其他应用共享节点？ | 可以，与套件其他工作负载同节点运行 | 不可以；`mail-server` 要求独占节点（平台服务保留） |
+| 是否需要修改 DNS 或 MX？ | 不需要；StackKits 不会触碰任何 DNS | 你需在 DNS 服务商处发布 A、MX、SPF、DKIM、DMARC 及可选 SRV |
+| 服务器商要求 | 正常出站访问 IMAP/SMTP 即可 | 固定公网 IPv4（不接受纯 IPv6）、匹配的 PTR 记录、放行 TCP 25、465、587、993、4190、443 |
+| 外发信誉维护 | 由外部邮件服务商负责 | 通过 25 端口直发 SMTP（若未封锁），或使用你自己的已验证 TLS 中继 |
+| 谁保管权威邮件数据？ | 你的外部服务商 | 专用节点上 Stalwart 的 `stalwart-data` RocksDB 卷 |
+
+## Stalwart 的服务器商要求
+
+启用 `mail-server` 之前，先确认以下四项服务器商条件：
+
+1. **专用 Cloud 节点，绝非家庭套件。**家庭套件经由外部访问网络出站发布路由，因此家庭服务器无法在自己的固定公网 IPv4 上担任直连入站 MX 主机，也不具备路由器级的 TLS-ALPN-01 透传能力。
+2. **固定公网 IPv4 地址。**如果邮件主机名缺少公网 IPv4 `A` 记录，设置会直接拒绝，因为纯 IPv6 邮件主机会丢失来自纯 IPv4 发件方的邮件。
+3. **反向 DNS（PTR）控制权。**你的 VPS 或云服务商必须允许将节点 IPv4 的 PTR 记录指向 `mail-server.<domain>`。在 kombify 托管的 IONOS Cloud 邮件节点上，Homelab 会自动预配预留 IPv4、通过 IONOS DNS 反向记录 API 设置 PTR 记录并配置网卡防火墙规则。
+4. **出站 25 端口策略。**许多云服务商默认在新节点上封锁出站 25 端口，直到你提出解封申请——托管 IONOS Cloud 节点的出站 25 端口放行也仍需实时确认。如果 25 端口保持封锁，请在 587 端口（`starttls`）或 465 端口（`ssl`）配置 **TLS 出站中继（智能主机）**。Stalwart 要求中继具备受信任 TLS 证书且绝不降级为明文。
+
+## 由你自行发布的 DNS 记录
+
+StackKits **绝不编辑你的 DNS 区域**。经所有者批准的域名设置操作会打印你域名的精确记录，供你按顺序复核并发布：
+
+| 记录 | 设置位置 | 用途 |
+| --- | --- | --- |
+| `A`（`mail-server.<domain>`） | DNS 服务商（最先设置，运行设置操作之前） | 将邮件主机映射到节点的固定公网 IPv4，使设置和 Let’s Encrypt TLS-ALPN-01 顺利通过 |
+| `PTR`（节点固定 IPv4） | 服务器 / VPS 服务商 | 将 IPv4 反向映射回 `mail-server.<domain>`，以便收件服务器接收你的邮件 |
+| `MX`（`<domain>`） | DNS 服务商（在邮箱和证书验证之后） | 将发往该域名的入站邮件路由至 `mail-server.<domain>` |
+| `SPF`（域名与邮件主机的 `TXT`） | DNS 服务商 | 列出授权发件源；如经智能主机发送，需包含中继服务商的 SPF 机制 |
+| `DKIM`（每个打印选择器的 `TXT`） | DNS 服务商 | 发布 Stalwart 生成的 Ed25519 与 RSA 签名公钥 |
+| `DMARC`（`_dmarc.<domain>` 的 `TXT`） | DNS 服务商 | 指示收件方如何验证对齐关系以及如何处理校验失败的邮件 |
+| `SRV`（IMAPS、submission、submissions） | DNS 服务商（可选） | 帮助邮件应用自动发现加密端口 |
+
+## 安全切流顺序
+
+在满足以下全部条件之前，切勿将活跃域名的 `MX` 记录指向 Stalwart：
+
+1. `A` 记录、反向 DNS（`PTR`）、`SPF`、`DKIM` 与 `DMARC` 记录均已生效。
+2. Stalwart 报告 `mail-server.<domain>` 已获得受信任的 Let’s Encrypt 证书。
+3. 你已先在一次性或测试域名上测试过 `stalwart-data` 的 [Kopia 备份](/zh-Hans/guides/stackkits/use-cases/mail/architecture/storage)，并完成了一次手动双向测试邮件验证。
+
+[Stalwart 指南](/zh-Hans/guides/stackkits/use-cases/mail/stalwart#st-dns) · [网络详情](/zh-Hans/guides/stackkits/use-cases/mail/architecture/network) · [邮件概览](/zh-Hans/guides/stackkits/use-cases/mail)

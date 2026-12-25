@@ -1,0 +1,29 @@
+---
+title: "维护"
+description: "在升级前后检查健康状态、了解迁移限制，并排查常见的 Cloudreve 与 Paperless-ngx 故障现象。"
+sidebarTitle: "维护"
+icon: wrench
+---
+
+## 组件
+
+在升级 StackKits 或应用镜像之前，请先记录已安装的 CLI 版本、数据卷上的可用磁盘空间、最新的成功 Kopia 快照及其卷覆盖范围。将你的套件与[应用兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)进行核对，并在 Cloudreve 中挑选一个旧文件（若安装了 Paperless-ngx，也挑选一份已归档 PDF）用于升级后复检。
+
+| 你看到的现象 | 首先检查什么 | 需要保持不变的内容 |
+| --- | --- | --- |
+| Node Hub 能打开，但文件或文档打不开 | [主机名路由与 TLS 证书](/zh-Hans/guides/stackkits/use-cases/documents-and-files/architecture/network)，随后检查容器健康状态 | 排查期间保持现有主机名和卷挂载不变。 |
+| Cloudreve 能打开，但上传失败 | `cloudreve-data` 可用空间以及 Cloudreve 中的用户配额 | 保留上传设备上的本地副本。 |
+| Cloudreve 共享链接拒绝其他用户访问 | [访问规则](/zh-Hans/guides/stackkits/use-cases/documents-and-files/architecture/access)——StackKits 在 `4.18.0` 上清除了非管理员的 `ShareDownload` 权限 | 不要盲目放宽分组权限；请使用按成员划分的独立账号或对比替代方案。 |
+| Paperless-ngx 能打开，但新 PDF 一直卡在队列中 | [Valkey 代理与主机内存](/zh-Hans/guides/stackkits/use-cases/documents-and-files/architecture/runtime) | 保留上传的原始文件，不要删除 `paperless-consume` 或 `paperless-media`。 |
+| Paperless-ngx 的 Pocket ID 登录失败 | Pocket ID 可达性、HTTPS 源站以及回调路径 | 仅在恢复诊断时使用托管的本地 `owner` 应急账号。 |
+| 移动卷后文件消失 | 挂载路径与[存储覆盖范围](/zh-Hans/guides/stackkits/use-cases/documents-and-files/architecture/storage) | 立即停止写入——新创建的空卷可能会掩盖未挂载的磁盘。 |
+
+## 验证
+
+1. 运行 `stackkit version` 记录已安装的 CLI 版本，再运行 `stackkit status --http --json` 确认容器与路由健康状态。
+2. 在 Cloudreve 中下载之前选定的旧文件，并上传一个小测试文件；如果 Paperless-ngx 正在运行，请搜索一份较早的已归档 PDF，并验证新上传的测试 PDF 能完成 OCR。
+3. 如果旧文件缺失或出现数据库错误，请暂停后续升级并保持最近一次已知正常的快照完整无损。重新安装旧版本镜像无法自动回滚 SQLite 或 PostgreSQL 的数据库结构迁移。
+
+[日常运维](/zh-Hans/stackkits/reference/day-2-operations) · [演练恢复](/zh-Hans/guides/stackkits/use-cases/documents-and-files/architecture/storage#recovery)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/documents-and-files/architecture) · [文件](/zh-Hans/guides/stackkits/use-cases/documents-and-files)

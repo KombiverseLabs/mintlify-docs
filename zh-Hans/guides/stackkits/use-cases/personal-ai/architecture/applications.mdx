@@ -1,0 +1,51 @@
+---
+title: "应用"
+description: "对比 StackKits 中为私有 AI 声明的 Open WebUI、AnythingLLM、Ollama 以及可选主机附加组件。"
+sidebarTitle: "应用"
+icon: cubes
+---
+
+<div className="uc not-prose">
+<div className="pt-choices">
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/open-webui"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg><span><strong>Open WebUI</strong><small>默认对话（<code>private-ai</code>）</small></span></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/anythingllm"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20 M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></svg><span><strong>AnythingLLM</strong><small>替代方案（<code>anythingllm</code>）</small></span></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>Ollama</strong><small>共享本地模型引擎</small></span></a>
+</div>
+</div>
+
+## 组件
+
+启用 `ai` 工作负载默认选择 **`private-ai`（Open WebUI + Ollama）**，也可以在同一条 `ai.<domain>` 路由上改选 **`anythingllm`（AnythingLLM + Ollama）**。两种方案在 Standalone Compose 上均处于 `可用，尚未完成生命周期验证` 状态（[兼容性表](/zh-Hans/stackkits/reference/application-delivery-compatibility)）。
+
+| 应用 | 选择与模块 | 数据卷 | 核心优势与限制 |
+| --- | --- | --- | --- |
+| **Open WebUI**（`v0.11.3`） | 默认 `ai=private-ai`（`stackkits-private-ai-runtime`） | `open-webui-data`（`/app/backend/data`） | 浏览器优先对话界面；关闭公开注册；开启离线模式；支持可选出站 `kombify-ai-connector` 以及 `ai-documents` 附加组件（Tika/Docling）。 |
+| **AnythingLLM**（`1.16.2`） | 替代项 `ai=anythingllm`（`stackkits-anythingllm-runtime`） | `anythingllm-storage`（`/app/server/storage`） | 基于工作区的对话，内置文档解析与 LanceDB RAG；单用户密码模式；关闭遥测；不使用 `ai-documents` 或 `ai-connect`。 |
+| **Ollama**（`0.34.0`） | 两种 `ai` 方案共用的内部推理引擎 | `ollama-models`（`/root/.ollama`，排除在备份外） | 在 CPU 或实验性 NVIDIA/AMD GPU 上本地运行模型；仅限内部端口 `11434`；出站网络仅用于显式拉取模型。 |
+
+### 可选主机附加组件
+
+以下附加组件仅在显式选择后运行在你自己的主机上，均不会暴露 kombify 内部 AI 服务，也不会附带托管提供商权限。启用任何附加组件前，请先在[已发布应用目录](/zh-Hans/stackkits/reference/application-catalog#私有-ai)中核对凭据、硬件与权限。
+
+| 附加组件 | 选择与模块 | 角色与范围 | 路由与限制 |
+| --- | --- | --- | --- |
+| `ai-search` | **SearXNG**（`stackkits-searxng-runtime`） | 面向 Open WebUI / AnythingLLM 的私有元搜索 | 默认仅内部（无初始路由，`:8080`）；触发时会向外发送搜索查询。 |
+| `ai-documents` | **Apache Tika**（`stackkits-tika-runtime`，默认）或 **Docling**（`stackkits-docling-runtime`） | 文档文本提取（Tika，无 OCR）或版面/表格/OCR 转换（Docling，最高 6 GiB 内存） | 默认仅内部（无初始路由）；仅搭配 Open WebUI 使用（AnythingLLM 自带文档解析）。 |
+| `ai-vectors` | **Qdrant**（`stackkits-qdrant-runtime`） | 面向 Open WebUI 或 AnythingLLM 的持久化外部向量库（`qdrant-storage`，纳入备份） | 默认仅内部（无初始路由，`:6333`），受保管密钥 `api-key` 保护，无出站访问。 |
+| `ai-gateway` | **LiteLLM**（`stackkits-litellm-runtime`） | 面向本地 Ollama 模型的 OpenAI 兼容路由器，受保管主密钥保护 | 已路由（`:4000`，仅限 local/remote-private）；无数据库，关闭管理界面，无出站访问。 |
+| `ai-image-video` | **ComfyUI**（`stackkits-comfyui-runtime`） | 在 CPU、NVIDIA GPU 或可选外部提供商上运行工作流；容器内存上限 28 GiB | 已路由（`:8188`）；默认禁用自定义节点与外部 API 节点；启用外部 API 节点需显式选择并使用自己的 Comfy.org 账号。 |
+| `ai-assistant` | **Hermes Agent**（`stackkits-hermes-runtime`） | 基于本地 Ollama 的个人助手，带持久记忆与所有者授予的技能 | 已路由（`:9119`，位于套件登录后的私密面板）；需显式审查工具集授权。 |
+| `ai-harness` | **OpenHands**（`stackkits-openhands-runtime`） | 在 gVisor 隔离容器中基于本地 Ollama 运行的编程/任务智能体 | 已路由（`:8000`）；无宿主机 Docker 套接字；最高 6 GiB 内存。 |
+| `ai-control-plane` | **Paperclip**（`stackkits-paperclip-runtime`） | 基于 gVisor 与 PostgreSQL 17 的智能体控制平面（任务、审批、预算） | 已路由（`:3100`）；无宿主机 Docker 套接字，无出站访问，独立登录。 |
+
+### 未纳入可用服务端声明的项目
+
+可选的 **`ai-speech`（kombify SpeechKit）** 服务端条目（`stackkits-speechkit-runtime`）目前背后仍是未发布的占位镜像（`v0.0.0-placeholder`），因此即使模块契约已存在，也不计入可用服务端能力。独立发布的 [SpeechKit 客户端](/zh-Hans/speechkit/overview) 不受影响。
+
+## 验证
+
+在 `private-ai` 与 `anythingllm` 之间切换之前，请先导出你想保留的任何对话或文档。切换聊天替代方案会完整保留 `ollama-models`，但绝不会在 Open WebUI 与 AnythingLLM 之间迁移对话或工作区。
+
+[用例目录](/zh-Hans/stackkits/reference/use-case-catalog) · [应用目录](/zh-Hans/stackkits/reference/application-catalog#私有-ai) · [应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture) · [私有 AI](/zh-Hans/guides/stackkits/use-cases/personal-ai)

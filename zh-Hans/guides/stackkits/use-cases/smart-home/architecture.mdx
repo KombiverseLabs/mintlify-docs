@@ -1,0 +1,47 @@
+---
+title: "技术"
+description: "浏览器、Home Assistant Companion 应用、Traefik、Pocket ID、Home Assistant Container 以及可选本地桥接如何协同工作。"
+sidebarTitle: "技术"
+icon: layer-group
+---
+
+![使用 Standalone Compose 在 Basement Kit 上部署智能家居：浏览器与 Home Assistant Companion 应用通过 HTTPS 连接 L2 层带 Access Gate、TinyAuth 和 Pocket ID OIDC 的 Traefik；内部 8123 端口连接由挂载在 /config 的 home-assistant-config 卷支撑的 L3 层 Home Assistant Container；可选 L3 附加组件 Mosquitto、Zigbee2MQTT 与 ESPHome 除非显式选择否则保持关闭；HAOS、已有及导入实例运行在此容器栈之外并保有各自绑定的地址。](/images/guides/smart-home/smart-home-deployment.svg)
+
+## 部署
+
+- **容器栈之外：**从 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 打开的网页浏览器与官方 Home Assistant Companion 手机应用通过 HTTPS 连接。如果你选择 **Home Assistant OS**、**已有实例**或**导入的专用设备**而非容器版，该实例会运行在自己的外部主机与绑定地址上，而非位于此容器路由之后。
+- **L2 · 套件边缘与身份：**[Traefik](/zh-Hans/stackkits/apps/traefik) 为 `smart-home.<domain>`（以及选中时的可选 `smart-home-zigbee.<domain>` 与 `smart-home-esphome.<domain>`）终结 HTTPS（`TLS 1.2+`），强制执行 Access Gate 与 [TinyAuth](/zh-Hans/stackkits/apps/tinyauth) 转发认证，并与 [Pocket ID](/zh-Hans/stackkits/apps/pocketid) 协作提供内置 `auth_oidc` 登录，同时保留 Home Assistant 本地登录。
+- **L3 · 智能家居应用：**单个 **Home Assistant Container**（`home-assistant`）监听内部端口 `8123`，提供网页界面、REST API（`/api`）、WebSocket API（`/api/websocket`）以及产品自有原生 MCP 服务器（`/api/mcp`，需在 Home Assistant 内部显式启用）。
+- **可选 L3 本地桥接（默认关闭）：** **Eclipse Mosquitto**（`1883` 端口私密 MQTT）、**Zigbee2MQTT**（USB 协调器 `/dev/zigbee`，`8080` 端口前端）与 **ESPHome**（`6052` 端口固件面板）均为独立的可选工作负载。
+- **L1 · 家庭服务器存储与保管：**挂载在 `/config` 的持久化 Docker 卷 `home-assistant-config`（含配置、SQLite 记录器、实体注册表与自动化，由 Kopia 通过静默停机钩子快照），运行在仅绑定回环地址的隔离 Docker 网络中，外加位于 `.stackkit/setup/` 下仅限所有者的本地设置保管。
+
+| 如果你想…… | 变化说明 |
+| --- | --- |
+| [对比安装方式](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/applications) | 容器版运行在你的 Basement Kit 上，不含 Supervisor；HAOS、已有及导入实例仍归外部所有者管理。 |
+| [规划主机容量或附加组件](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/runtime) | 默认仅运行 Home Assistant；Mosquitto、Zigbee2MQTT 和 ESPHome 会增加独立容器与硬件需求。 |
+| [配置并应用智能家居](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/configuration) | 审查 StackSpec、可选的 `home-assistant-link` 与 `kombify-notify`，并遵循批准的规划/应用流程。 |
+| [核对仪表盘卡片与隐私](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/dashboard) | 安防卡片严格只读状态，人员实体不进入房间地图，摄像头优先使用家庭局域网传输。 |
+| [保护配置与桥接服务](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/storage) | 确认 `/config` 及任何附加组件卷已在主机外备份，并仅在隔离环境中测试恢复。 |
+
+## 组件
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/smart-home/marks/home-assistant.svg" alt="" width="40" height="40" /><span><strong>应用</strong><small>容器版、已有、HAOS、导入与附加组件</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>运行时</strong><small>容器、附加组件连接与规格规划</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>配置</strong><small>StackSpec、附加组件开关与设置</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/network"><img noZoom className="uc-logo uc-traefik" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>网络</strong><small>HTTPS 路由、内部 MQTT 与通知桥接</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>访问</strong><small>TinyAuth、Pocket ID OIDC 与会话限制</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>智能体</strong><small>StackKits MCP、原生 /api/mcp 与审批</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>客户端</strong><small>官方应用、浏览器与 kombify 入口</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>仪表盘</strong><small>家庭卡片、隐私规则与 Home Graph</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>存储</strong><small>数据卷、外部保管与隔离恢复</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>维护</strong><small>更新、故障排查与切流规则</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## 验证
+
+在家庭 Wi-Fi 下用两个浏览器打开 Home Assistant，切换一个不绑定任何物理设备的无害虚拟[开关辅助实体](/zh-Hans/guides/stackkits/use-cases/smart-home/home-assistant#ha-open)，确认刷新后状态保持不变且未触碰真实硬件。[请单独在隔离环境测试备份与恢复](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/storage#recovery)。
+
+[智能家居](/zh-Hans/guides/stackkits/use-cases/smart-home)

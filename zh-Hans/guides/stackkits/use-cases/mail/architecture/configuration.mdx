@@ -1,0 +1,34 @@
+---
+title: "配置"
+description: "在 StackSpec 中独立启用 mail 或 mail-server，生成保管密钥，并在不保存密码的情况下运行所有者批准的设置操作。"
+sidebarTitle: "配置"
+icon: sliders
+---
+
+## 组件
+
+启用邮件分为两个清晰阶段：首先在 [StackSpec](/zh-Hans/guides/stackkits/configure-stack-spec) 中选择工作负载（`mail`、`mail-server` 或两者）并[审查生成的计划](/zh-Hans/guides/stackkits/review-plan-and-apply)；然后使用私密、仅所有者可读的凭据文件为该工作负载执行经所有者批准的设置操作。
+
+| 阶段 | 私有邮件（`mail` / Roundcube） | 自有邮件服务器（`mail-server` / Stalwart） |
+| --- | --- | --- |
+| StackSpec 工作负载 | `mail`（默认替代项 `roundcube`） | `mail-server`（默认替代项 `stalwart`；仅限 Cloud Kit） |
+| 保管密钥槽位 | `session-key`（运行时派生 Roundcube 的 24 位会话加密密钥） | `admin-password`（用于初始种子配置和 JMAP 管理 API 的兜底恢复管理员） |
+| 私密所有者配置输入 | IMAP 与 SMTP 主机、端口、`ssl` 或 `starttls` 安全模式、邮箱用户名与密码 | 域名、首个邮箱本地名、邮箱密码（12 位及以上）、可选 TLS 中继（主机、端口、`starttls` 或 `ssl`、用户名、密码）、可选 `requestCertificate: false` |
+| 设置操作保存的内容 | 仅在 `roundcube-mailbox` 上保存 IMAP/SMTP 服务器 URI——**绝不保存密码** | 在 Stalwart 内创建域名、Ed25519 与 RSA DKIM 密钥、首个邮箱及掩码中继——StackKits 绝不记录或持久化密码 |
+| 设置操作验证的内容 | 通过 Roundcube 自身登录表单完成登录并登出；失败时恢复先前端点 | 在本地验证 `993` 端口 IMAPS 登录与 `587` 端口 `EHLO`/`STARTTLS`/`AUTH`，打印全部 DNS 记录，并申请 Let’s Encrypt TLS-ALPN-01 证书 |
+| 设置期间发送的邮件 | **无** | **无** |
+
+### 重要配置规则
+
+- **非标准端口必须显式指定 TLS 安全模式：**Roundcube 设置仅在标准注册端口上自动采用默认 TLS 模式（IMAP `993` 为 `ssl`、`143` 为 `starttls`；SMTP `465` 为 `ssl`、`587` 为 `starttls`），任何其他端口都必须明确写明 `"ssl"` 或 `"starttls"`。
+- **登录页不提供自由填写服务器地址：**在所有者设置写入邮箱端点文件之前，Roundcube 会拒绝所有登录并提示访客，绝不允许任何人将网页邮箱容器指向任意邮件服务器。
+- **安全的重复执行与中继更新：**重新运行 Roundcube 设置会原子替换存储的 IMAP/SMTP 端点。重新运行 Stalwart 设置是幂等的——它会复用并重新验证现有域名和邮箱而不更改密码，且应用新的中继配置时无需重启服务。
+- **目录设置与可执行状态：**目录会记录摘要性配置（`hosting`、`mail-domain`）以表达规划意图，而实际可执行部署由选择 `mail` 和/或 `mail-server` 工作负载并执行 [CLI 设置参考](/zh-Hans/stackkits/reference/cli/setup)中对应的设置操作控制。
+
+## 验证
+
+应用前请审查生成的计划，确认预期工作负载（`mail` 还是 `mail-server`）、目标节点（`mail-server` 需独占 Cloud 节点）、保管密钥槽位与发布端口。经所有者批准的设置完成后，确认输出显示登录验证通过（Stalwart 还会打印 DNS 记录）且发送了零封真实邮件。
+
+[配置 StackSpec](/zh-Hans/guides/stackkits/configure-stack-spec) · [审查计划并应用](/zh-Hans/guides/stackkits/review-plan-and-apply) · [CLI 设置参考](/zh-Hans/stackkits/reference/cli/setup)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/mail/architecture) · [邮件](/zh-Hans/guides/stackkits/use-cases/mail)

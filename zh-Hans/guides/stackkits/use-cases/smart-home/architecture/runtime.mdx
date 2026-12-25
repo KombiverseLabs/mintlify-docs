@@ -1,0 +1,42 @@
+---
+title: "运行时"
+description: "了解 Home Assistant Container 依赖、可选附加组件边界、外部专用设备归属以及主机规格规划。"
+sidebarTitle: "运行时"
+icon: server
+---
+
+## 组件
+
+在 **Standalone Compose** 上，**Home Assistant Container** 作为单个常驻容器运行，在 `/config` 内部使用内置 SQLite 记录器——无需额外的数据库或缓存容器。可选附加组件（**Eclipse Mosquitto**、**Zigbee2MQTT** 和 **ESPHome**）仅在显式选择时部署。
+
+![Home Assistant Container 携持久化 /config 卷独立运行。可选附加组件彼此分离：Mosquitto 仅在启用 home-assistant-link 时加入 Home Assistant 私密网络；Zigbee2MQTT 依赖 /dev/zigbee 真实 USB 棒、MQTT 代理与共享密钥保管；ESPHome 独立运行以编译 ESP32 与 ESP8266 固件。](/images/guides/smart-home/smart-home-bridges.svg)
+
+| 服务 | 运行条件 | 健康检查与存储 | 失败时优先排查 |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | 当 `smart-home` 使用默认 `home-assistant` 时始终运行 | 内部端口 `8123` 上的 HTTP `/`；持久化 `/config`（`home-assistant-config`） | 重启前先检查 Traefik 路由、`/config` 挂载和剩余磁盘空间。 |
+| **Eclipse Mosquitto** | 仅当选中 `smart-home-mqtt` 时 | 内部 HTTP systree 探针（`:8080`）+ 认证 MQTT（`:1883`）；`/mosquitto/data` | 如 HA 无法连接，检查 `mqtt-password` 节点密钥保管与 `home-assistant-link`。 |
+| **Zigbee2MQTT** | 仅当选中 `smart-home-zigbee` 时 | 内部端口 `8080` 上的 HTTP `/`；`/app/data` | 确认物理 USB 适配器路径（`/dev/zigbee`）、MQTT 代理可达性与共享代理密钥。 |
+| **ESPHome** | 仅当选中 `smart-home-esphome` 时 | 内部端口 `6052` 上的 HTTP `/`；`/config`（`esphome-config`） | 编译固件时内存和 CPU 会冲高，构建失败时请检查可用内存。 |
+| **HAOS / 既有 / 导入实例** | 选择外部替代项时 | 契约检查（`home-assistant-instance`）；客机/主机归外部管理 | 直接在外部设备或 Proxmox 主机排查；StackKits 不管理其客机运行时。 |
+
+### 容量与资源占用
+
+Home Assistant 是常驻活跃型工作负载，请为套件核心服务加上所选桥接预留充足主机余量：
+
+| 组件 | 声明的容器预留 / 上限 | 算力配置档 | 说明 |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | 预留 512 MiB · 上限 2 GiB | `low`、`standard`、`high` | 在 2 核受限主机上添加大型历史记录或集成前，实测空闲基线约 420–440 MiB 内存。 |
+| **Eclipse Mosquitto** | 预留 32 MiB · 上限 128 MiB | `low`、`standard`、`high` | 轻量代理；持久化文件在优雅重启期间保留 retained 消息。 |
+| **Zigbee2MQTT** | 预留 128 MiB · 上限 512 MiB | `standard`、`high` | 需要将宿主机真实 USB 串口设备直通给工作负载。 |
+| **ESPHome** | 预留 256 MiB · 上限 2 GiB | `standard`、`high` | 为 ESP32/ESP8266 开发板编译固件期间会出现内存峰值。 |
+| **Home Assistant OS 虚拟机** | 专用设备客机（最低 2 CPU 核、4 GiB 内存、32 GiB 磁盘） | `standard` | 由外部预配所有者规划和托管（参见 [kombify 上的 Home Assistant](/zh-Hans/guides/stackkits/home-assistant-os)）。 |
+
+由于 `low` 配置档主机内存紧张，请将额外桥接（`zigbee2mqtt`、`esphome`）与重型集成放在 `standard` 或 `high` 主机上。
+
+## 验证
+
+使用批准的[状态参考](/zh-Hans/stackkits/reference/cli/status)与 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 检查容器和路由状态。计划重启后，使用无害虚拟[开关辅助实体](/zh-Hans/guides/stackkits/use-cases/smart-home/home-assistant#ha-open)确认状态保留，而不要拿物理硬件做测试。对于 Mosquitto，请单独验证认证发布/订阅及匿名拒绝——仅 HTTP 健康探针通过并不能证明 MQTT 投递正常。
+
+[应用](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/applications) · [操作系统兼容性](/zh-Hans/stackkits/reference/os-compatibility)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture) · [智能家居](/zh-Hans/guides/stackkits/use-cases/smart-home)

@@ -1,0 +1,30 @@
+---
+title: "运行时"
+description: "规划主机规格，对比 Roundcube 与 Stalwart 的容器占用，并了解 Stalwart 的独占 Cloud 节点要求。"
+sidebarTitle: "运行时"
+icon: server
+---
+
+## 组件
+
+两个可执行的邮件工作负载均通过 Standalone Compose（`beta`，可应用，生命周期尚未验证）以单容器服务运行，并覆盖全部三个算力档位（`low`、`standard` 和 `high`）。两者在不同档位下容器资源预留不变；`high` 档位也不会自动添加邮件服务器。
+
+| 工作负载与模块 | 容器运行时与存储 | 内存预留 / 上限 | 主机底线（`low` / `standard` 与 `high`） | 节点放置规则 |
+| --- | --- | --- | --- | --- |
+| `mail` · `stackkits-roundcube-runtime` | Roundcube Apache + 本地 SQLite 数据库 | `128 MiB` / `256 MiB` | 2 核、2 GB 内存、10 GB 磁盘（`low`）；2 核、4 GB 内存、20 GB 磁盘（`standard`、`high`） | 共享 Basement 或 Cloud 节点 |
+| `mail-server` · `stackkits-stalwart-runtime` | 单一 Rust Stalwart 二进制 + 嵌入式 RocksDB | `512 MiB` / `1 GiB` | 2 核、2 GB 内存、10 GB 磁盘（`low`）；2 核、4 GB 内存、20 GB 磁盘（`standard`、`high`） | **独占 Cloud 节点**；不得混布其他应用工作负载；拒绝家庭节点 |
+
+### 启动、健康检查与安全加固
+
+- **Roundcube（位于 `mail-internal` 的 `roundcube`）：**通过受治理入口脚本启动，经环境变量挂载保管密钥派生的会话加密密钥，在内部 HTTP 端口 `80` 上提供 `/` 健康检查，启用 `noNewPrivileges` 与 `capDrop: ALL`，并在两次浏览器请求之间保持空闲。
+- **Stalwart（位于 `mail-server-internal` 的 `stalwart`）：**在 `/etc/stalwart/config.json` 写入轻量 RocksDB 指针，加载保管持有的兜底管理员密钥（`admin-password`），首次启动时通过本地 JMAP 管理 API 初始化标准输出追踪与 TCP `587` 提交监听，并在内部端口 `8080` 的 `/healthz/ready` 提供 HTTP 就绪探针。它启用 `noNewPrivileges` 与 `capDrop: ALL`，并预留 `512 MiB` 内存用于 RocksDB 缓存与内置垃圾邮件过滤。
+- **Stalwart 的独占节点约定：**多节点 Cloud Kit 中的专用工作节点——或唯一应用工作负载就是 `mail-server` 的单节点 Cloud Kit——均满足独占节点规则。核心平台服务（边缘路由、监控、备份）可保留在该节点，其余应用工作负载必须放到独立节点上。
+- **为什么 mailcow 需要大得多的内存：**尽管仅作目录记录（不可执行），mailcow 的多容器架构（Nginx、Postfix、Dovecot、Rspamd、SOGo、PHP-FPM、MariaDB 与 Redis）主机内存底线为 6 GB，而 Stalwart 仅预留 `512 MiB`。
+
+## 验证
+
+在运行所有者邮箱或域名设置前，先确认容器报告健康：Roundcube 必须在内部 `/` 探针返回 HTTP `200`，Stalwart 必须在独占 Cloud 节点的 `/healthz/ready`（端口 `8080`）返回就绪，且节点剩余磁盘空间足以容纳预期邮箱增长与 Kopia 快照。请通过[日常运维](/zh-Hans/stackkits/reference/day-2-operations)流程查看主机状态。
+
+[配置](/zh-Hans/guides/stackkits/use-cases/mail/architecture/configuration) · [网络](/zh-Hans/guides/stackkits/use-cases/mail/architecture/network)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/mail/architecture) · [邮件](/zh-Hans/guides/stackkits/use-cases/mail)

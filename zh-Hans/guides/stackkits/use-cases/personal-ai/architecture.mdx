@@ -1,0 +1,43 @@
+---
+title: "技术"
+description: "浏览器如何访问 Linux Docker 主机上的 Open WebUI 或 AnythingLLM、二者如何共享内部 Ollama 以及数据持久化位置。"
+sidebarTitle: "技术"
+icon: layer-group
+---
+
+![浏览器通过 HTTPS 连接 Linux Docker 主机上由 Access Gate 与 TinyAuth 防护的 Traefik。Traefik 将 ai.example.org 转发至 8080 端口的默认 Open WebUI 或 3001 端口的替代方案 AnythingLLM。二者均在 private-ai-internal 网络内访问 11434 端口的共享内部 Ollama 容器，且不向宿主机暴露 Ollama 端口。对话与工作区卷作为 Kopia 的已声明备份源，而 ollama-models 排除在备份之外。private-ai 上可选的纯出站 kombify AI 连接器向外拨号至 kombify AI 且不开放入站端口；可选附加组件需单独选择。](/images/guides/personal-ai/ai-deployment.svg)
+
+## 部署
+
+家庭网络上的浏览器通过 HTTPS 连接到 Linux Docker 主机上的 **Traefik**。**Access Gate** 与 **TinyAuth** 负责防护局域网浏览器路由，随后由 Traefik 将流量转发至内部服务：
+
+- **默认 `private-ai` 方案（实线框）：**Traefik 将 `ai.<domain>` 转发到内部端口 `8080` 上的 **Open WebUI `v0.11.3`**。聊天记录与设置持久化在 `open-webui-data`（`/app/backend/data`，已声明备份源）。
+- **替代 `anythingllm` 方案（虚线框）：**选择 `ai=anythingllm` 会在 `ai.<domain>` 上用内部端口 `3001` 的 **AnythingLLM `1.16.2`** 替代 Open WebUI。工作区、解析后的文件与 LanceDB 索引持久化在 `anythingllm-storage`（`/app/server/storage`，已声明备份源）。
+- **共享内部推理运行时：**两种方案均通过私密网络 `private-ai-internal` 连接内部端口 `11434` 上的 **Ollama `0.34.0`**。Ollama 不发布任何宿主机端口，仅在用户请求拉取模型时使用出站网络。模型权重保存在 `ollama-models`（`/root/.ollama`），该卷排除在备份之外。
+- **可选出站连接器与附加组件（虚线框）：**在 `private-ai` 上，可选的 `kombify-ai-connector`（`cloudflared`）在不开放任何入站端口的前提下建立通往 kombify AI 的纯出站隧道。独立可选附加组件（SearXNG、Apache Tika、Docling、Qdrant、LiteLLM、ComfyUI、Hermes Agent、OpenHands、Paperclip）仅在显式选择后运行在你的主机上。
+- **套件与主机底座（L1 与 L2）：**Linux Docker 主机上的 Standalone Compose 至少需要 4 CPU 核心、12 GiB 内存与 40 GiB 磁盘（`standard` 或 `high` 配置档；排除 `low`）。**Kopia** 按备份策略覆盖已声明的对话/工作区卷；自动化 AI 生命周期验证尚待完成。
+
+在 Open WebUI 与 AnythingLLM 之间切换会保留 `ollama-models`，但绝不会在两款应用间迁移聊天记录或工作区。
+
+## 组件
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/applications"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /></svg><span><strong>应用</strong><small>Open WebUI、AnythingLLM、Ollama 与可选附加组件</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>运行时</strong><small>容器、内存限制与 GPU 配置档</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>配置</strong><small>StackSpec 选择、密钥与部署流程</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>网络</strong><small>HTTPS 路由、内部 Ollama 与出站隧道</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>访问</strong><small>所有者保管、登录与权限撤销</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>智能体</strong><small>MCP 状态、连接器范围与智能体附加组件</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>客户端</strong><small>浏览器访问与上游下载</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>仪表盘</strong><small>Cloud 卡片、预算与 Companion 工具栏</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>存储</strong><small>拆分卷、备份覆盖与限制</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>维护</strong><small>升级、迁移限制与故障排查</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## 验证
+
+在浏览器中打开 `ai.<domain>`，以所有者身份登录，确认一个显式下载的小型模型能够回复一条无害提示词，并刷新页面确认对话已持久化。这用于验证运行中的容器；[请单独查阅备份与恢复限制](/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/storage)。
+
+[私有 AI](/zh-Hans/guides/stackkits/use-cases/personal-ai)

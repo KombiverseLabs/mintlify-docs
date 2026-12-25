@@ -1,0 +1,38 @@
+---
+title: "技术"
+description: "家庭设备、Traefik、Pocket ID 与 Vaultwarden 如何在你的服务器上协同工作。"
+sidebarTitle: "技术"
+icon: layer-group
+---
+
+![使用 Standalone Compose 在 Basement Kit 上部署保险库：家庭设备保管主密码与解密密钥，HTTPS 流量进入 L2 层的 Traefik 并结合 Pocket ID 身份认证，内部 HTTP 端口 80 到达 L3 层的 Vaultwarden，Vaultwarden 使用挂载在 /data 的 vaultwarden-data 卷以及本地所有者保管的 admin-token。](/images/guides/vault/vault-deployment.svg)
+
+## 部署
+
+- **服务器之外（家庭设备）：**在浏览器中通过 Homelab Hub 打开网页保险库，或使用 Bitwarden 移动端、浏览器扩展与桌面客户端。主密码和保险库解密密钥始终留在各人自己的设备上。
+- **L2 · 套件边缘与身份：**Traefik 为 `vault.<domain>` 终结 HTTPS（`TLS 1.2+`），应用 Access Gate 与 TinyAuth 转发认证（或剥离 `Stackkit-App-OIDC` 请求头并拦截 `/admin`），并与 Pocket ID 协作提供 OIDC SSO 与已验证邮箱。
+- **L3 · 保险库应用：**单个 `vaultwarden` 容器（`vaultwarden:1.37.2`，`SIGNUPS_ALLOWED=false`，内部端口 `80` 上的健康检查 `GET /alive`）提供网页保险库与兼容 Bitwarden 的 API。
+- **L1 · 家庭服务器存储与保管：**挂载在 `/data` 的持久化 Docker 卷 `vaultwarden-data`（SQLite 数据库、RSA 密钥与加密附件，由 Kopia 快照覆盖），外加单独的本地所有者保管引用 `secret://workloads/vault/admin-token`（以 Argon2id 哈希存储）。
+
+## 组件
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/zh-Hans/guides/stackkits/use-cases/vault/architecture/applications"><img noZoom className="uc-logo uc-vw" src="/images/guides/vault/marks/vaultwarden.svg" alt="" width="40" height="40" /><span><strong>应用</strong><small>Vaultwarden、Passbolt CE 与规划范围</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/vault/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>运行时</strong><small>容器、健康检查与资源规划</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/vault/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>配置</strong><small>StackSpec、密钥保管与上线</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/vault/architecture/network"><img noZoom className="uc-logo uc-traefik" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>网络</strong><small>路由、TLS、内部端口与远程访问</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/vault/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>访问</strong><small>Access Gate、身份、保险库密钥与共享</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/vault/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>智能体</strong><small>MCP 状态、设置边界与零密钥规则</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/vault/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>客户端</strong><small>平台、下载与已验证访问路径</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/vault/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>仪表盘</strong><small>Homelab 状态卡片与屏幕隐私</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/vault/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>存储</strong><small>数据卷、备份覆盖与恢复检查</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/vault/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>维护</strong><small>更新、故障排查与回滚限制</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## 验证
+
+在网页保险库中创建一条一次性测试登录项（例如 **Example Shop**），锁定会话、用主密码重新解锁并读取该条目，随后将其删除。这会验证客户端对运行中服务的解密能力；[请单独测试备份与恢复](/zh-Hans/guides/stackkits/use-cases/vault/architecture/storage#recovery)。
+
+[保险库](/zh-Hans/guides/stackkits/use-cases/vault)

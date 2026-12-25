@@ -1,0 +1,38 @@
+---
+title: "运行时"
+description: "规划主机规格，并了解 Vaultwarden 与 Passbolt CE 背后的容器、启动顺序和健康检查。"
+sidebarTitle: "运行时"
+icon: server
+---
+
+## 组件
+
+在 **Standalone Compose** 上，**Vaultwarden** 作为单个常驻、空闲低占用容器运行，并在 `/data` 内嵌 SQLite 数据库。**Passbolt CE** 运行两个容器：`passbolt-mariadb` 先在 `passbolt-internal` 上启动，`passbolt` 等待 MariaDB `3306` 端口就绪后再在 `8080` 端口提供 HTTP 服务。
+
+![运行时对比：Vaultwarden 在 Traefik 后作为单容器运行在 80 端口，使用 /alive 健康检查与挂载在 /data 的单个数据卷；Passbolt CE 先在 3306 端口启动 passbolt-mariadb，再在 8080 端口启动 passbolt，并使用三个持久化卷。](/images/guides/vault/vault-runtime-compare.svg)
+
+- **Vaultwarden（`vaultwarden:1.37.2`）：**依赖 Traefik（L2）负责路由。在内部 HTTP 端口 `80` 监听，通过 `GET /alive` 检查就绪，内存预留 `64m`、上限 `512m`，所有数据持久化在 `vaultwarden-data`（`/data`）。
+- **Passbolt CE（`passbolt:5.16.0-1-ce-non-root` + `mariadb:11.8`）：**`passbolt-mariadb` 先完成初始化（健康检查 `healthcheck.sh --connect --innodb_initialized`，预留 `256m` / 上限 `1g`），随后 `passbolt` 启动（经 `wait-for.sh` 等待 `passbolt-mariadb:3306`，`8080` 端口上的 HTTP 健康检查 `/healthcheck/status.json`，预留 `256m` / 上限 `1g`），挂载三个数据卷（`passbolt-gpg`、`passbolt-jwt`、`passbolt-mariadb-database`）。
+
+| 服务 | 日常运行职责 | 故障时优先排查 |
+| --- | --- | --- |
+| `vaultwarden` | 借助 `/data` 中的 SQLite 提供网页保险库、Bitwarden 客户端 API 与 TOTP 同步 | 重启前先查看 `GET /alive` 状态、容器日志、`vaultwarden-data` 挂载及剩余磁盘空间。 |
+| `passbolt-mariadb` | 存储加密的 Passbolt 资源、用户与权限 | 排查 `passbolt` 之前先核查 InnoDB 健康状态及 `passbolt-mariadb-database` 剩余空间。 |
+| `passbolt` | 在 Traefik 后提供 Passbolt 网页应用与 API | 确认 `passbolt-mariadb` 健康，并检查 `passbolt-gpg` 与 `passbolt-jwt` 数据卷。 |
+
+### 容量规划与算力配置档
+
+| 选择 | 最低主机配置 | 算力配置档 | 容器内存 | 说明 |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | 2 核、2 GB 内存、10 GB 磁盘 | `low`、`standard`、`high` | 预留 64 MiB，上限 512 MiB | 三个配置档提供相同保险库功能；标准运行实测空闲内存低于 30 MiB。 |
+| **Passbolt CE** | 2 核、4 GB 内存、20 GB 磁盘 | `standard`、`high` | 每容器 256 MiB–1 GiB（共 2 个容器） | 需随网页服务一并运行 MariaDB；不提供 `low` 配置档。 |
+
+磁盘最低要求仅覆盖平台基线。如果家庭成员会在保险库条目中附带文档附件，请为附件与 Kopia 备份保留期单独预留空间。
+
+## 验证
+
+在套件工作区运行 `stackkit status --json`，确认保险库服务报告健康。主机或容器重启后，登录网页保险库，用主密码解锁并打开一条既有测试条目。绿色的 `/alive` 响应只能证明服务进程存活，不能证明客户端解密或同步正常。
+
+[服务状态](/zh-Hans/stackkits/reference/cli/status) · [Vaultwarden 参考](/zh-Hans/stackkits/apps/vaultwarden)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/vault/architecture) · [保险库](/zh-Hans/guides/stackkits/use-cases/vault)

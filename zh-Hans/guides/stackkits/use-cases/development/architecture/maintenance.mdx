@@ -1,0 +1,35 @@
+---
+title: "维护"
+description: "安全筹备 Dev 更新、排查常见症状并了解迁移与回滚限制。"
+sidebarTitle: "维护"
+icon: wrench
+---
+
+## 组件
+
+升级 StackKits 或 Dev 应用镜像之前，请先记录已安装的 CLI 版本、仓库数据卷剩余磁盘空间、最近一次成功的主机外 Kopia 快照及其覆盖的数据卷。将当前配置与[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)比对，并挑选一个含议题的现有仓库（例如 `garden-sensors`）作为更新后的验证样本。
+
+| 遇到的现象 | 首选检查项 | 排查期间保持不变的内容 |
+| --- | --- | --- |
+| Node Hub 能打开，但 `dev.<domain>` 打不开 | [DNS、TLS 证书与路由健康状态](/zh-Hans/guides/stackkits/use-cases/development/architecture/network)，随后检查容器状态 | 排查期间保留现有主机名与卷挂载。 |
+| 浏览器能打开 Gitea/Forgejo，但 `git clone` 在登录前就失败 | 客户端本地 CA 信任与 DNS 解析 | 修复操作系统或 Git 的 CA 证书库——切勿永久禁用 TLS 校验。 |
+| Git 提示输入 SSH 密钥或在端口 22 超时 | 远程仓库 URL 协议 | 将远程地址切换为 **HTTPS**；SSH 已刻意禁用。 |
+| 重启或迁移后仓库或议题消失 | [数据卷挂载](/zh-Hans/guides/stackkits/use-cases/development/architecture/storage)（`gitea/data` + `gitea/config` 或 `forgejo/data`） | 立即停止写入，避免新建的空卷掩盖未挂载的磁盘。 |
+| 可选 `dev-workbench` 放置或启动失败 | 确认主机为 Linux `amd64`、Standard 算力档位且已完成显式 Connect 注册 | 排查可选附加组件时保持 `dev` 仓库不动。 |
+| 缺少 Actions 标签页或工作流从不运行 | 预期行为 | Dev 默认禁用 Actions 且未安装 CI 运行器。 |
+
+### 迁移与回滚限制
+
+- **不支持跨数据库结构迁移的原地降级：**重新安装旧版 Gitea 或 Forgejo 容器镜像无法逆转 SQLite 表结构迁移；请改用升级前静默停机快照在已验证路径上恢复。
+- **Gitea 与 Forgejo 之间无法自动互换：**切换 `dev` 替代方案不会在两款应用间转换数据卷或数据库。
+- **无根（rootless）与有根（rootful）布局不兼容：**切勿将有根 Gitea 镜像指向无根 StackKits 数据卷，二者的目录布局互不兼容。
+
+## 验证
+
+1. 记录 CLI 版本，并借助[日常运维](/zh-Hans/stackkits/reference/day-2-operations)与[服务状态参考](/zh-Hans/stackkits/reference/cli/status)检查容器及 HTTP 路由健康状态。
+2. 打开 `garden-sensors`，确认一条较早的提交与议题仍可加载，并从真实客户端通过 HTTPS 推送一次小测试提交。
+3. 如果数据缺失或出现数据库迁移错误，暂停后续升级，保留最近一次已知良好的快照，并查阅[故障排查](/zh-Hans/guides/stackkits/troubleshooting)。
+
+[日常运维](/zh-Hans/stackkits/reference/day-2-operations) · [演练恢复](/zh-Hans/guides/stackkits/use-cases/development/architecture/storage#recovery)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/development/architecture) · [开发](/zh-Hans/guides/stackkits/use-cases/development)

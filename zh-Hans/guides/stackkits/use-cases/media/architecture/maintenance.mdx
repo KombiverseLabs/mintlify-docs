@@ -1,0 +1,39 @@
+---
+title: "维护"
+description: "安全筹备媒体应用升级、排查常见播放或扫描故障，并了解数据库回滚限制。"
+sidebarTitle: "维护"
+icon: wrench
+---
+
+## 组件
+
+升级媒体应用之前，请记录已安装的 CLI 和模块版本，检查剩余磁盘空间，确认最近一次成功的 Kopia 快照覆盖了所有应用状态卷，并核实你独立保存的媒体文件副本完好无损。将你的部署与[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)进行对照。
+
+### Jellyfin 重大数据库迁移
+
+Jellyfin 的大版本升级会修改内部数据库结构，升级后需要重新扫描全部媒体库：
+
+- **先检查不区分大小写的用户名冲突**（例如 `Alex` 和 `alex`），并在升级前解决冲突。
+- **更换镜像前先停止 Jellyfin 并将 `/config` 作为一个整体备份**；从在线插件目录中移除旧版 SSO 插件程序集，避免同时加载两个 SSO 插件。
+- **切勿对着已迁移的数据库降级镜像。** 回滚重大数据库迁移时，必须先停止服务器，并将升级前的完整 `/config` 备份与旧版本运行时固定配置作为一个整体一同恢复。
+
+### 常见现象与首要安全检查
+
+| 你看到的现象 | 首先检查什么 | 需要保持不变的内容 |
+| --- | --- | --- |
+| 容器启动前交付即失败 | 目标主机上 `storage.mediaRoot` 目录缺失或不可读（[配置](/zh-Hans/guides/stackkits/use-cases/media/architecture/configuration)） | 准备并验证已有主机目录；切勿静默切换到空卷 |
+| Node Hub 能打开，媒体路由打不开 | [网络](/zh-Hans/guides/stackkits/use-cases/media/architecture/network)、DNS、证书信任与容器健康状态 | 排查期间保持现有主机名与媒体库路径不变 |
+| 媒体库能加载，但某个文件在某台电视上无法播放 | 客户端中的直接播放（Direct Play）与转码状态、编解码器支持以及 `/cache` 剩余空间（[运行时](/zh-Hans/guides/stackkits/use-cases/media/architecture/runtime)） | 不要改动只读媒体文件；先换用另一个官方客户端测试 |
+| 音乐专辑在 Navidrome 中显示为“Unknown Artist” | 主机音频文件中的内嵌 ID3/Vorbis 标签，随后重新扫描（[Navidrome](/zh-Hans/guides/stackkits/use-cases/media/navidrome#nd-listen)） | 批量修改标签前保留独立音乐备份 |
+| 家庭成员能打开 Jellyfin，但打不开 Audiobookshelf | 独立的 `media-audiobooks` 应用授权与 Pocket ID OIDC 配置（[访问](/zh-Hans/guides/stackkits/use-cases/media/architecture/access)） | 更新其允许列表时保留其已有的其他应用授权 |
+| 重建容器后续播进度或书签消失 | [存储](/zh-Hans/guides/stackkits/use-cases/media/architecture/storage)中的持久卷挂载（`/config`、`/data`、`/metadata`） | 先停止并检查数据卷，再启动新容器 |
+
+## 验证
+
+1. 通过 [CLI 状态参考](/zh-Hans/stackkits/reference/cli/status)检查已安装服务和路由的健康状态，并按[日常运维](/zh-Hans/stackkits/reference/day-2-operations)执行计划内升级。
+2. 每次更新或重启后，在真实客户端上打开一部已有影片、一张专辑或一本有声书，检查封面与续播位置，并从头测试播放、暂停和续播。
+3. 如果升级后账号、历史记录或播放出现异常，请立即停止进一步变更，保留日志和升级前快照，并按[存储恢复](/zh-Hans/guides/stackkits/use-cases/media/architecture/storage#recovery)处理。
+
+[日常运维](/zh-Hans/stackkits/reference/day-2-operations) · [故障排查](/zh-Hans/guides/stackkits/troubleshooting) · [演练恢复](/zh-Hans/guides/stackkits/use-cases/media/architecture/storage#recovery)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/media/architecture) · [媒体](/zh-Hans/guides/stackkits/use-cases/media)

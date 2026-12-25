@@ -1,0 +1,41 @@
+---
+title: "技术"
+description: "可选的 AdGuard Home 如何与 Basement Kit 的本地 DNS 解析器并存，从 Traefik 和 53535 端口一直到 config 与 work 卷。"
+sidebarTitle: "技术"
+icon: layer-group
+keywords: ["网络", "技术", "AdGuard Home", "Traefik", "53535 端口", "Standalone Compose", "Kopia"]
+---
+
+![只有选定的设备会将 DNS 请求发送给 AdGuard Home，其他设备继续使用原有的 DNS 服务。](/images/guides/network/network-deployment.svg)
+
+## 部署
+
+套件的网络基线与可选的“网络”使用场景在三个层级上保持清晰分离：
+
+- **外部设备（主机之外）：**未选中的家庭设备继续使用路由器的 DHCP 以及套件在端口 `53` 上提供的标准本地 DNS。只有你在 `selectedClients` 中显式列出并手动配置的单台私密测试客户端，才会在启用 `lan-listener=true` 时向可选局域网端口 `53535`（UDP/TCP）发送 DNS 查询。所有者通过浏览器经 HTTPS（`network.<domain>`）打开管理界面。
+- **L2 套件基线：** **Traefik** 与 **forward-auth** 终结 HTTPS，并将所有者管理流量转发至内部 HTTP 端口 `8080`。**套件本地 DNS 解析器**继续在端口 `53` 负责 `*.lab.home`，并作为 AdGuard Home 的唯一上游 DNS 服务器（`localResolver`）。运行本地备份时，**Kopia** 仅对 `config` 卷创建快照。
+- **L3 · AdGuard Home：**家庭节点上的单个容器每次启动都会从 StackSpec 加载策略，仅对选定客户端执行 DNS 过滤。可选局域网端点使用端口 53535。
+- **L1 主机底座：**一台满足最低策略要求（`2` 个 CPU 核心、`4 GB` 内存、`20 GB` 磁盘）的 Linux Docker 主机负责运行容器（预留 `128m` 内存，上限 `256m`），并将 `config`（纳入备份）与 `work`（排除备份）分开存储。
+
+## 组件
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/zh-Hans/guides/stackkits/use-cases/network/architecture/applications"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l8 3v6q0 7-8 11Q4 18 4 11V5z M8.7 11.6l2.4 2.4 4.7-5" /></svg><span><strong>应用</strong><small>AdGuard Home、套件基线与规划中的互联能力</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/network/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>运行时</strong><small>单容器、健康检查与算力档位</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/network/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>配置</strong><small>StackSpec dns-policy、限制与启动渲染</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/network/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>网络</strong><small>HTTPS 路由、可选 53535 端口与 NAT 限制</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/network/architecture/access"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3" /></svg><span><strong>访问</strong><small>转发认证、单所有者登录与零查询日志</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/network/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>智能体</strong><small>生命周期 MCP、dns-policy 技能与审批边界</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/network/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>客户端</strong><small>管理浏览器与 53535 端口 DNS 客户端限制</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/network/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>仪表盘</strong><small>Node Hub 可见性、CLI 证据与规划状态</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/network/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>存储</strong><small>config 与 work 数据卷及声明式恢复行为</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/network/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>维护</strong><small>版本固定更新、漂移检测与安全移除</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## 验证
+
+先[检查策略](/zh-Hans/guides/stackkits/use-cases/network/adguard-home#ag-policy)，再在测试设备与未修改设备上分别对比允许访问的网站、被过滤的域名以及本地套件地址。
+
+[网络概览](/zh-Hans/guides/stackkits/use-cases/network) · [AdGuard Home 指南](/zh-Hans/guides/stackkits/use-cases/network/adguard-home)

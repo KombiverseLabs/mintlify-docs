@@ -1,0 +1,44 @@
+---
+title: "配置"
+description: "在 StackSpec 中选择媒体及可选音乐或有声书附加组件、绑定已有媒体目录，并完成所有者初始化。"
+sidebarTitle: "配置"
+icon: sliders
+---
+
+## 组件
+
+该布局在运行 **Standard** 或 **High** 计算配置档、且已验证的 [Basement Kit](/zh-Hans/stackkits/kits/basement-kit)（或 [Cloud Kit](/zh-Hans/stackkits/kits/cloud-kit)）上使用 **Standalone Compose**。四款媒体模块均不需要在 `stack-spec.yaml` 中写入自定义明文密码；所有者初始化改用私密的工作区相对凭据文件或本地所有者托管。
+
+| 阶段 | StackKits 准备的内容 | 你应当看到的结果 |
+| --- | --- | --- |
+| **1 · 选择** | 在 `stack-spec.yaml` 中记录 `media`（默认 `jellyfin` 或备选 `emby`）以及可选的 `media-music` / `media-audiobooks` | 所选工作负载与 `standalone-compose` 适配器；spec 中不含媒体密码 |
+| **2 · 媒体路径** | 读取可选的 `storage.mediaRoot`（目标主机上已存在的绝对目录路径）或保留由计划管理的命名媒体库卷 | 在 `/media`、`/music` 或 `/audiobooks` 处以只读方式挂载；若声明的主机路径缺失则故障关闭 |
+| **3 · 生成与计划** | 解析容器、HTTPS 路由、Pocket ID 客户端（针对 Jellyfin 和 Audiobookshelf）以及持久卷 | 仅包含预期变更；无关工作负载与存储挂载保持不变 |
+| **4 · 应用与验证** | 部署容器、检查主机媒体源可读性，并执行 HTTP 健康检查 | 媒体（以及可选的音乐/有声书）出现在 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 中 |
+| **5 · 所有者初始化** | 准备或验证应用管理员，并在支持的应用上配置 OIDC 与首次媒体库扫描 | 所有者登录通过验证；随后测试家庭观众账号与客户端播放 |
+
+### 选择并部署媒体工作负载
+
+1. **从已验证的套件基线开始。** 在全新主机上，请先遵循[开始之前](/zh-Hans/guides/stackkits/before-you-start)并[检查主机前置条件](/zh-Hans/stackkits/reference/cli/prepare)。
+2. **添加工作负载。** 在已有工作区中，使用[添加用例](/zh-Hans/stackkits/reference/cli/use-cases#stackkit-use-cases-add)添加 `media`；如需对应附加组件，请再单独添加 `media-music`（Navidrome）或 `media-audiobooks`（Audiobookshelf）。若要选择 Emby 替代 Jellyfin，请在[你的 StackSpec](/zh-Hans/guides/stackkits/configure-stack-spec) 中将 `emby` 配置为 `media` 的备选应用。
+3. **决定媒体文件存放位置。**
+   - 若要提供已有主机目录中的文件，请先在**目标 Docker 主机**上创建并放入文件，确认其可读，再在[你的 StackSpec](/zh-Hans/guides/stackkits/configure-stack-spec) 中将 `storage.mediaRoot` 设为该绝对路径。StackKits 会以只读方式挂载，绝不会自动创建缺失目录或修改权限；目录缺失会按设计终止交付。
+   - 保持 `storage.mediaRoot` 不填，即可改为使用由计划管理的命名媒体库卷。
+   - 请记住，`storage.mediaRoot` 指向的是运行时主机上的路径，而不是远程笔记本电脑或观看设备上的路径。
+4. **验证、审阅计划并应用。** 遵循[审阅计划并应用](/zh-Hans/guides/stackkits/review-plan-and-apply)（如果你的编辑新增了密钥引用，请同时执行[本地密钥设置](/zh-Hans/stackkits/reference/cli/secrets)）。如果验证失败、媒体路径有误或无关工作负载出现意外变更，请立即停止。
+5. **为每个已启用的应用完成所有者初始化：**
+   - **Jellyfin** — 查看 Apply 返回的 `media` 结果。在 `tailored` 或 `identity` 模式下，StackKits 会尝试自动完成向导并配置 Pocket ID。若是 `clean` 模式或初始化未完成，请按[所有者初始化指南](/zh-Hans/stackkits/apps/jellyfin#设置所有者账户)操作。完成引导后，仅在使用位于 `/var/lib/docker/volumes` 下的本地 `jellyfin-library` 卷时，才能将测试文件[导入](/zh-Hans/stackkits/reference/cli/setup)到 `/media/Imports`；如果使用主机目录，请直接在主机上添加文件。
+   - **Emby：** 从 Node Hub 打开 `https://media.<domain>`，并完成 Emby 内置的 Web 启动向导。
+   - **Navidrome 与 Audiobookshelf：** Apply 会使用本地所有者托管自动执行所有者初始化；如需验证现有管理员或重新运行初始化（包括 Audiobookshelf 的 `/audiobooks` 扫描与 Pocket ID OIDC 配置），请配合私密的工作区相对凭据文件遵循 [CLI 初始化参考](/zh-Hans/stackkits/reference/cli/setup)。
+
+切勿在主机上手动编辑生成的 Compose 文件——所有配置修改都应通过 `stack-spec.yaml` 和标准 StackKits 工作流完成。
+
+## 验证
+
+验证通过后，从 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 打开每个已启用的服务，登录并添加或核对只读挂载下的媒体库，创建一个非管理员家庭账号，然后在真实客户端上测试播放一个你拥有的文件。
+
+**验证范围：** 请查阅[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)与[操作系统兼容性](/zh-Hans/stackkits/reference/os-compatibility)了解当前发布状态。Standalone Media 目前标注为 `unverified`，正等待新的发布生命周期验证凭据；Coolify 下的 `media` 不含备份与恢复，且自动化生命周期测试不覆盖 Emby、Navidrome、Audiobookshelf、电视/手机播放或转码质量。
+
+[Jellyfin 运维参考](/zh-Hans/stackkits/apps/jellyfin) · [CLI 初始化参考](/zh-Hans/stackkits/reference/cli/setup) · [网络](/zh-Hans/guides/stackkits/use-cases/media/architecture/network)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/media/architecture) · [媒体](/zh-Hans/guides/stackkits/use-cases/media)

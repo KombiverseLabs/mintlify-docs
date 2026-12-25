@@ -1,0 +1,49 @@
+---
+title: "存储"
+description: "了解 StackKits 覆盖哪些智能家居数据卷、外部实例与内置备份会遗漏什么，以及如何安全演练恢复。"
+sidebarTitle: "存储"
+icon: database
+---
+
+## 组件
+
+套件备份覆盖范围取决于你运行的是 **Home Assistant Container** 还是**外部替代方案**（`home-assistant-haos`、`home-assistant-existing` 或 `home-assistant-imported`），以及选中了哪些可选桥接。
+
+### 已声明的容器数据卷
+
+| 工作负载 | 持久化卷与路径 | 保存内容 | 备份策略 |
+| --- | --- | --- | --- |
+| **`smart-home`**（`home-assistant`） | `home-assistant-config`（`/config`） | `configuration.yaml`、SQLite 记录器数据库、实体与设备注册表、集成、辅助实体与自动化 | 已声明在套件 Kopia 备份中（`quiesce-stop` 钩子）。 |
+| **`smart-home-mqtt`**（`mosquitto`，可选） | `mosquitto-data`（`/mosquitto/data`） | 代理持久化文件（保留消息）与生成的密码文件 | 选中该附加组件时纳入套件备份（`quiesce-stop` 钩子）。 |
+| **`smart-home-zigbee`**（`zigbee2mqtt`，可选） | `zigbee2mqtt-data`（`/app/data`） | Zigbee 协调器备份、已配对设备表与桥接配置 | 选中该附加组件时纳入套件备份（`quiesce-stop` 钩子）。 |
+| **`smart-home-esphome`**（`esphome`，可选） | `esphome-config`（`/config`） | ESPHome 设备 YAML 配置与密钥 | 选中该附加组件时纳入套件备份（`quiesce-stop` 钩子）。 |
+
+### 外部保管与常见遗漏
+
+- **HAOS、既有与导入实例：**数据保管归外部实例所有者负责（例如你的 Home Assistant OS 专用虚拟机或既有服务器）。StackKits 不会对外部虚拟机磁盘做快照，也不管理其存储。
+- **Home Assistant 内置备份存在局限：**在 Home Assistant 内部创建的备份可能遗漏外部数据库、独立 MQTT 代理、单独的 Zigbee2MQTT 数据或物理 USB 无线协调器状态，请为每个选中的桥接单独核算。
+- **本地设置保管：**`.stackkit/setup/` 下的私密所有者引导文件以及可选的 `notify.kombify` 令牌仅以所有者专属权限保存在工作区主机上。请将加密备份副本保存在**主机之外**，并把恢复密钥分开存放。
+- **覆盖策略仅对后续快照生效：**修改备份设置或新增桥接只会影响之后创建的快照——依赖之前请先核验第一份新快照。移除应用默认保留其持久化卷。
+
+## 验证
+
+使用[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)和[备份 CLI 参考](/zh-Hans/stackkits/reference/cli/backup)检查备份就绪状态、已配置的主机外目标与覆盖的数据卷，确认：
+
+1. 备份仓库配置在**主机之外**，且无告警地报告就绪。
+2. `home-assistant-config`——以及所选可选桥接对应的 `mosquitto-data`、`zigbee2mqtt-data` 与 `esphome-config`——均出现在生效覆盖列表中。
+3. 若运行外部 HAOS、既有或导入实例，你已核实其自身的主机外加密备份，并将恢复密钥存放在该设备之外。
+
+<span id="recovery"></span>
+
+## 恢复
+
+请将策略核验、完成快照、暂存解包与恢复后可用 Home Assistant 视为**四个独立步骤**：
+
+1. **仅在隔离环境中演练。**按照[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)在**独立的测试套件**上演练恢复，确保不存在竞争的在线控制器，也不要接入在线 USB 无线棒。激活恢复可能替换该套件上所有被覆盖的卷（包括其他应用）——切勿在家庭生产服务器上演练。
+2. **使用无害虚拟标记。**在测试套件上创建一个不绑定任何硬件的虚拟[开关辅助实体](/zh-Hans/guides/stackkits/use-cases/smart-home/home-assistant#ha-open)，制作快照，重命名或删除该辅助实体，先暂存恢复以校验解包，再激活恢复。
+3. **验证恢复后的应用。**确认虚拟辅助实体以原保存状态重新出现。请注意，独立智能家居恢复认证在[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)中仍待完成，因此一次测试只证明所测具体套件与快照可恢复。
+4. **切勿同时运行两个在线控制器。**在任何真实迁移或切流中，先彻底停止原实例，再转移设备或 USB 无线棒并激活目标。恢复备份**不会**自动重新配对物理设备，也不会自动重放已撤销权限——恢复在线自动化前请重新核实每项设备绑定与有效授权。
+
+[Home Assistant 备份步骤](/zh-Hans/guides/stackkits/use-cases/smart-home/home-assistant#ha-backup) · [备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture) · [智能家居](/zh-Hans/guides/stackkits/use-cases/smart-home)

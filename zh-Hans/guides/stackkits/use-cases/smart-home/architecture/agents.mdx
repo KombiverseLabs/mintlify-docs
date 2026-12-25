@@ -1,0 +1,52 @@
+---
+title: "智能体"
+description: "区分 StackKits 生命周期 MCP 与 Home Assistant 原生 /api/mcp 服务器、显式实体暴露、审批控制操作以及可选通知。"
+sidebarTitle: "智能体"
+icon: plug
+---
+
+import { UseCaseGuide } from "/snippets/use-case-guide.jsx";
+
+## 组件
+
+智能家居将**套件运维**与 **Home Assistant 实体访问**严格分离。StackKits 绝不另造第二个 Home Assistant MCP 服务器；Home Assistant 自身拥有其原生 MCP 接口。
+
+| 请求或能力 | 界面与端点 | 权限与边界 |
+| --- | --- | --- |
+| 检查智能家居是否运行或查看套件状态 | **StackKits MCP**（`/mcp`，令牌认证） | 读取套件生命周期、状态与设置证据，**不**读取 Home Assistant 实体也不控制设备。 |
+| 在语音设备上与 Companion 对话、读取状态并开关日常设备 | **[kombify for Home Assistant](/zh-Hans/apps/companion/home-assistant)**（运行在 Home Assistant 内部，出站连接） | 仅需一次性确认配对码，没有任何 Home Assistant 令牌离开家庭。门锁、警报、警笛、车库门与大门保持仅显示状态。 |
+| 借助其他智能体读取已暴露实体、区域或起草自动化方案 | **Home Assistant 原生 MCP**（`/api/mcp`，Streamable HTTP） | 只读。需要所有者启用官方 [Home Assistant MCP Server 集成](https://www.home-assistant.io/integrations/mcp_server/)并自行挑选暴露哪些实体。 |
+| 读取健康状态、状态快照或实时事件 | **Home Assistant REST**（`/api`）与 **WebSocket**（`/api/websocket`） | 使用 Home Assistant 认证的只读状态与实时事件。 |
+| 对已暴露实体执行受审计的服务调用 | **Home Assistant 原生 MCP**（`/api/mcp`）或限权产品 API | **受控写入——必须针对具体目标与操作获得明确批准。**仅加载 MCP 集成并不授予写权限、自动化编辑权、Supervisor 访问权或备份能力。 |
+| 向 Companion Feed 发送简短自动化通知 | 可选 **`notify.kombify`**（私密宿主机桥接 `:18741`） | 默认关闭（`kombify-notify: true`）。**仅发送作者编写的简短文本**（最多 280 字符，每节点每小时 30 条）——绝不附带实体状态、门锁、摄像头、在场或传感器历史。 |
+
+### 令牌保管与边界
+
+- 对于原生容器部署，StackKits 会生成指向 `https://smart-home.<domain>/api/mcp` 的客户端连接模板（`.stackkit/agent/home-assistant.mcp.json`）；外部或 HAOS 实例则使用其各自绑定的地址。
+- 访问 `/api/mcp` 使用 Home Assistant OAuth/IndieAuth 或所有者创建的长期访问令牌。若 Home Assistant 已通过 [kombify for Home Assistant](/zh-Hans/apps/companion/home-assistant) 连接，Companion 两者均不需要。**StackKits 绝不会把 `HOMEASSISTANT_TOKEN` 写入 `.stackkit/` 文件**，设置凭据也仅保存在私密本地保管中。
+- 智能体认证、实体暴露与允许的操作是**三项彼此独立的授权**。缺少某项能力时应明确报告，而非假设所有 Home Assistant 服务或配对步骤都能通过 MCP 完成。
+- 设备自动化仍由智能家居负责；通用自动化工作流不得重复其定时计划。
+
+## 验证
+
+先测试只读的套件可见性，无需授予任何 Home Assistant 实体访问权限：
+
+<div id="sh-agents-check" className="uc not-prose">
+<UseCaseGuide id="sh-agents-check" />
+
+<div className="uc-prompt">
+<img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="Kubi" width="40" height="40" />
+
+<div>
+<div className="uc-prompt-head"><strong>询问 Companion</strong><button type="button" data-uc-copy="" data-done="已复制" data-manual="选中并复制引文"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 8h11v13H9z M15 5V3H4v13h2" /></svg>复制提示词</button><small role="status"></small></div>
+<div><p className="uc-quote">查看我们智能家居工作负载的状态，以及是否启用了可选的 MQTT、Zigbee 或 ESPHome 附加组件。不要做任何修改，也不要触碰任何设备。</p></div>
+<div><small>请自行粘贴到 Companion 中，这里不会发送任何内容。</small></div>
+</div>
+</div>
+</div>
+
+将回复与 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 和[套件状态](/zh-Hans/stackkits/reference/cli/status)对照。该检查不会授予任何 Home Assistant 实体权限，也不会发出设备指令。
+
+[连接 MCP](/zh-Hans/stackkits/reference/mcp-connector) · [Home Assistant MCP 集成](https://www.home-assistant.io/integrations/mcp_server/) · [更多智能家居提示词](/zh-Hans/guides/stackkits/use-cases/smart-home/companion)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture) · [智能家居](/zh-Hans/guides/stackkits/use-cases/smart-home)

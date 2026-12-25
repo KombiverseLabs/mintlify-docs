@@ -1,0 +1,37 @@
+---
+title: "维护"
+description: "在智能家居更新前做好安全准备、排查常见问题，并遵循安全的切流与回滚规则。"
+sidebarTitle: "维护"
+icon: wrench
+---
+
+## 组件
+
+每次更新前，记录当前的 Home Assistant 安装类型（容器版、HAOS、既有或导入）、宿主机剩余磁盘空间、最近一次主机外备份的时间戳和覆盖范围，以及是否启用了可选的 MQTT、Zigbee2MQTT 或 ESPHome 桥接。查阅[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)与 [kombify 上的 Home Assistant](/zh-Hans/guides/stackkits/home-assistant-os) 了解当前验证范围。
+
+### 定位常见问题
+
+| 遇到的现象 | 首选检查项 | 排查期间保持不变的内容 |
+| --- | --- | --- |
+| Node Hub 能打开，智能家居打不开 | 先查[HTTPS 路由与证书](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/network)，再查容器健康 | 排查期间保持现有主机名与 `home-assistant-config` 卷不动。 |
+| 浏览器正常，手机应用登录失败 | 私有 CA 信任与 [TinyAuth / 客户端注意事项](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/interfaces) | 保持浏览器可用；切勿绕过证书警告或放宽 TinyAuth 规则。 |
+| Pocket ID 登录失败或显示角色不对 | 已验证所有者绑定、Pocket ID 群组（`admins` / `household`）与 `configuration.yaml` 中的 `auth_oidc` 引入 | Home Assistant 本地登录始终可用；切勿覆盖自定义 `configuration.yaml`。 |
+| Zigbee2MQTT 或 MQTT 设备掉线 | USB 路径（`/dev/zigbee`）、Mosquitto 健康、`home-assistant-link` 与共享 `mqtt-password` 保管 | 切勿将明文 MQTT 密码粘贴进 `configuration.yaml`，也不要运行第二个代理。 |
+| 仪表盘卡片缺失或摄像头提示仅限家庭网络 | 实时 `homelab.app.smart-home` 授权、Home Graph 同步与家庭 Wi-Fi / 浏览器本地网络权限提示 | 安防卡片始终仅显示状态；摄像头在离家时平稳回退属预期设计。 |
+| 既有 HAOS 专用设备版本与目录不一致 | HAOS 与 Core 版本由设备所有者独立管理 | 更新 StackKits 目录版本固定值绝不会自动升级既有外部 HAOS 虚拟机。 |
+
+### 安全切流与回滚规则
+
+- **避免两个控制器互相抢占：**在主机间迁移或测试新设备时，保持源实例及初始备份完好，恢复到隔离目标环境，并**彻底停止源实例**后再转移无线模块或激活目标。
+- **回退到原实例：**保留目标状态，彻底停止目标，再重新激活原实例——切勿自动合并两份 Home Assistant 配置。
+- **降级无法撤销数据库变更：**重新安装旧版 Home Assistant 镜像无法逆转已升级的记录器表结构；更新前请准备好经过验证的更新前主机外快照。
+
+## 验证
+
+1. 使用[日常运维](/zh-Hans/stackkits/reference/day-2-operations)与[状态参考](/zh-Hans/stackkits/reference/cli/status)检查服务健康、HTTP 可达性与已安装组件。
+2. 重启或更新后，确认既有配置正常加载，并使用不绑定任何硬件的无害虚拟[开关辅助实体](/zh-Hans/guides/stackkits/use-cases/smart-home/home-assistant#ha-open)加只读房间传感器验证持久化——绝不要拿门锁、警报或正在运行的暖气来测试更新。
+3. 如果某项集成、桥接或登录出现回退，暂停后续更新，保留最近一份已知正常的主机外快照，排查故障边界后再做新改动。
+
+[日常运维](/zh-Hans/stackkits/reference/day-2-operations) · [演练隔离恢复](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/storage#recovery)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture) · [智能家居](/zh-Hans/guides/stackkits/use-cases/smart-home)

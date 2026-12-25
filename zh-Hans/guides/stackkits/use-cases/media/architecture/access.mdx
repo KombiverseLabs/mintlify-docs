@@ -1,0 +1,35 @@
+---
+title: "访问"
+description: "了解 Access Gate、TinyAuth、Pocket ID OIDC、按应用分配的家庭授权以及非管理员观众账号如何隔离媒体访问。"
+sidebarTitle: "访问"
+icon: lock
+---
+
+## 组件
+
+媒体访问控制按层实施。在家庭 Wi-Fi 下能访问服务器，与能否登录某个具体应用是两回事；登录应用后，又与该家庭观众能打开哪些媒体库相互独立。
+
+| 边界 | 控制内容 | 在各媒体应用中的行为 | 如何验证 |
+| --- | --- | --- | --- |
+| **路由边界** | Access Gate 和 TinyAuth 在所有套件上默认强制执行 `remote-private` 访问（TLS、Pocket ID、通行密钥与已注册设备证明，无需 VPN 应用；可选 `local-only`，可显式开启 `public`），通过后才由 Traefik 转发流量 | 保护 `media.<domain>`、`media-music.<domain>` 与 `media-audiobooks.<domain>` 的浏览器路由 | 从已注册的家庭设备（在家或外出时）打开对应 HTTPS 地址 |
+| **按应用家庭授权** | 家庭成员被允许访问哪些 StackKits 应用 | 授权按应用独立生效：授予 `media` **不会**自动授予 `media-audiobooks` 或 `media-music`。Cloud 中已配对的 Homelab 媒体视图会单独校验所有者的 `homelab.app.media` 能力授权。 | 检查该成员允许的应用列表，并测试打开未授权的路由 |
+| **身份与 SSO** | 谁可以登录该应用 | **Jellyfin：** 内置 Pocket ID 浏览器 SSO 插件（`owners`/`admins` → 管理员，`household` → 普通用户）外加本地恢复管理员。**Audiobookshelf：** 原生 Pocket ID OIDC（`stackkit-media-audiobooks`，新主体成为普通用户，绝不自动成为管理员）外加本地 root。**Emby 与 Navidrome：** 仅应用本地账号（无 Pocket ID OIDC）。 | 以普通家庭成员身份登录，确认对方没有获得管理员权限 |
+| **应用内媒体库与家长范围** | 观众可以看到哪些文件夹、年龄分级和控制项 | 在 Jellyfin、Emby、Navidrome 与 Audiobookshelf 内创建独立的非管理员账号；限制可见媒体库并关闭管理权限 | 在观众设备上打开应用，确认受限文件夹保持隐藏 |
+| **共享屏幕** | 共享房间内可见的内容 | 客厅电视和已配对的家庭显示屏会展示当前登录账号或活动会话正在播放的所有内容 | 在访客或儿童使用房间前，先检查物理屏幕上的内容 |
+
+### 将管理员凭据与日常使用分开
+
+- 切勿在共享电视、家庭平板或第三方移动客户端中输入 Jellyfin、Navidrome 或 Audiobookshelf 的所有者初始化凭据。
+- 将初始化凭据文件严格限制为工作区所有者可读，切勿放入命令行参数或聊天消息中。
+- 对于 Jellyfin，现有家庭账号可通过插件的已认证绑定流程关联到 Pocket ID 以保留观看历史，同时本地管理员账号仍作为恢复登录保留。
+- 对于 Audiobookshelf，新的 OIDC 账号绝不会按可变的邮箱地址匹配，也绝不会自动提升为管理员。
+
+## 验证
+
+1. 创建一个仅允许查看一个测试媒体库（例如 **Family Films**）的普通家庭观众账号。
+2. 在第二台设备或浏览器隐私窗口中登录，确认其他媒体库和服务器管理页面均不可见。
+3. 在应用内撤销该用户的访问权限（如适用，同时移除其家庭应用授权），刷新第二台设备并验证访问已被拒绝。请记住，已经离线下载到手机播放器中的文件仍会保留在该设备上，直到在本地删除。
+
+[你的媒体库与备份](/zh-Hans/guides/stackkits/use-cases/media/library) · [Jellyfin 家庭账号](/zh-Hans/guides/stackkits/use-cases/media/jellyfin#jf-household) · [Audiobookshelf 家庭账号](/zh-Hans/guides/stackkits/use-cases/media/audiobookshelf#abs-household)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/media/architecture) · [媒体](/zh-Hans/guides/stackkits/use-cases/media)

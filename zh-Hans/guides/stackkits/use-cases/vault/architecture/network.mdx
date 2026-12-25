@@ -1,0 +1,35 @@
+---
+title: "网络"
+description: "了解保险库的 HTTPS 地址、Traefik TLS 终结、内部端口以及 remote-private 访问规则。"
+sidebarTitle: "网络"
+icon: network-wired
+---
+
+## 组件
+
+套件将你的保险库主机名（默认例如 `vault.<base>.kombify.me` 或 `vault.example.org`，在可选 `local-only` 模式下为 `vault.lab.home`）解析到 **Traefik**，由 Traefik 在 L2 层终结 HTTPS（`TLS 1.2+`），并通过套件的 Docker 路由网络向内部转发明文 HTTP。请始终将 `example.org` 替换为你 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 中显示的准确地址。
+
+| 服务 | 外部 HTTPS 路由 | 内部端口 | 内部 Docker 网络 | 宿主机端口暴露 |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `https://vault.<domain>` | `80`（HTTP） | `stackkit-routing`、`vaultwarden-internal` | 仅回环地址 `127.0.0.1`（不直接暴露到局域网或公网） |
+| **Passbolt CE** | `https://vault.<domain>` | `8080`（HTTP） | `stackkit-routing`、`passbolt-internal` | 仅回环地址 `127.0.0.1` |
+| **Passbolt MariaDB** | 无（仅内部） | `3306`（SQL） | `passbolt-internal` | 无 |
+
+切勿在任何浏览器书签或 Bitwarden **服务器 URL** 中填写内部容器端口（`80` 或 `8080`）——客户端始终通过 Traefik 访问 `https://vault.<domain>`。
+
+### 默认 remote-private 访问与可选模式
+
+- **所有套件（Basement Kit、Cloud Kit、Modern Homelab）：**由 TLS 证书、Access Gate、Pocket ID 身份、通行密钥与已注册设备保护的 `remote-private` 访问（经 `*.kombify.me` 或自有域名，无需 VPN 应用）是标准默认模式。当前版本特定的验证状态请参阅[操作系统兼容性](/zh-Hans/stackkits/reference/os-compatibility)。
+- **可选 `local-only` 模式：**显式选择时，类似 `vault.lab.home` 的本地地址仅限家庭局域网内部使用，不建立隧道、不注册 `*.kombify.me`、不连接公网，且需要设备 DNS 与家庭 CA 信任（参阅[日常使用](/zh-Hans/guides/stackkits/daily-use)）。
+- **未经认证的 `public` 暴露：**绝非默认设置，需要按服务显式启用。
+- **App-OIDC 路由规则（Vaultwarden）：**在受 Access Gate 转发认证保护的路由上，Traefik 会为携带 `Stackkit-App-OIDC` 请求头的请求定义更高优先级路由；在转发给 Vaultwarden 之前剥离该请求头（保留 Vaultwarden 自身的 `Authorization: Bearer` 令牌），并始终拒绝 app-OIDC 会话访问 `/admin`。
+
+## 验证
+
+1. 从已注册设备（在家或在外通过默认 `remote-private` 地址，或在可选 `local-only` 模式下连接家庭局域网）在浏览器打开 `https://vault.<domain>`。若浏览器弹出证书警告请立即停止，切勿点击继续。使用 `local-only` 时请检查[设备 DNS 与信任](/zh-Hans/guides/stackkits/daily-use)。
+2. 在套件工作区运行 `stackkit status --http --json`，将生效中的保险库路由与客户端填入的地址核对一致。
+3. 确认能够到达登录界面并完成一次同步检查。仅登录页可达并不能证明原生 Bitwarden 应用可以绕过转发认证——请参阅[客户端](/zh-Hans/guides/stackkits/use-cases/vault/architecture/interfaces)。
+
+[客户端](/zh-Hans/guides/stackkits/use-cases/vault/architecture/interfaces) · [访问](/zh-Hans/guides/stackkits/use-cases/vault/architecture/access)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/vault/architecture) · [保险库](/zh-Hans/guides/stackkits/use-cases/vault)

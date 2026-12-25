@@ -1,0 +1,39 @@
+---
+title: "访问"
+description: "了解 Access Gate、TinyAuth、Pocket ID OIDC、Home Assistant 本地账号以及家庭仪表盘授权如何协同运作。"
+sidebarTitle: "访问"
+icon: lock
+---
+
+## 组件
+
+智能家居将**访问路由**、**登录 Home Assistant**、**使用可选桥接面板**以及**在 kombify 中查看家庭仪表盘**彼此分离，请分别核对每道边界。
+
+| 边界 | 控制内容 | 重要规则与限制 |
+| --- | --- | --- |
+| **路由网关（L2）** | Access Gate 与 [TinyAuth](/zh-Hans/stackkits/apps/tinyauth) 在所有套件上默认对受保护浏览器路由（`smart-home`、可选 `zigbee` 与 `esphome`）强制 `remote-private`（TLS、Pocket ID、通行密钥及已注册设备证明，无需 VPN 应用）；`local-only` 可选，未经认证的 `public` 需显式启用。 | 可选的 Zigbee2MQTT 和 ESPHome 前端没有内置用户体系，因此由 TinyAuth 提供保护。 |
+| **Pocket ID OIDC（`auth_oidc`）** | 内置公开 PKCE 客户端（`stackkit-smart-home`，回调 `/auth/oidc/callback`，无客户端密钥），仅限 Pocket ID 的 `owners`、`admins` 与 `household` 群组。 | `admins` 映射为 Home Assistant 管理员，`household` 映射为普通用户。在完成已验证的所有者绑定前 OIDC 不会创建账号，且禁止按用户名自动关联。 |
+| **Home Assistant 本地登录** | Home Assistant 自有的本地账号与所有者标记（`is_owner`）。 | 始终与 OIDC 并存——欢迎页绝不强制跳转到 OIDC。既有本地账号与 `configuration.yaml` 绝不会被覆盖或按用户名合并。 |
+| **家庭 Cloud 授权** | kombify Cloud 中的实时 `homelab.app.smart-home` 家庭能力授权。 | 控制谁可以在家庭仪表盘上查看已连接的智能家居状态；门锁、警报与遮帘始终仅显示状态。 |
+| **既有实例授权** | 管理被观测的 `home-assistant-existing` 实例所需的独立授权。 | 连接既有实例初始为**只观测（observed）**状态；断开连接绝不会移除原安装实例或其账号。 |
+
+### 所有者绑定与凭据保管
+
+- 在原生容器版部署期间，StackKits 使用本地保存在 `.stackkit/setup/home-assistant-owner.json` 中的私密所有者凭据创建或验证 Home Assistant 所有者，并将已签名的 Pocket ID issuer/subject 绑定到该所有者。
+- 设置绝不会重置未知密码、绕过多因素认证（MFA），或为已完成初始化历史的所有者重新生成缺失凭据。
+- Home Assistant 内的 MFA 与额外登录验证始终由所有者手动完成。
+
+### 会话撤销与原生客户端注意事项
+
+- **调整 Pocket ID 群组成员不会立即终止已打开的 Home Assistant 会话。**角色同步（例如将管理员降级为普通家庭用户）在下一次通过验证的 OIDC 登录时生效。如需立即撤权，请直接在 Home Assistant 内部撤销活跃会话和刷新令牌。
+- **浏览器 SSO 通过并不证明原生手机应用能通过 TinyAuth 登录。**请单独测试手机应用连通性，并保留浏览器作为兜底访问方式。
+
+## 验证
+
+1. 请一名普通家庭成员（`household` 群组）用自己的账号打开 Home Assistant，确认其能查看允许的仪表盘且不具备管理员设置。
+2. 移除某人权限时，同时将其移出 Pocket ID 群组 / 家庭授权**并**在 Home Assistant 内撤销活跃会话，然后确认对方无法再刷新概览页。
+3. 在任何共享墙面屏上，确认登录的是专用家庭成员账号（绝非所有者账号），且在场与安防边界符合[智能家居安全](/zh-Hans/guides/stackkits/use-cases/smart-home/safety)。
+
+[智能家居安全](/zh-Hans/guides/stackkits/use-cases/smart-home/safety) · [Home Assistant 访问步骤](/zh-Hans/guides/stackkits/use-cases/smart-home/home-assistant#ha-access) · [智能体](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/agents)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture) · [智能家居](/zh-Hans/guides/stackkits/use-cases/smart-home)

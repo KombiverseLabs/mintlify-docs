@@ -1,0 +1,36 @@
+---
+title: "网络"
+description: "Jellyfin、Emby、Navidrome 和 Audiobookshelf 的 HTTPS 主机名、Traefik 路由、TLS、内部端口以及客户端可达性。"
+sidebarTitle: "网络"
+icon: network-wired
+---
+
+## 组件
+
+本地 DNS 会将套件的私有域名解析到家庭服务器。**Traefik** 在端口 `443` 上终止 HTTPS（`TLS 1.2+`），在局域网浏览器路由上应用 **Access Gate** 和 **TinyAuth** 前置认证，并通过 Docker 路由网络在内部转发 HTTP。每个容器仅绑定到回环地址（`127.0.0.1`）及其独立内部 Docker 网络——绝不直接暴露到公网。
+
+请将下文中的 `example.org` 替换为你在 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 中看到的域名（默认为 `<base>.kombify.me`、自有域名，或在显式 `--local-only` 模式下的 `lab.home`）。切勿在电视、手机或浏览器地址后附加内部容器端口号。
+
+| 应用 | HTTPS 主机名 | 内部 HTTP 端口 | 健康检查路径 | 允许的路由暴露模式 |
+| --- | --- | --- | --- | --- |
+| **Jellyfin**（默认 `media`） | `https://media.example.org` | `8096` | `/health` | `local`、`remote-private`、`public` |
+| **Emby**（备选 `media`） | `https://media.example.org` | `8096` | `/emby/System/Ping` | `local`、`remote-private`、`public` |
+| **Navidrome**（`media-music`） | `https://media-music.example.org` | `4533` | `/ping` | `local`、`remote-private`、`public` |
+| **Audiobookshelf**（`media-audiobooks`） | `https://media-audiobooks.example.org` | `80` | `/healthcheck` | `local`、`remote-private`、`public` |
+
+### 原生客户端、证书与远程访问
+
+- **每台播放设备都需要 DNS 解析：** 每一台从服务器串流的智能电视、电视棒、手机和笔记本电脑都必须在本地网络中能够解析套件域名。
+- **家庭 CA 证书信任：** 对于由家庭 CA 签发的私有域名，设备必须先安装证书信任，原生应用才会接受 HTTPS。遇到任何异常证书警告时请立即停止，并检查[日常设备 DNS 与证书信任](/zh-Hans/guides/stackkits/daily-use)。
+- **TinyAuth 边界与原生应用：** TinyAuth 负责保护媒体服务前端的局域网浏览器路由。通过 Pocket ID 完成浏览器登录并不自动代表原生智能电视或 Subsonic 应用能顺利通过该边界；请在自己的网络上逐一验证每个原生应用的连接。
+- **外出访问：** 在默认 `<base>.kombify.me` 安装下，已注册设备在外出时也能私密访问媒体（`remote-private`）。在显式 `--local-only`（`lab.home`）安装下，旅途中串流需要单独配置私有 VPN。
+
+## 验证
+
+1. 在家庭 Wi-Fi 下，在手机或笔记本电脑浏览器中打开 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 给出的精确 HTTPS 地址，确认未出现证书警告。
+2. 在套件工作区中使用 [HTTP 状态检查](/zh-Hans/stackkits/reference/cli/status)验证容器与 HTTP 路由健康状态。
+3. 在目标电视或移动客户端上播放一个文件——仅凭 HTTP 健康探针通过，并不能证明跨 Wi-Fi 或目标客户端设备的媒体串流正常。
+
+[客户端](/zh-Hans/guides/stackkits/use-cases/media/architecture/interfaces) · [访问](/zh-Hans/guides/stackkits/use-cases/media/architecture/access)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/media/architecture) · [媒体](/zh-Hans/guides/stackkits/use-cases/media)

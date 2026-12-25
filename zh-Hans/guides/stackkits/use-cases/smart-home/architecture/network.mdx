@@ -1,0 +1,37 @@
+---
+title: "网络"
+description: "了解 Traefik 如何通过 HTTPS 路由智能家居及可选附加组件、为什么 MQTT 与 notify.kombify 保持私密，以及外部实例的连接位置。"
+sidebarTitle: "网络"
+icon: network-wired
+---
+
+## 组件
+
+DNS 将套件主机名解析到你的 [Basement Kit](/zh-Hans/stackkits/kits/basement-kit)。[Traefik](/zh-Hans/stackkits/apps/traefik) 终结 HTTPS（`TLS 1.2+`），并将浏览器与 API 流量转发至仅绑定回环地址的内部容器端口。请将 `example.org` 替换为你 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 中显示的域名（默认 `<base>.kombify.me` 在已注册设备上支持 `remote-private` 访问、自有域名，或在显式 `--local-only` 模式下为仅限局域网的 `lab.home`）。
+
+![Traefik 在家庭域名上终结 HTTPS，并在 Access Gate 与 TinyAuth 之后将 smart-home 路由至 8123 端口上的 Home Assistant、将可选 smart-home-zigbee 路由至 8080 端口上的 Zigbee2MQTT、将可选 smart-home-esphome 路由至 6052 端口上的 ESPHome。Eclipse Mosquitto 留在私密 MQTT 1883 端口且不配 HTTPS 路由。可选 kombify notify 通过私密容器网关桥接宿主机 18741 端口上的节点智能体。外部 HAOS、既有与导入实例保留各自绑定地址。](/images/guides/smart-home/smart-home-network.svg)
+
+| 目标或路径 | 内部端口与协议 | 暴露范围与说明 |
+| --- | --- | --- |
+| `https://smart-home.example.org` | HTTP `8123`（Home Assistant Container） | 主网页界面、REST（`/api`）、WebSocket（`/api/websocket`）、原生 MCP（`/api/mcp`）与 OIDC 回调（`/auth/oidc/callback`）。客户端地址不要加 `:8123`。 |
+| `https://smart-home-zigbee.example.org` | HTTP `8080`（可选 Zigbee2MQTT） | 仅在选中 `smart-home-zigbee` 时渲染，受 Access Gate 与 TinyAuth 保护。 |
+| `https://smart-home-esphome.example.org` | HTTP `6052`（可选 ESPHome） | 仅在选中 `smart-home-esphome` 时渲染，受 Access Gate 与 TinyAuth 保护。 |
+| 私密 MQTT 监听 | TCP `1883`（可选 Mosquitto） | 默认仅限内部 Docker 网络。设置 `home-assistant-link: true` 可加入 Home Assistant 私密网络而不向局域网暴露 TCP `1883`；开放局域网监听为独立显式设置。**HTTPS 路由不会加密 MQTT 传输。** |
+| 可选 `notify.kombify` 桥接 | 私密宿主机网关 TCP `18741` | 仅在启用 `kombify-notify: true` 时渲染，仅绑定容器路由网关地址（绝不绑定通配符或公网地址）并使用本地 Bearer 令牌。 |
+| 外部 HAOS / 既有 / 导入实例 | 实例自有绑定地址 | 不发布 StackKits 反向代理源站，绝不复用 `smart-home.<domain>`。 |
+
+### 本地发现与网络边界
+
+- Home Assistant Container 通过生成的基线配置信任来自 Traefik 的 `X-Forwarded-*` 请求头，并在交付主机已知时设置 `external_url`。
+- 自动本地设备发现（mDNS/局域网发现）与物理 USB 无线模块需要 [Basement Kit](/zh-Hans/stackkits/kits/basement-kit) 的本地宿主机网络；[Cloud Kit](/zh-Hans/stackkits/kits/cloud-kit) 无法触达家庭局域网设备。
+- 未经允许的网络链接时，独立的 Compose 项目不能假定存在 `mosquitto` 主机名。
+
+## 验证
+
+1. 在家庭 Wi-Fi 下用浏览器打开你的智能家居 HTTPS 地址，遇到任何证书警告请立即停止并核查[设备 DNS 与本地信任](/zh-Hans/guides/stackkits/daily-use)。
+2. 使用批准的[状态参考](/zh-Hans/stackkits/reference/cli/status)确认已安装的路由与 HTTP 健康状态，并将活跃路由与浏览器或手机应用中保存的地址比对。
+3. 确认打开 `smart-home.<domain>` 不会把原始端口 `8123` 或私密 MQTT 端口 `1883` 暴露到公网。
+
+[客户端与地址](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/interfaces) · [访问边界](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture/access)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/smart-home/architecture) · [智能家居](/zh-Hans/guides/stackkits/use-cases/smart-home)

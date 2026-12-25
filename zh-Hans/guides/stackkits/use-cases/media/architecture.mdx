@@ -1,0 +1,49 @@
+---
+title: "技术"
+description: "了解电视、手机和浏览器如何访问家庭服务器上的 Jellyfin、Emby、Navidrome 和 Audiobookshelf，从 Traefik 与身份认证一直到只读存储。"
+sidebarTitle: "技术"
+icon: layer-group
+---
+
+![使用 Standalone Compose 的 Basement Kit 上的媒体部署：家庭电视、手机和浏览器通过 HTTPS（TLS 1.2+）连接到 L2 层的 Traefik，并由 Access Gate 和 TinyAuth 保护，同时由 Pocket ID OIDC 为 Jellyfin 浏览器 SSO 与 Audiobookshelf 提供认证。在 L1 Docker 网络内部，Traefik 将 media.domain 转发到内部端口 8096 上的 Jellyfin（默认）或 Emby，将可选的 media-music.domain 转发到端口 4533 上的 Navidrome，并将可选的 media-audiobooks.domain 转发到端口 80 上的 Audiobookshelf。应用配置、数据与元数据卷由 Kopia 快照覆盖，而只读媒体库仍由所有者独立托管在 StackKits 备份之外。](/images/guides/media/media-deployment.svg)
+
+## 部署
+
+自上而下阅读架构图，了解哪些内容运行在你的设备上、套件在 L2 层提供哪些能力，以及哪些服务运行在 **Standard** 或 **High** 主机的 L1 Docker 网络内：
+
+- **服务器外部（家庭设备）：** 电视、流媒体盒子、移动播放器和网页浏览器通过 HTTPS（`TLS 1.2+`）连接。除非服务器显式执行转码，否则编解码与播放均在客户端完成。
+- **L2 · 套件边缘与身份层：** **Traefik** 终止 TLS 并按主机名路由（`media.<domain>`、`media-music.<domain>`、`media-audiobooks.<domain>`），同时在局域网浏览器路由上由 **Access Gate** 和 **TinyAuth** 执行前置认证。**Pocket ID** 为 Jellyfin（通过内置 SSO 插件）和 Audiobookshelf 提供 OIDC 浏览器登录；Emby 和 Navidrome 则使用应用本地账号。
+- **L3 · 主 `media` 工作负载（实线框）：** **Jellyfin**（默认）或 **Emby**（替代方案）在内部 HTTP 端口 `8096` 上监听。除非显式选择 Emby，否则启用媒体工作负载会默认选择 Jellyfin。
+- **L3 · 可选附加组件（虚线框）：** **Navidrome**（`media-music`，内部端口 `4533`）与 **Audiobookshelf**（`media-audiobooks`，内部端口 `80`）需独立选择；仅启用媒体工作负载绝不会自动安装它们。
+- **L1 · 存储与备份边界：** 应用状态卷（`jellyfin-config` 或 `emby-config`、`navidrome-data`、`audiobookshelf-config` 与 `audiobookshelf-metadata`）通过静默停止钩子纳入 **Kopia** 快照。媒体目录（`/media`、`/music`、`/audiobooks`）以**只读（`:ro`）**方式挂载，与 Jellyfin 的临时 `/cache` 一样被排除在 StackKits 备份之外。
+
+| 如果你想…… | 会发生哪些变化 |
+| --- | --- |
+| [对比应用与附加组件](/zh-Hans/guides/stackkits/use-cases/media/architecture/applications) | Emby 会在 `media.<domain>` 上替代 Jellyfin；Navidrome 和 Audiobookshelf 会新增独立的路由与容器。 |
+| [规划主机规格](/zh-Hans/guides/stackkits/use-cases/media/architecture/runtime) | 媒体需要 Standard 或 High 计算配置档；Low 配置档不包含媒体工作负载。 |
+| [配置存储与部署](/zh-Hans/guides/stackkits/use-cases/media/architecture/configuration) | 在应用部署前，将 `storage.mediaRoot` 指向已有主机目录，或保留受管的媒体库数据卷。 |
+| [检查客户端播放](/zh-Hans/guides/stackkits/use-cases/media/architecture/interfaces) | 核对原生电视、手机和浏览器客户端下载入口及精确的 HTTPS 地址。 |
+| [保护你的收藏](/zh-Hans/guides/stackkits/use-cases/media/architecture/storage) | 在 Kopia 配置备份之外，为媒体文件保留独立的异地副本。 |
+
+## 组件
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/zh-Hans/guides/stackkits/use-cases/media/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/media/marks/jellyfin.svg" alt="" width="40" height="40" /><span><strong>应用</strong><small>Jellyfin、Emby、Navidrome 与 Audiobookshelf</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/media/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>运行时</strong><small>容器、健康探针与规格</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/media/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>配置</strong><small>StackSpec、媒体路径与所有者初始化</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/media/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>网络</strong><small>主机名、TLS、端口与客户端</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/media/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>访问</strong><small>TinyAuth、Pocket ID 与家庭用户</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/media/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>智能体</strong><small>MCP 状态、本地技能与边界</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/media/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>客户端</strong><small>电视、手机、桌面端与网页应用</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/media/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>仪表盘</strong><small>媒体页、磁贴与家庭屏幕</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/media/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>存储</strong><small>备份覆盖、排除项与恢复</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/media/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>维护</strong><small>升级、故障现象与回滚限制</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## 验证
+
+在真实的家庭客户端上播放一段短视频（或所启用附加组件中的一段音频），中途暂停，并确认续播进度会同步显示在第二台设备上。这可以验证实时路由与存储挂载。[单独测试备份恢复](/zh-Hans/guides/stackkits/use-cases/media/architecture/storage#recovery)。
+
+[媒体](/zh-Hans/guides/stackkits/use-cases/media)

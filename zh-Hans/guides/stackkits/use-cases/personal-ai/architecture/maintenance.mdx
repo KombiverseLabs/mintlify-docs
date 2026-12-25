@@ -1,0 +1,34 @@
+---
+title: "维护"
+description: "在升级前后检查健康状态、了解 Open WebUI 与 AnythingLLM 之间的迁移限制，并排查私有 AI 常见症状。"
+sidebarTitle: "维护"
+icon: wrench
+---
+
+## 组件
+
+升级 StackKits 或修改 `ai` 工作负载之前，记录已安装的 CLI 版本、宿主机剩余磁盘空间、你正在使用的准确 Ollama 模型标签/摘要以及最近一次主机外备份状态。将你的配置与[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)比对，并保留一条已保存的测试对话用于事后核验。
+
+### 版本固定与迁移限制
+
+- **核心固定镜像：**`ollama/ollama:0.34.0`、`ghcr.io/open-webui/open-webui:v0.11.3`（`private-ai`）、`mintplexlabs/anythingllm:1.16.2`（`anythingllm`）以及可选的 `cloudflare/cloudflared:2026.9.3`（`kombify-ai-connector`）。
+- **在 Open WebUI 与 AnythingLLM 之间切换：**更改 `ai` 替代方案会复用 `ollama-models`，已下载模型保持可用，但**绝不会迁移** `open-webui-data` 与 `anythingllm-storage` 之间的聊天记录、上传文件或工作区，切换前请先导出所需内容。
+- **升级期间不会擅自拉取模型：**除非你显式启用了模型包或主动发起下载，否则常规重启和升级不会拉取新的 Ollama 模型。
+
+### 按症状优先排查
+
+| 症状 | 首选检查项 | 保持不动的内容 |
+| --- | --- | --- |
+| Apply 因容量不足拦截主机 | 确认主机满足 4 CPU 核心、12 GiB 内存和 40 GiB 磁盘（`standard`/`high`；排除 `low`）并为模型权重留足空间。 | 切勿手动编辑生成的运行时文件。 |
+| 初始登录失败 | Open WebUI 使用所有者邮箱和当前密码；AnythingLLM 仅使用所有者密码。重启不会重置账号。 | 导出对话前切勿删除 `open-webui-data` 或 `anythingllm-storage`。 |
+| 之前下载的模型不见了 | 查看 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 并确认 `ollama-models` 完整；如果该卷被重建，请重新显式拉取模型。 | 切勿为了调试而在宿主机暴露 Ollama 端口 `11434`。 |
+| 回复卡顿或 Ollama 重启 | 检查工作负载日志与宿主机内存，改用更小的量化模型或更短上下文长度。 | 不要把 `high` 算力档位当作 GPU 直通。 |
+| kombify 账户显示端点离线 | 确认 `ai=private-ai` 处于激活状态、已按[在你的 kombify 账户中使用你的模型（可选）](/zh-Hans/guides/stackkits/use-cases/personal-ai#在你的-kombify-账户中使用你的模型可选)设置连接器令牌，且连接器容器在 Node Hub 中正在运行。 | 即使连接器降级，本地聊天仍可继续正常使用。 |
+
+## 验证
+
+每次更新或重启后，在 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 或[套件状态](/zh-Hans/stackkits/reference/cli/status)中检查容器健康，在 Open WebUI 或 AnythingLLM 中重新打开你保存的测试对话，并发送一条简短提示词以确认 Ollama 仍能顺利加载模型。安全升级与恢复命令请参阅[日常运维](/zh-Hans/stackkits/reference/day-2-operations)。
+
+[私有 AI 故障排查](/zh-Hans/guides/stackkits/use-cases/personal-ai#故障排查) · [日常运维](/zh-Hans/stackkits/reference/day-2-operations) · [存储](/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/storage)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture) · [私有 AI](/zh-Hans/guides/stackkits/use-cases/personal-ai)

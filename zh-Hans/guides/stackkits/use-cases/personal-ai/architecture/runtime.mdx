@@ -1,0 +1,38 @@
+---
+title: "运行时"
+description: "核对私有 AI 的主机底线、容器内存限制、启动顺序以及实验性 GPU 加速配置档。"
+sidebarTitle: "运行时"
+icon: server
+---
+
+## 组件
+
+在 **Standalone Compose** 下，**Ollama `0.34.0`** 先在私密网络 `private-ai-internal` 内启动，并通过 `ollama list` 报告就绪（该检查仅查询守护进程，不拉取任何模型）。随后你选中的聊天应用——**Open WebUI `v0.11.3`** 或 **AnythingLLM `1.16.2`**——在等待 Ollama 就绪后于各自内部端口提供 HTTP 服务。在 `private-ai` 上，可选的 **kombify AI 连接器**（`cloudflared:2026.9.3`）同样等待 Ollama 就绪；如果隧道暂时无法连上 kombify，工作负载只会降级而不会中断本地对话。
+
+| 组件 | 内部端口与健康检查 | 内存预留 / 上限 | 职责 |
+| --- | --- | --- | --- |
+| **Ollama**（`0.34.0`） | `:11434` · `ollama list` | `1 GiB` / `10 GiB` | 本地模型运行引擎（`OLLAMA_KEEP_ALIVE=5m`；`private-ai` 上 `OLLAMA_CONTEXT_LENGTH=8192`） |
+| **Open WebUI**（`v0.11.3`） | `:8080` · `GET /health` | `512 MiB` / `2 GiB` | 默认浏览器聊天界面（`private-ai`） |
+| **AnythingLLM**（`1.16.2`） | `:3001` · `GET /api/ping` | `512 MiB` / `2 GiB` | 替代工作区聊天 + LanceDB（`anythingllm`，`init: true`） |
+| **kombify AI 连接器**（`cloudflared:2026.9.3`，可选） | 无监听端口 · 回环指标 | `—` / `256 MiB` | 启用 `kombify-connector` 时运行在 `private-ai` 上的纯出站隧道 |
+
+### 主机容量与加速器配置档
+
+| 配置档 / 选项 | 声明底线 | 推荐配置 | 说明 |
+| --- | --- | --- | --- |
+| `low` 算力档位 | **不支持** | — | 已排除：CPU 推理要求满足 `standard` 硬件底线。 |
+| `standard` / `high`（CPU） | 4 CPU 核心、12 GiB 内存、40 GiB 磁盘 | 8 CPU 核心、16 GiB 内存、80 GiB 磁盘 | 声明工作负载预留 `1.5 GiB`；`high` 与 `standard` 使用相同的 CPU 运行时。 |
+| `nvidia` 加速器（可选） | 独立于算力档位 | 550+ 驱动配合 CDI | 声明为**实验性**；额外预留 1 CPU / 1 GiB 内存 / 1 GiB 磁盘。 |
+| `amd` 加速器（可选） | 独立于算力档位 | ROCm `amdgpu`（仅限 `amd64`） | 声明为**实验性**；使用 Ollama 的 `-rocm` 镜像，额外预留 1 CPU / 1 GiB 内存 / 6 GiB 磁盘。 |
+
+请为磁盘上的模型权重与容器镜像预留充足空间。模型权重与当前上下文必须能装入 Ollama 的内存上限内。Docling 与 OpenHands 各自可能额外占用多达 6 GiB 内存。
+
+**ComfyUI** 的容器内存上限为 28 GiB。CPU 处理速度较慢但可用于超分放大；若要在 CPU 上做文生图，请规划 32 GB 宿主机内存。若使用 NVIDIA 加速，图像生成建议预留 8 GB 显存，视频生成建议 16 GB 显存。外部云端处理需要显式启用 API 节点并使用你自己的 Comfy.org 账号；启用前请确认会离开主机的数据范围以及提供商的计费标准。
+
+## 验证
+
+应用前通过[选择 StackKit](/zh-Hans/guides/stackkits/choosing-a-kit) 确认主机容量，并在 [Node Hub](/zh-Hans/guides/stackkits/node-hub) 或[套件状态](/zh-Hans/stackkits/reference/cli/status)中检查实时容器健康。如果回答停滞或加载模型时 Ollama 重启，请改选更小的量化模型或缩短上下文长度。
+
+[应用](/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/applications) · [配置](/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture/configuration)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/personal-ai/architecture) · [私有 AI](/zh-Hans/guides/stackkits/use-cases/personal-ai)

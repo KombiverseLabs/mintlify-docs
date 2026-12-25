@@ -1,0 +1,50 @@
+---
+title: "技术"
+description: "私有邮件（Roundcube）如何连接既有邮箱，以及可选的自有邮件服务器（Stalwart）如何在专用 Cloud 节点上运行。"
+sidebarTitle: "技术"
+icon: layer-group
+---
+
+![邮件部署拓扑展示了两个独立的 StackKits 工作负载：左侧为位于 Basement 或 Cloud Kit 上 Traefik 之后的私有邮件（Roundcube），通过 IMAP 和 SMTP 出站连接外部现有邮件服务商，Kopia 备份 SQLite 偏好设置与服务器端点；右侧为专用 Cloud 节点上可选的自有邮件服务器（Stalwart），具备固定公网 IPv4、Traefik 网页管理与 443 端口 TLS-ALPN-01 透传、对外开放的 TCP 25/465/587/993/4190 端口、所有者自行发布的 DNS 与 PTR 记录、可选 TLS 出站中继，以及 Kopia 备份 Stalwart 完整的 RocksDB 存储。](/images/guides/mail/mail-deployment.svg)
+
+## 部署
+
+请按左右两列、从上到下阅读架构图。启用**私有邮件**（`mail`）只会安装左侧部分；右侧专用 Cloud 节点上的**自有邮件服务器**（`mail-server`）是完全独立的按需选配项：
+
+- **客户端与外部网络（主机之外）：**浏览器和原生邮件客户端通过 HTTPS（`mail.<domain>`）连接 Roundcube，或通过加密 IMAPS/提交端口连接你的邮件服务商或 Stalwart。外部 DNS 记录（`A`、`MX`、`SPF`、`DKIM`、`DMARC` 及可选 `SRV`）以及云服务商处的反向 DNS（`PTR`）始终位于 StackKits 之外。
+- **L2 · 套件边缘：** **Traefik** 为 `mail.<domain>` 终结 TLS（在 `mail-internal` 内结合转发认证保护将流量转发至 HTTP 端口 `80` 上的 Roundcube）；在专用 Cloud 邮件节点上，Traefik 将 `mail-server.<domain>` 网页管理路由至端口 `8080`，同时在端口 `443` 上仅将 TLS-ALPN-01 证书校验透传给 Stalwart。
+- **L3 · 私有邮件（`mail`，左列）：** **Roundcube Webmail** 在 Basement 或 Cloud Kit 的 `low`、`standard` 与 `high` 算力配置档上均可运行（预留 `128 MiB` 内存、SQLite 数据库），不开放任何公网 SMTP 端口、不触碰 DNS，仅出站连接你现有的 IMAP 与 SMTP 服务器，同时提供设备配置文档。
+- **L3 · 自有邮件服务器（`mail-server`，右列，可选）：** **Stalwart Mail Server** 仅运行在具备固定公网 IPv4 的专用 Cloud 节点上（预留 `512 MiB` 内存、RocksDB 存储），并发布 TCP 端口 `25`、`465`、`587`、`993` 和 `4190`。家庭节点将被拒绝。外发邮件直接通过端口 `25` 发出，或经由可选的已验证 TLS 中继发出。
+- **L1 · 存储与备份边界：** **Kopia** 备份 Roundcube 的 `roundcube-database` 与 `roundcube-mailbox` 卷（不备份外部邮件服务商处的邮件）；在 Stalwart 节点上，Kopia 通过静默停机（quiesce-stop）钩子备份整个 `stalwart-data` RocksDB 卷（含邮箱、账号、DKIM 密钥和设置）。
+
+| 如果你想…… | 变化说明 |
+| --- | --- |
+| [对比邮件方案](/zh-Hans/guides/stackkits/use-cases/mail/architecture/applications) | 将 Roundcube 和 Stalwart 与仅作目录记录的 mailcow 及托管服务 Paperwork 进行对比。 |
+| [规划主机或节点规格](/zh-Hans/guides/stackkits/use-cases/mail/architecture/runtime) | 两个工作负载均兼容 `low`、`standard` 和 `high`，但 Stalwart 要求独占 Cloud 节点。 |
+| [审查初始化与密钥设置](/zh-Hans/guides/stackkits/use-cases/mail/architecture/configuration) | 私密的所有者配置文件一次性提供邮箱或域名凭据，不把密码存入 StackSpec 或交付包。 |
+| [核对端口、DNS 与中继](/zh-Hans/guides/stackkits/use-cases/mail/architecture/network) | Roundcube 无需任何 DNS 改动；Stalwart 开放五个邮件端口，并需要 A、MX、SPF、DKIM、DMARC 与 PTR。 |
+| [在仪表盘显示未读数](/zh-Hans/guides/stackkits/use-cases/mail/architecture/dashboard) | Cloud 邮件卡片可读取 Paperwork、Stalwart JMAP 或通用 IMAP，并在共享视图上强制仅显示数量。 |
+| [核对备份与恢复范围](/zh-Hans/guides/stackkits/use-cases/mail/architecture/storage) | 区分纯客户端状态（Roundcube）与权威邮箱保管（Stalwart）。 |
+
+## 组件
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/zh-Hans/guides/stackkits/use-cases/mail/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/mail/marks/roundcube.svg" alt="" width="40" height="40" /><span><strong>应用</strong><small>Roundcube、Stalwart、mailcow 与 Paperwork</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/mail/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>运行时</strong><small>算力档位、内存与独占节点</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/mail/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>配置</strong><small>工作负载、密钥保管与所有者设置</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/mail/architecture/network"><img noZoom className="uc-logo uc-traefik" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>网络</strong><small>路由、邮件端口、DNS、PTR 与中继</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/mail/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>访问</strong><small>路由防护、原生登录与管理可见性</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/mail/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>智能体</strong><small>技能、MCP、JMAP API 与发信审批</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/mail/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>客户端</strong><small>应用、配置链接与 Cloud 可见性</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/mail/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>仪表盘</strong><small>邮件卡片来源、尺寸与隐私保护</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/mail/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>存储</strong><small>数据卷、保管边界与恢复限制</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/zh-Hans/guides/stackkits/use-cases/mail/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>维护</strong><small>测试状态、投递排查与升级</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## 验证
+
+在依赖当前路径前，请从一台独立设备验证：使用 Roundcube 时，打开一封邮件并保存一封草稿（不发送）；使用 Stalwart 时，在切换生产域名的 MX 记录前，先确认 DNS、PTR、受信任 TLS 与一次手动双向测试邮件均通过。由于两个工作负载均尚未覆盖自动化生命周期测试，请先在一次性数据上[验证备份与恢复](/zh-Hans/guides/stackkits/use-cases/mail/architecture/storage)。
+
+[邮件](/zh-Hans/guides/stackkits/use-cases/mail)

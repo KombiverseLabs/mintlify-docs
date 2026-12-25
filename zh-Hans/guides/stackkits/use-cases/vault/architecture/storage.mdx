@@ -1,0 +1,52 @@
+---
+title: "存储"
+description: "核对存放保险库数据的持久化卷、Kopia 快照默认覆盖的内容，以及必须保留在服务器之外的恢复资料。"
+sidebarTitle: "存储"
+icon: database
+---
+
+## 组件
+
+恢复密码保险库需要**两个相互独立的部分**：服务器持久化卷快照，**以及**每个人保存在服务器之外的个人解密材料。仅恢复服务器卷永远无法让任何人在没有主密码（或 Passbolt OpenPGP 恢复套件）的情况下打开保险库。
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo uc-vw" src="/images/guides/vault/marks/vaultwarden.svg" alt="" width="40" height="40" /><div><strong>vaultwarden-data</strong><small>/data · SQLite 数据库、RSA 密钥、附件</small></div><span>secret-material</span></div>
+<div><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3" /></svg><div><strong>服务器之外</strong><small>主密码、2FA 恢复码、离线导出</small></div><span>用户自持</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Kopia 快照</strong><small>默认 content 覆盖包含 secret-material；同时保留主机外副本</small></div></div>
+</div>
+</div>
+
+| 应用 | 持久化卷 | 备份类别 | 是否包含在默认 `content` 覆盖内？ | 仍留在服务器备份之外的内容 |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `vaultwarden-data` → `/data`（SQLite 数据库、RSA 密钥、附件、配置） | `secret-material` | 是（在 `data.coverage` 中确认） | 每个人的主密码、两步验证恢复码与离线加密 JSON 导出；本地所有者 `admin-token` 密钥保管 |
+| **Passbolt CE** | `passbolt-mariadb-database`（`/var/lib/mysql`）、`passbolt-gpg`（`/etc/passbolt/gpg`）、`passbolt-jwt`（`/etc/passbolt/jwt`） | `database` / `secret-material` | 明确核对全部三个卷 | 每个人的 OpenPGP 恢复套件（`passbolt_private.asc`）及口令 |
+
+覆盖策略变更会在生效后的**下一次**快照起作用。你仍然需要配置好的备份目标、已完成的快照以及存放在主机外部的独立副本，确保服务器硬件故障不会同时摧毁在线保险库及其唯一备份。移除工作负载默认保留数据卷，除非显式清理。
+
+## 验证
+
+`stackkit backup status --json`
+
+如果套件上从未配置过 Kopia 仓库，请先阅读[备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)。
+
+- 确认 `data.ready` 为 `true`，继续前先解决所有 `data.warning`。
+- 检查 `data.coverage`（`managedVolumeNames`、`applicationVolumes` 与 `dataClasses`），确认 `vaultwarden-data`（与 `secret-material`）已纳入覆盖且不在排除列表中。使用 Passbolt CE 时，确认全部三个卷均列出。
+- 检查 `offHostRecovery` 或 `applicationRecovery` 是否报告 `unverified`——保存在同一块磁盘上的本地快照无法抵御主机损坏。
+
+<span id="recovery"></span>
+
+## 恢复
+
+请在**独立的测试套件**上使用一次性数据完成[恢复演练](/zh-Hans/guides/stackkits/back-up-and-restore)——切勿在家庭正在使用的保险库服务器上演练破坏性激活。
+
+1. **策略检查与快照：**用 `stackkit backup status --json` 确认覆盖范围，然后在测试保险库中保存一条一次性 **Example Shop** 登录项并创建一份新快照。
+2. **暂存解包：**在测试保险库中修改或重命名 **Example Shop**，然后执行隔离暂存恢复。暂存只会解包快照而不替换线上卷——激活之前，线上仍应显示修改后的名称。
+3. **激活（仅限测试套件）：**激活会替换该套件上全部被覆盖的卷并重启服务，同时影响同一套件上的其他工作负载。
+4. **应用实测验证：**激活完成后登录网页保险库或 Bitwarden 客户端，用主密码解锁，验证 **Example Shop** 已恢复为原始值，且经过一次锁定/解锁循环后依然可读。
+
+**验证边界：**已发布的生命周期检查覆盖了在全新 Ubuntu 24.04 虚拟机上独立 Vaultwarden 的安装、应用、setup-vault、备份与恢复（参见[应用交付兼容性](/zh-Hans/stackkits/reference/application-delivery-compatibility)）。这些测试**不**涵盖恢复后的 Bitwarden 客户端注册、登录或加密条目同步——在存入不可重建的密钥前，请亲自完成第 4 步并保留一份离线加密导出。
+
+[家庭备份指南](/zh-Hans/guides/stackkits/use-cases/passwords) · [Vaultwarden 备份参考](/zh-Hans/stackkits/apps/vaultwarden) · [备份与恢复](/zh-Hans/guides/stackkits/back-up-and-restore)
+
+[技术](/zh-Hans/guides/stackkits/use-cases/vault/architecture) · [保险库](/zh-Hans/guides/stackkits/use-cases/vault)
