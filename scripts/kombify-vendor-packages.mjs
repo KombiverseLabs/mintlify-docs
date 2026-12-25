@@ -2,7 +2,7 @@
 // Vendors the private @kombiverselabs packages a repository consumes into
 // vendor/npm/ and points pnpm at them, so `pnpm install` needs no registry
 // token in any environment: Claude, Codex, Cursor, workstations and CI
-// (SECRETS-ACCESS-STANDARD §6d, owner decision 2026-10-10). The packages stay
+// (SECRETS-ACCESS-STANDARD §8, owner decision 2026-10-10). The packages stay
 // private; the tarballs live only in the private consumer repository.
 //
 //   node scripts/kombify-vendor-packages.mjs            # vendor what package.json pins

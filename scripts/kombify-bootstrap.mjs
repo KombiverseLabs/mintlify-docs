@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The one development bootstrap of every Kombify repository
-// (SECRETS-ACCESS-STANDARD.md §6c, DEVELOPMENT-ENVIRONMENT-STANDARD.md §2). Canonical in
+// (SECRETS-ACCESS-STANDARD.md §2 and §8, DEVELOPMENT-ENVIRONMENT-STANDARD.md §2). Canonical in
 // kombify-workspace; repo-context-sync.mjs projects it unchanged into each
 // repository as scripts/kombify-bootstrap.mjs. It sets up, in any environment,
 // what a session needs to install, build, test and run the repository:
@@ -8,36 +8,21 @@
 // - Go: private github.com/KombiverseLabs/* modules (GOPRIVATE, GONOSUMDB).
 // - npm: the @kombiverselabs/@kombify scopes in the user npmrc, reading
 //   ${NODE_AUTH_TOKEN} (pnpm >= 11.5.3 ignores a project .npmrc token).
-// - Doppler: access to the repository's own scope from .kombify/secrets.json
-//   or doppler.yaml, along the routes of this environment
-//   (lib/doppler-routes.mjs), each token proven before use so a dead one
-//   falls through to the next:
-//     1. DOPPLER_TOKEN already set (dev container from the host, a governed
-//        workflow's parent `run`; a session `run` never hands it on);
-//     2. the Doppler CLI signed in on this host (accelerator, never required);
-//     3. GitHub Actions: none; CI uses OIDC or its repository secrets (§4);
-//     4. a device: the device token in the OS credential store;
-//     5. a Claude cloud session holds no secret store (§6b); a credential for
-//        api.doppler.com that its proxy injects is used where one exists;
-//     6. an interactive terminal with the Doppler CLI: `doppler login`.
-//   KOMBIFY_DOPPLER_DISABLE=cli,device (any route names) switches routes off.
-//   Per name, beside these routes: a name with an active `serves` entry in
-//   internal/standards-enforcement/op-secret-registry.json is read from
-//   1Password instead (dopplerSecret, `run`, the package token), never from
-//   both and never from Doppler when 1Password fails (lib/doppler-routes.mjs).
-// - Package token: NODE_AUTH_TOKEN when set; else Doppler kombify-io/prd_gateway
-//   GITHUB_PACKAGES_READ_TOKEN through the access above. It reaches only the
-//   install command and is never written to disk.
+// - Company values: every one lies in 1Password. internal/standards-enforcement/secret-names.json says where each
+//   name lies, lib/secret-names.mjs reads it, several names in one go. Nothing else holds a copy to fall back to.
+//   A Claude cloud session holds no value; GitHub Actions uses its repository secrets.
+// - Package token: NODE_AUTH_TOKEN when set, else GITHUB_PACKAGES_READ_TOKEN through the same reader. It reaches only
+//   the install command and is never written to disk.
 //
 //   node scripts/kombify-bootstrap.mjs            # set up + verify, exit 1 on a gap
 //   node scripts/kombify-bootstrap.mjs --hook     # same, never fails, no interactive login
 //   node scripts/kombify-bootstrap.mjs --check    # inspect without configuration writes or credential renewal
 //   node scripts/kombify-bootstrap.mjs --install  # also pnpm install --frozen-lockfile
-//                                                 # (no token at all where packages are vendored, §6d)
-//   node scripts/kombify-bootstrap.mjs run -- <cmd...>   # cmd with the repo's Doppler secrets
-//   node scripts/kombify-bootstrap.mjs doppler-routes [--repair] [--json]
-//                                                 # the routes of this host; --repair mints or
-//                                                 # renews this device's token
+//                                                 # (no token at all where packages are vendored)
+//   node scripts/kombify-bootstrap.mjs run --only NAME,NAME -- <cmd...>
+//   node scripts/kombify-bootstrap.mjs run --project P --config C [--only NAME,NAME] -- <cmd...>
+//                                                 # cmd with these company values, or with the whole set P/C; without
+//                                                 # flags the set .kombify/secrets.json names ({"set": "P/C"})
 //   node scripts/kombify-bootstrap.mjs packages -- <cmd...>  # cmd with NODE_AUTH_TOKEN
 //   node scripts/kombify-bootstrap.mjs rules     # the owner's rules (also printed by --hook)
 //   node scripts/kombify-bootstrap.mjs skills    # the skill routes: which skill a task step uses
@@ -51,20 +36,16 @@
 //   device's Agent Home checkout on a clean main, else from the last cached
 //   copy; a copy older than the six-hourly refresh is printed with its age.
 //   Hooks (`--hook`, `skills --compact`, KOMBIFY_BOOTSTRAP_HOOK=1) and cloud
-//   sessions never read the App key (1Password, SECRETS-ACCESS-STANDARD.md §5);
+//   sessions never read the App key (1Password, SECRETS-ACCESS-STANDARD.md §2);
 //   the explicit `context`, `rules`, `skills` and `agent-home-refresh` may, and
 //   an explicit `context` on Linux installs the systemd user timer that runs
 //   `agent-home-refresh` every six hours. A Claude cloud session
 //   uses the Agent Home checkout it holds as it is; without one the workspace
 //   AGENTS.md and CONSTITUTION.md carry the session.
-//   flags: --project P --config C override the repository scope.
 //
-// - Session-refused system logins (lib/doppler-routes.mjs, SECRETS-ACCESS-STANDARD.md §6j): outside a
-//   governed workflow `run` refuses a listed scope (kombify-io *_admin_core, kombify-systems/prd_database),
-//   also as a --project/--config override. Its command's whole environment, inherited names included, holds
-//   no system, owner or provider-superuser login name, no alias carrying one of their values and no DOPPLER_*
-//   credential (run's own token included): a command that needs Doppler resolves its own route through
-//   dopplerSecret, which refuses those scopes and names. A tripwire, not a proof.
+// - System logins (lib/session-guard.mjs, SECRETS-ACCESS-STANDARD.md §5): outside a governed workflow no system, owner or
+//   provider-superuser database login is read, and a command gets none, inherited names and copies included. A
+//   tripwire, not a proof.
 //
 // Prints names, sources and statuses only, never a secret value.
 // KOMBIFY_BOOTSTRAP_SKIP=1 disables it.
@@ -75,11 +56,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { prepareAgentHome, personalAppOperation } from './lib/agent-home-bootstrap.mjs';
 import { prepareStaffMcp } from './lib/staff-mcp-bootstrap.mjs';
-import { DOPPLER_API, REQUIRED_ROUTES, SESSION_RESERVED_NAMES, cloudOriginals, deviceTokenState, disabledRoutes, dopplerCredentialName, governedWorkflow, hostType, loadSecretRoutes, probeToken, readDeviceToken, readRoutedSecret, refusedNames, renewDeviceToken, routedNames, scopeRoutes, secretRoute, sessionChildEnv, sessionNameRefusal, sessionRefusedName, sessionScopeRefusal } from './lib/doppler-routes.mjs';
+import { governedWorkflow, hostType, sessionChildEnv, sessionNameRefusal, sessionScopeRefusal } from './lib/session-guard.mjs';
+import { HOST_NAMES_FILE, SECRET_NAMES_FILE, findNames, listedNames, loadSecretNames, placeOf, readListed } from './lib/secret-names.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 export const ROOT = resolve(dirname(SELF), '..');
-export { DOPPLER_API };
 export const REGISTRY = 'https://npm.pkg.github.com';
 export const PRIVATE_GO = 'github.com/KombiverseLabs/*';
 export const PACKAGES_SECRET = { project: 'kombify-io', config: 'prd_gateway', name: 'GITHUB_PACKAGES_READ_TOKEN' };
@@ -99,31 +80,14 @@ export function mergeNpmrc(current) {
   return `${base}${missing.join('\n')}\n`;
 }
 
-// Repository scope: flags, then .kombify/secrets.json, then doppler.yaml.
+// The set of names a command asks for: the flags, else the one .kombify/secrets.json names ({"set": "project/config"}).
 export function resolveScope({ root = ROOT, argv = [], read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null) } = {}) {
   const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
   if (flag('--project') && flag('--config')) return { project: flag('--project'), config: flag('--config'), from: 'flags' };
+  if (flag('--project') || flag('--config')) throw new Error('--project and --config belong together: they name one set of internal/standards-enforcement/secret-names.json');
   const marker = read(join(root, '.kombify', 'secrets.json'));
-  if (marker) {
-    const token = JSON.parse(marker).one_token ?? {};
-    if (token.doppler_project && token.doppler_config) {
-      return { project: token.doppler_project, config: token.doppler_config, from: '.kombify/secrets.json' };
-    }
-  }
-  const yaml = read(join(root, 'doppler.yaml'));
-  if (yaml) {
-    const project = yaml.match(/^\s*project:\s*["']?([\w.-]+)/m)?.[1];
-    const config = yaml.match(/^\s*config:\s*["']?([\w.-]+)/m)?.[1];
-    if (project && config) return { project, config, from: 'doppler.yaml' };
-  }
-  return null;
-}
-
-function cliToken(root) {
-  const result = spawnSync('doppler', ['configure', 'get', 'token', '--plain', '--scope', root], { encoding: 'utf8' });
-  if (result.error) return { missing: true };
-  const token = result.status === 0 ? result.stdout.trim() : '';
-  return token ? { token } : {};
+  const [project, config] = String((marker && JSON.parse(marker).set) ?? '').split('/');
+  return project && config ? { project, config, from: '.kombify/secrets.json' } : null;
 }
 
 const AGENT_HOME_REPO = 'Soulcreek/agent-home';
@@ -140,7 +104,7 @@ export const REFRESH_INTERVAL_HOURS = 6;
 const REFRESH_TIMER = 'kombify-agent-home-refresh';
 
 // The Agent Home App key is a 1Password read (op-secret-registry `serves`), and 1Password
-// is never read in a hook or a loop (SECRETS-ACCESS-STANDARD.md §5, 1,000 requests a day
+// is never read in a hook or a loop (SECRETS-ACCESS-STANDARD.md §2, 1,000 requests a day
 // per account). Hook mode is explicit: `--hook` on every SessionStart command (`skills
 // --compact` is a hook output and counts as one), and everything such a command starts
 // inherits KOMBIFY_BOOTSTRAP_HOOK=1. A Claude cloud session never reads it either,
@@ -438,7 +402,17 @@ export function kombifyRouteOverrides(file = join(dirname(SELF), '..', SKILL_ROU
   return /<!-- routes-overrides:start -->\r?\n([\s\S]*?)\r?\n<!-- routes-overrides:end -->/.exec(readFileSync(file, 'utf8'))?.[1]?.trim() ?? '';
 }
 
+// The command forms the PreToolUse hooks refuse most often, named at session start so the first
+// attempt does not cost a turn. The hooks stay the authority.
+export function commandHints(platform = process.platform) {
+  return [
+    ...(platform === 'win32' ? ['Python: write the script to a file and run `python <file>`; `python -` with a heredoc is refused on this host.'] : []),
+    'Beads: run `mise run beads:write` unpiped; only `| tail` or `| grep BEADS_` keep its verdict.',
+  ];
+}
+
 function printSkillRoutes({ compact = false, appKey = false } = {}) {
+  console.log(`KOMBIFY_COMMAND_HINTS ${commandHints().join(' ')}`);
   const routes = skillRoutes({ appKey });
   for (const note of routes.notes) console.log(`KOMBIFY_SKILL_ROUTES_GAP ${note}`);
   if (routes.age) console.log(`KOMBIFY_SKILL_ROUTES_AGE ${routes.age}`);
@@ -452,289 +426,75 @@ function printSkillRoutes({ compact = false, appKey = false } = {}) {
   console.log(`\n${header}:\n\n${overrides ? `${overrides}\n\n` : ''}${routes.text.trim()}\n`);
 }
 
-// Finds this host's Doppler access along its routes (header and
-// lib/doppler-routes.mjs). `validate` proves each token at GET /me first, so a
-// dead CLI login or device token falls through to the next route. The cloud
-// network route has no token value (`token: ''`, the proxy authenticates);
-// only callers that pass `requireToken: false` take it, the others (the Doppler
-// CLI, kombify-up) need a value. `readOnly` never starts an interactive login.
-export async function resolveDoppler({ env = process.env, root = ROOT, interactive = false, readOnly = false, validate = false, requireToken = true, cli = cliToken, device = readDeviceToken, probe = probeToken } = {}) {
-  const off = disabledRoutes(env);
-  const notes = [];
-  const usable = async (route, value) => {
-    if (!validate) return true;
-    const status = await probe(value);
-    if (status === 200) return true;
-    notes.push(`${route} rejected (${typeof status === 'number' ? `HTTP ${status}` : status})`);
-    return false;
-  };
-  const explicit = env.DOPPLER_TOKEN;
-  const remote = hostType(env) === 'cloud';
-  // In a Claude cloud session DOPPLER_TOKEN is the placeholder of the
-  // environment's api.doppler.com credential, which the proxy swaps for the
-  // value: the network route, proven like any token so a dead one falls through.
-  if (explicit && remote && !off.has('network') && await usable('network', explicit)) return { source: 'network', token: explicit };
-  if (explicit && !remote && !off.has('env') && await usable('env', explicit)) return { source: 'env', token: explicit };
-  const fromCli = off.has('cli') || remote ? { disabled: true } : cli(root);
-  const cliValue = fromCli.token;
-  if (cliValue && await usable('cli', cliValue)) return { source: 'cli', token: cliValue };
-  if (env.GITHUB_ACTIONS === 'true') {
-    return { source: 'github-actions', skipped: 'GitHub Actions uses OIDC or its repository secrets, not a session route (SECRETS-ACCESS-STANDARD.md §4); pass DOPPLER_TOKEN explicitly for an operator-only job' };
-  }
-  if (!remote && !off.has('device')) {
-    const stored = device();
-    const deviceValue = stored.token;
-    if (deviceValue && await usable('device', deviceValue)) return { source: 'device', token: deviceValue };
-    if (!deviceValue) notes.push(`no device token in ${stored.store}`);
-  }
-  if (remote && !explicit && !off.has('network') && !requireToken) {
-    const status = await probe('');
-    if (status === 200) return { source: 'network', token: '' };
-    notes.push(`no api.doppler.com credential in this environment (HTTP ${status})`);
-  }
-  if (!readOnly && interactive && !fromCli.missing && !off.has('cli')) {
-    spawnSync('doppler', ['login', '--scope', root], { stdio: 'inherit' });
-    const after = cli(root);
-    if (after.token) return { source: 'cli', token: after.token };
-  }
-  const repair = remote
-    ? 'a Claude cloud session holds no secret store (SECRETS-ACCESS-STANDARD.md §6b). Tracker, GitHub, pull request pictures and the kombify connector need none; ask nobody for a Doppler credential, run a step that reads a secret on a kombify host'
-    : '`node scripts/kombify-bootstrap.mjs doppler-routes --repair` mints this device\'s token through a signed-in Doppler CLI or a DOPPLER_TOKEN';
-  return { gap: `no Doppler route ready${notes.length ? ` (${notes.join('; ')})` : ''}: ${repair}` };
-}
-
-// Every route of this host with its state, for `doppler-routes`, the session
-// check and the daily credential health. `repair` mints or renews the device token.
-export async function checkRoutes({ env = process.env, root = ROOT, repair = false, cli = cliToken, probe = probeToken, deviceState = deviceTokenState, renew = renewDeviceToken } = {}) {
-  const host = hostType(env);
-  const required = REQUIRED_ROUTES[host] ?? [];
-  const off = disabledRoutes(env);
-  const routes = [];
-  const item = (route, status, detail) => routes.push({ route, role: required.includes(route) ? 'required' : 'accelerator', status: off.has(route) ? 'disabled' : status, detail });
-  const http = (status) => (typeof status === 'number' ? `HTTP ${status}` : status);
-  if (host === 'ci') return { host, required, routes, ready: true };
-  if (host === 'device') {
-    const fromCli = cli(root);
-    const cliValue = fromCli.token;
-    const cliStatus = cliValue ? await probe(cliValue) : null;
-    item('cli', cliStatus === 200 ? 'ready' : cliValue ? 'rejected' : 'missing', cliStatus === 200 ? 'signed-in Doppler CLI' : cliValue ? `CLI login rejected (${http(cliStatus)}); doppler login renews it` : fromCli.missing ? 'Doppler CLI not installed' : 'Doppler CLI not signed in');
-    let state = await deviceState();
-    if (repair && state.status !== 'ready') {
-      // The expiring token mints its own successor; a missing or dead one needs the CLI login.
-      const mintWith = state.status === 'expiring' ? state.token : cliStatus === 200 ? cliValue : env.DOPPLER_TOKEN;
-      try {
-        const renewed = await renew({ mintWith });
-        state = { status: 'repaired', detail: `${renewed.name} stored in ${renewed.store}, expires ${renewed.expiresAt}${renewed.revoked.length ? `; ${renewed.revoked.join(', ')}` : ''}` };
-      } catch (error) {
-        state = { ...state, detail: `${state.status}${state.name ? ` ${state.name}` : ''}; renewal failed: ${error.message}` };
-      }
-    }
-    const days = Number.isInteger(state.daysLeft) ? `, ${state.daysLeft} days left` : '';
-    item('device', state.status, state.detail && state.status !== 'rejected' ? state.detail : state.status === 'missing'
-      ? `no device token in ${state.store}; repair: node scripts/kombify-bootstrap.mjs doppler-routes --repair`
-      : `${state.name} in ${state.store}${days}${state.status === 'rejected' ? ` rejected (${state.detail})` : ''}`);
-  }
-  if (host === 'cloud') {
-    const placeholder = env.DOPPLER_TOKEN ?? '';
-    const status = await probe(placeholder);
-    item('network', status === 200 ? 'ready' : placeholder ? 'rejected' : 'missing', status === 200
-      ? 'the environment\'s api.doppler.com credential (DOPPLER_TOKEN placeholder, swapped by the proxy)'
-      : placeholder ? `the environment's api.doppler.com credential is rejected (${http(status)}); a cloud session needs none (SECRETS-ACCESS-STANDARD.md §6b)` : 'the environment has no api.doppler.com credential (no DOPPLER_TOKEN placeholder)');
-  }
-  // The per-name 1Password route: reported, never required for Doppler readiness; without an active entry no line.
-  try {
-    // Per name: an invalid entry is reported with its name and leaves the other names' routes as they are.
-    const names = routedNames(loadSecretRoutes({ root }));
-    for (const entry of names.filter((n) => n.route === 'invalid')) routes.push({ route: '1password', role: 'per-name', status: 'failed', detail: entry.problem });
-    const active = names.filter((n) => n.route === '1password');
-    if (active.length) {
-      const { resolveOpToken } = await import('./lib/op-access.mjs');
-      const access = await resolveOpToken({ env });
-      routes.push({ route: '1password', role: 'per-name', status: access.token ? 'ready' : 'missing', detail: `${active.length} name(s) served from 1Password (${active.map((entry) => entry.label).join(', ')}); token ${access.token ? `from ${access.source}` : `missing: ${access.reason}`}` });
-    }
-  } catch (error) {
-    routes.push({ route: '1password', role: 'per-name', status: 'failed', detail: error.message.split('\n')[0] });
-  }
-  const usable = new Set(['ready', 'repaired', 'expiring']);
-  const ready = required.every((route) => routes.some((r) => r.route === route && usable.has(r.status)));
-  return { host, required, routes, ready };
-}
-
-async function doppler(path, token, fetchImpl = fetch) {
-  const response = await fetchImpl(`${DOPPLER_API}${path}`, {
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: 'application/json' },
-    signal: AbortSignal.timeout(15_000),
-  });
-  let body = null;
-  try { body = await response.json(); } catch { /* status decides */ }
-  return { status: response.status, body };
-}
-
-export async function verifyScope(token, scope, fetchImpl = fetch) {
-  const q = new URLSearchParams({ project: scope.project, config: scope.config });
-  const { status } = await doppler(`/configs/config?${q}`, token, fetchImpl);
-  return status === 200 ? null : `Doppler answered HTTP ${status} for ${scope.project}/${scope.config}; this identity lacks access to the repository scope`;
-}
-
-// The Doppler secrets of one config for `run`. Without a moved name it is one download of the whole config. With
-// one, Doppler is never asked for that name's value: first the names-only list (GET /configs/config/secrets/names,
-// documented to return `names` and no value), then downloads restricted to the other names through the download's
-// `secrets` filter ("Comma-delimited list of secrets to include in the download"), in batches that keep the URL
-// short. A moved name in an answer is refused, never passed on; there is no fallback to a full download.
-// `refused` (name -> message, lib/doppler-routes.mjs refusedNames) holds the names with a broken registry entry:
-// the names-only list is read, and the command does not start when it contains one of them; nothing is downloaded.
-const DOWNLOAD_QUERY_LIMIT = 4_000;
-export async function configSecrets(token, scope, { moved = [], refused = new Map(), fetchImpl = fetch } = {}) {
-  const base = { project: scope.project, config: scope.config, format: 'json' };
-  const download = async (extra = {}) => {
-    const q = new URLSearchParams({ ...base, ...extra });
-    const { status, body } = await doppler(`/configs/config/secrets/download?${q}`, token, fetchImpl);
-    if (status !== 200 || !body || typeof body !== 'object') throw new Error(`Doppler answered HTTP ${status} for ${scope.project}/${scope.config}`);
-    return body;
-  };
-  if (!moved.length && !refused.size) return download();
-  const listed = await doppler(`/configs/config/secrets/names?${new URLSearchParams({ project: scope.project, config: scope.config })}`, token, fetchImpl);
-  if (listed.status !== 200 || !Array.isArray(listed.body?.names)) throw new Error(`Doppler answered HTTP ${listed.status} for the names of ${scope.project}/${scope.config}; with a moved or refused name (${[...moved, ...refused.keys()].join(', ')}) it is not downloaded as a whole`);
-  const blocked = listed.body.names.filter((name) => refused.has(name));
-  if (blocked.length) throw new Error(`${blocked.map((name) => refused.get(name)).join('; ')}; the command does not start`);
-  const keep = listed.body.names.filter((name) => typeof name === 'string' && !moved.includes(name));
-  const batches = [];
-  for (const name of keep) {
-    const last = batches.at(-1);
-    if (last && encodeURIComponent([...last, name].join(',')).length <= DOWNLOAD_QUERY_LIMIT) last.push(name);
-    else batches.push([name]);
-  }
-  const secrets = {};
-  for (const batch of batches) Object.assign(secrets, await download({ secrets: batch.join(',') }));
-  // A name the names-only list omitted can still come back from the download: a moved or a refused name in any
-  // answer stops the command, so neither is ever passed on from Doppler.
-  const leaked = [...moved, ...refused.keys()].filter((name) => Object.hasOwn(secrets, name));
-  if (leaked.length) throw new Error(`Doppler returned the moved or refused name(s) ${leaked.join(', ')} of ${scope.project}/${scope.config} against the download filter; the command does not start`);
-  return secrets;
-}
-
-// The environment `run` hands its command: the config from Doppler without its routed names, each routed name
-// from 1Password alone, and KOMBIFY_SECRET_ROUTES naming them. Refuses on any broken entry the config touches.
-// Outside a governed workflow a system, owner or provider-superuser login name of the config never reaches the
-// command (lib/doppler-routes.mjs sessionRefusedName), nor does a name carrying one of their values or a Doppler
-// credential variable of the config: they are dropped and returned by name in `withheld`, apart from the values.
-// `aliasOf` answers whether a value belonged to a dropped login, so the final filter of the merged environment
-// (runEnv) also catches an inherited copy; it never hands the value out. The reserved diagnostic name
-// (SESSION_RESERVED_NAMES) is removed from the config in every caller, so a downloaded value cannot pose as it.
-export async function runSecrets(token, scope, routes, { env = process.env, fetchImpl = fetch, readRouted = readRoutedSecret } = {}) {
-  const refusedScope = sessionScopeRefusal(scope, env);
-  if (refusedScope) throw new Error(refusedScope);
-  const governed = governedWorkflow(env);
-  const active = scopeRoutes(scope, routes);
-  const originals = await cloudOriginals(scope, active, { env });
-  const routed = active.filter((entry) => !originals.includes(entry.name));
-  const downloaded = await configSecrets(token, scope, { moved: routed.map((entry) => entry.name), refused: refusedNames(scope, routes), fetchImpl });
-  const absent = originals.filter((name) => !downloaded[name]);
-  if (absent.length) throw new Error(`${absent.join(', ')} of ${scope.project}/${scope.config}: no 1Password route in this cloud session and no Doppler original; the command does not start`);
-  for (const name of SESSION_RESERVED_NAMES) delete downloaded[name];
-  // A routed login name is not read from 1Password at all in a session.
-  for (const entry of routed) if (governed || !sessionRefusedName(entry.name)) downloaded[entry.name] = (await readRouted({ ...scope, name: entry.name }, entry, { env })).value;
-  const unread = governed ? [] : routed.filter((entry) => sessionRefusedName(entry.name)).map((entry) => entry.name);
-  let secrets = downloaded;
-  let withheld = unread;
-  let aliasOf = () => false;
-  if (!governed) {
-    const filtered = sessionChildEnv(downloaded);
-    const dropped = new Set(Object.entries(downloaded).filter(([name]) => filtered.logins.includes(name) || filtered.doppler.includes(name)).map(([, value]) => value));
-    secrets = filtered.env;
-    withheld = [...new Set([...unread, ...filtered.logins, ...filtered.doppler])].sort();
-    aliasOf = (value) => dropped.has(value);
-  }
-  const served = routed.filter((entry) => Object.hasOwn(secrets, entry.name));
-  if (served.length) secrets.KOMBIFY_SECRET_ROUTES = served.map((entry) => `${entry.name}=${entry.label}`).join(',');
-  return { secrets, withheld, aliasOf };
-}
-
-// The whole environment `run` starts its command with. A governed workflow gets today's environment: the inherited
-// one, the secrets, the Doppler token run resolved (`passOn`) and the scope labels. A session command gets the same
-// merge filtered as a whole (lib/doppler-routes.mjs sessionChildEnv): no login name or alias of one, inherited
-// ones included; no Doppler credential variable, so neither run's token nor an inherited DOPPLER_TOKEN reaches it
-// (a child that needs Doppler resolves its own route through dopplerSecret, which refuses a login scope or name);
-// and KOMBIFY_SESSION_WITHHELD set by run alone. Returns the environment and the withheld names, never a value.
-export function runEnv({ base = process.env, secrets, withheld = [], aliasOf = () => false, access = {}, scope, governed }) {
-  const labels = { DOPPLER_PROJECT: scope.project, DOPPLER_CONFIG: scope.config, KOMBIFY_DOPPLER_ROUTE: access.source };
-  if (governed) {
-    // The network route has no value to pass on: the command gets the secrets, not DOPPLER_TOKEN.
-    const passOn = access.token ? { DOPPLER_TOKEN: access.token } : {};
-    return { env: { ...base, ...secrets, ...passOn, ...labels }, withheld: [] };
-  }
-  const filtered = sessionChildEnv({ ...base, ...secrets, ...labels }, { aliasOf });
-  const all = [...new Set([...withheld, ...filtered.logins, ...filtered.doppler])].sort();
-  // Only login names and aliases go into the diagnostic the command sees; the Doppler variables are always removed.
-  const logins = [...new Set([...withheld.filter((name) => !dopplerCredentialName(name)), ...filtered.logins])].sort();
-  if (logins.length) filtered.env.KOMBIFY_SESSION_WITHHELD = logins.join(',');
-  return { env: filtered.env, withheld: all };
-}
-
-// One secret through this host's routes, for a script that needs a single value
-// outside `run` (pg-egress.mjs). The value is returned, never printed. A name
-// with an active `serves` entry in the 1Password registry is read from
-// 1Password alone (lib/doppler-routes.mjs "Per-name 1Password route"): no
-// Doppler route is resolved for it, and a failed read is refused, never
-// answered from Doppler. Only a cloud session without any 1Password route reads
-// the declared Doppler original (cloudOriginals).
-// Outside a governed workflow a session-refused scope or login name (lib/doppler-routes.mjs) refuses before any route.
-export async function dopplerSecret({ project, config, name }, { env = process.env, interactive = false, resolve = resolveDoppler, routes = loadSecretRoutes({ root: ROOT }), readRouted = readRoutedSecret } = {}) {
-  const refused = sessionScopeRefusal({ project, config }, env) ?? sessionNameRefusal({ project, config, name }, env);
+// The values `run` hands its command: `only`, else every name of the set, all in one read. One name that cannot be read
+// stops the run before the command starts. Outside a governed workflow a system login refuses (lib/session-guard.mjs).
+export async function runSecrets(scope, names, { env = process.env, only = [], readNames = readListed } = {}) {
+  const refused = (scope && sessionScopeRefusal(scope, env)) ?? only.map((name) => sessionNameRefusal(name.split('/').at(-1), env)).find(Boolean);
   if (refused) throw new Error(refused);
-  const route = secretRoute({ project, config, name }, routes);
-  if (route.route === '1password' && !(await cloudOriginals({ project, config }, [{ name, ...route }], { env })).length) return readRouted({ project, config, name }, route, { env });
-  const access = await resolve({ env, validate: true, requireToken: false, interactive });
-  if (typeof access.token !== 'string') throw new Error(access.gap ?? access.skipped ?? 'no Doppler route');
-  const q = new URLSearchParams({ project, config, name });
-  const { status, body } = await doppler(`/configs/config/secret?${q}`, access.token);
-  const value = body?.value?.computed ?? body?.value?.raw;
-  if (status !== 200 || !value) throw new Error(`Doppler answered HTTP ${status} for ${project}/${config} ${name} through route ${access.source}`);
-  return { value, source: access.source };
+  const wanted = scope ? (only.length ? only : listedNames(scope, names)).map((name) => ({ project: scope.project, config: scope.config, name })) : findNames(only, names);
+  const listed = wanted.map((one) => sessionScopeRefusal(one, env) ?? sessionNameRefusal(one.name, env)).find(Boolean);
+  if (listed) throw new Error(listed);
+  if (!wanted.length) throw new Error(`SECRET_SET_UNKNOWN ${scope ? `${scope.project}/${scope.config}` : ''} lists no name in ${SECRET_NAMES_FILE}; look a name up with: node scripts/op.mjs find <word>`);
+  return readNames(wanted, names, { env });
 }
 
-// Several secrets of one config with one Doppler request, for a reader that needs more than one value: the redaction
-// hook reads its host names after most tool calls, and one request per name used up the 480 requests a minute that
-// all sessions share. Refusals and routes are those of dopplerSecret, name by name; a refused name, a name routed to
-// 1Password and a name Doppler does not hold are missing from the answer and are never read anywhere else.
-export async function dopplerSecrets({ project, config, names }, { env = process.env, interactive = false, resolve = resolveDoppler, routes = loadSecretRoutes({ root: ROOT }), fetchImpl = fetch } = {}) {
-  const refused = sessionScopeRefusal({ project, config }, env);
-  if (refused) throw new Error(refused);
-  const readable = names.filter((name) => {
-    if (sessionNameRefusal({ project, config, name }, env)) return false;
-    try { return secretRoute({ project, config, name }, routes).route === 'doppler'; } catch { return false; }
-  });
-  if (!readable.length) return {};
-  const access = await resolve({ env, validate: true, requireToken: false, interactive });
-  if (typeof access.token !== 'string') throw new Error(access.gap ?? access.skipped ?? 'no Doppler route');
-  const q = new URLSearchParams({ project, config, format: 'json', secrets: readable.join(',') });
-  const { status, body } = await doppler(`/configs/config/secrets/download?${q}`, access.token, fetchImpl);
-  if (status !== 200 || !body || typeof body !== 'object') throw new Error(`Doppler answered HTTP ${status} for ${readable.length} names of ${project}/${config} through route ${access.source}`);
-  return Object.fromEntries(readable.filter((name) => typeof body[name] === 'string' && body[name]).map((name) => [name, body[name]]));
+// The whole environment `run` starts its command with: the inherited one with the read names, for a session filtered as
+// a whole (lib/session-guard.mjs sessionChildEnv). Returns the environment and the withheld names, never a value.
+export function runEnv({ base = process.env, secrets, governed }) {
+  const merged = { ...base, ...secrets };
+  return governed ? { env: merged, withheld: [] } : sessionChildEnv(merged);
 }
 
-async function packagesToken(env, access) {
-  if (env.NODE_AUTH_TOKEN) return { source: 'env', token: env.NODE_AUTH_TOKEN };
-  const route = secretRoute(PACKAGES_SECRET, loadSecretRoutes({ root: ROOT }));
-  if (route.route === '1password') {
-    const routed = await readRoutedSecret(PACKAGES_SECRET, route, { env });
-    return { source: routed.source, token: routed.value };
-  }
-  if (!access.token) throw new Error(access.gap ?? access.skipped ?? 'no Doppler access for the package token');
-  const q = new URLSearchParams(PACKAGES_SECRET);
-  const { status, body } = await doppler(`/configs/config/secret?${q}`, access.token);
-  const token = body?.value?.computed;
-  if (status !== 200 || !token) throw new Error(`Doppler answered HTTP ${status} for ${PACKAGES_SECRET.project}/${PACKAGES_SECRET.config} ${PACKAGES_SECRET.name}`);
-  return { source: `doppler:${PACKAGES_SECRET.project}/${PACKAGES_SECRET.config}`, token };
+// The values of several names of one set, for a script that reads them itself instead of standing behind `run`:
+// { NAME: value }, returned and never printed. All come from 1Password in one read; one name that cannot be read
+// fails the whole call.
+export async function secretValues({ project, config }, wanted, { env = process.env, names = loadSecretNames({ root: ROOT }), readNames = readListed } = {}) {
+  return wanted.length ? runSecrets({ project, config }, names, { env, only: wanted, readNames }) : {};
 }
 
-// For `run`, before any route is resolved: a listed scope refuses whether it came from the marker or from a
-// --project/--config override, and so does a half override that names one, which would otherwise fall back to
-// the marker unnoticed (lib/doppler-routes.mjs, SECRETS-ACCESS-STANDARD.md §6j).
-export function runScopeRefusal({ argv = [], scope, env = process.env }) {
-  const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-  const named = { project: flag('--project') ?? scope?.project, config: flag('--config') ?? scope?.config };
-  return (scope && sessionScopeRefusal(scope, env)) ?? sessionScopeRefusal(named, env);
+// One value and where it came from, on the same rules.
+export async function secretValue({ project, config, name }, options = {}) {
+  const names = options.names ?? loadSecretNames({ root: ROOT });
+  const values = await secretValues({ project, config }, [name], { ...options, names });
+  return { value: values[name], source: placeOf({ project, config, name }, names).label };
+}
+// The former name, until every host runs the redaction hook that calls connectValues.
+export { secretValue as dopplerSecret };
+
+// The values of these names as far as the Connect server of this host answers: { NAME: value }. For the redaction hook,
+// which runs after most tool calls: a name Connect does not answer is missing, and the 1Password account is never asked.
+export async function connectValues(scope, wanted, { env = process.env, names = loadSecretNames({ root: ROOT }) } = {}) {
+  if (sessionScopeRefusal(scope, env)) return {};
+  const listed = new Set(listedNames(scope, names));
+  const places = wanted.filter((name) => listed.has(name) && !sessionNameRefusal(name, env)).map((name) => [name, placeOf({ ...scope, name }, names).reference]);
+  const { values } = await (await import('./lib/op-access.mjs')).opReadMany('', places.map(([, reference]) => reference), { env, connectOnly: true });
+  return Object.fromEntries(places.filter(([, reference]) => values.has(reference)).map(([name, reference]) => [name, values.get(reference)]));
+}
+
+// The workspace leaves its list of names on this host for the product repositories, which carry the reader but no list.
+// Only the primary checkout does: it stays on main, while a linked worktree may hold an older list.
+export function shareSecretNames({ root = ROOT, target = HOST_NAMES_FILE, env = process.env } = {}) {
+  const own = join(root, SECRET_NAMES_FILE);
+  if (env.GITHUB_ACTIONS === 'true' || !existsSync(own) || !statSync(join(root, '.git'), { throwIfNoEntry: false })?.isDirectory()) return false;
+  const text = readFileSync(own, 'utf8');
+  if (existsSync(target) && readFileSync(target, 'utf8') === text) return false;
+  writeAtomic(target, text);
+  return true;
+}
+
+// This device's 1Password token, by its store and name; it is not proven here, the first read does that.
+async function opAccess(env) {
+  try { return await (await import('./lib/op-access.mjs')).resolveOpToken({ env }); } catch (error) { return { token: '', reason: error.message.split('\n')[0] }; }
+}
+
+// `run --only A,B`: the names the command needs; none means the whole set. A name that means different values in different
+// sets is written with its set: kombify-io/prd_gateway/NAME.
+export function askedNames(argv) {
+  const asked = argv.flatMap((arg, index) => (arg === '--only' ? (argv[index + 1] ?? '').split(',') : [])).map((name) => name.trim()).filter(Boolean);
+  if (argv.includes('--only') && !asked.length) throw new Error('--only takes names: --only NAME,NAME');
+  const wrong = asked.find((name) => !/^(?:[a-z0-9_-]+\/){0,2}[A-Z][A-Z0-9_]*$/.test(name));
+  if (wrong) throw new Error(`--only takes names in capitals, not ${wrong.slice(0, 40)}`);
+  return [...new Set(asked)];
 }
 
 // Private modules this repository's go.mod requires (none outside a Go repository).
@@ -851,29 +611,12 @@ export async function main(argv, env = process.env) {
     return context.status === 'ready' ? 0 : 1;
   }
   if (command === 'run') {
-    if (!scope) throw new Error('no Doppler scope: add .kombify/secrets.json (secrets-bootstrap-marker.mjs) or pass --project and --config');
-    const refusedScope = runScopeRefusal({ argv: own, scope, env });
-    if (refusedScope) throw new Error(refusedScope);
-    // A routed name of this config comes from 1Password alone: the Doppler download excludes it (runSecrets),
-    // and the command starts only when every routed read answered and the config holds no broken name.
-    const routes = loadSecretRoutes({ root: ROOT });
-    scopeRoutes(scope, routes); // a registry problem of this config refuses before any Doppler route is resolved
-    const access = await resolveDoppler({ env, interactive: process.stdin.isTTY, validate: true, requireToken: false });
-    if (typeof access.token !== 'string') throw new Error(access.gap ?? access.skipped ?? 'no Doppler route');
-    const loaded = await runSecrets(access.token, scope, routes, { env });
-    const child = runEnv({ base: process.env, ...loaded, access, scope, governed: governedWorkflow(env) });
-    if (child.withheld.length) console.error(`KOMBIFY_SESSION_WITHHELD ${child.withheld.join(',')} (${scope.project}/${scope.config}): system, owner or provider database logins, their aliases and Doppler credentials are not handed to a session command; a command that needs Doppler resolves its own route (SECRETS-ACCESS-STANDARD.md §6j)`);
+    const only = askedNames(own);
+    if (!scope && !only.length) throw new Error('name what the command needs: --only NAME,NAME, or a set: --project P --config C (names: node scripts/op.mjs find <word>)');
+    const secrets = await runSecrets(only.length && scope?.from !== 'flags' ? null : scope, loadSecretNames({ root: ROOT }), { env, only });
+    const child = runEnv({ secrets, governed: governedWorkflow(env) });
+    if (child.withheld.length) console.error(`KOMBIFY_SESSION_WITHHELD ${child.withheld.join(',')}: system, owner or provider database logins and their copies are not handed to a session command (SECRETS-ACCESS-STANDARD.md §5)`);
     return runWith(cmd, child.env, { replace: true });
-  }
-  if (command === 'doppler-routes') {
-    const result = await checkRoutes({ env, repair: own.includes('--repair') });
-    if (own.includes('--json')) console.log(JSON.stringify(result, null, 2));
-    else for (const route of result.routes) console.log(`KOMBIFY_DOPPLER_ROUTE ${JSON.stringify(route)}`);
-    const names = (statuses) => result.routes.filter((r) => statuses.includes(r.status)).map((r) => r.route).join(',') || 'none';
-    console.log(result.ready
-      ? `KOMBIFY_DOPPLER_ROUTES_OK host=${result.host} required=${result.required.join(',') || 'none'} ready=${names(['ready', 'repaired', 'expiring'])}`
-      : `KOMBIFY_DOPPLER_ROUTES_GAP host=${result.host} required=${result.required.join(',')} not-ready=${result.routes.filter((r) => r.role === 'required' && !['ready', 'repaired', 'expiring'].includes(r.status)).map((r) => r.route).join(',')}`);
-    return result.ready ? 0 : 1;
   }
   if (command === 'rules') {
     printOwnerRules(appKeyAllowed(own, env));
@@ -885,7 +628,7 @@ export async function main(argv, env = process.env) {
   }
   if (command === 'agent-home-refresh') {
     if (!appKeyAllowed(own, env)) {
-      console.log('KOMBIFY_AGENT_HOME_REFRESH refused: never in a hook or a Claude cloud session (SECRETS-ACCESS-STANDARD.md §5)');
+      console.log('KOMBIFY_AGENT_HOME_REFRESH refused: never in a hook or a Claude cloud session (SECRETS-ACCESS-STANDARD.md §2)');
       return 1;
     }
     if (own.includes('--probe')) {
@@ -899,14 +642,11 @@ export async function main(argv, env = process.env) {
   }
   if (command === 'packages') {
     configureNpm(env);
-    // A token already in the environment decides first; only then is the registry read.
-    const routed = !env.NODE_AUTH_TOKEN && secretRoute(PACKAGES_SECRET, loadSecretRoutes({ root: ROOT })).route === '1password';
-    const access = env.NODE_AUTH_TOKEN || routed ? {} : await resolveDoppler({ env, interactive: process.stdin.isTTY, validate: true });
-    const pkg = await packagesToken(env, access);
-    // A session's packages command gets the same final-environment filter as run: no inherited login name, alias
-    // or Doppler credential (lib/doppler-routes.mjs sessionChildEnv); a governed workflow keeps today's merge.
-    if (governedWorkflow(env)) return runWith(cmd, { NODE_AUTH_TOKEN: pkg.token });
-    return runWith(cmd, sessionChildEnv({ ...process.env, NODE_AUTH_TOKEN: pkg.token }).env, { replace: true });
+    // A token already in the environment decides first.
+    const pkg = env.NODE_AUTH_TOKEN || (await secretValue(PACKAGES_SECRET, { env })).value;
+    // A session's packages command gets the same filter as run; a governed workflow keeps the whole environment.
+    if (governedWorkflow(env)) return runWith(cmd, { NODE_AUTH_TOKEN: pkg });
+    return runWith(cmd, sessionChildEnv({ ...process.env, NODE_AUTH_TOKEN: pkg }).env, { replace: true });
   }
 
   const hook = own.includes('--hook');
@@ -915,14 +655,11 @@ export async function main(argv, env = process.env) {
   if (goGap) gaps.push(`go: ${goGap}`);
   const npmGap = configureNpm(env, { check });
   if (npmGap) gaps.push(`npm: ${npmGap}`);
-  const access = await resolveDoppler({ env, interactive: !hook && !check && process.stdin.isTTY, readOnly: check, validate: true, requireToken: false }).catch((error) => ({ gap: error.message }));
-  if (access.gap) gaps.push(`doppler: ${access.gap}`);
-  if (typeof access.token === 'string' && scope) {
-    const gap = await verifyScope(access.token, scope).catch((error) => `Doppler not reachable (${error.cause?.code ?? error.message})`);
-    if (gap) gaps.push(`doppler: ${gap}`);
-  }
+  if (!check) shareSecretNames();
+  const { token, source, reason } = ['ci', 'cloud'].includes(hostType(env)) ? { source: hostType(env) === 'ci' ? 'repository-secrets' : 'none(cloud-session)' } : await opAccess(env);
+  if (reason) gaps.push(`1password: ${reason}`);
   if (own.includes('--install') && existsSync(join(ROOT, 'package.json'))) {
-    // Vendored private packages (§6d) install with no token and no Doppler access.
+    // Vendored private packages install with no token.
     if (vendoredPackages()) {
       console.log(`KOMBIFY_BOOTSTRAP_INSTALL ${ROOT} packages=vendored`);
       const status = runWith(installCommand(), {});
@@ -938,13 +675,11 @@ export async function main(argv, env = process.env) {
   const mcp = own.includes('--install') ? await staffMcp(true) : { status: 'not-requested' };
   if (own.includes('--install')) console.log(`KOMBIFY_BOOTSTRAP_CAPABILITY ${JSON.stringify({ name: 'staff-mcp', ...mcp })}`);
   const pending = context.status === 'pending' || mcp.status === 'pending';
-  const scopeText = scope ? `${scope.project}/${scope.config}` : 'none';
-  const dopplerText = access.source ? `${access.source}${access.skipped ? '(repository-secrets)' : ''}` : 'missing';
   for (const gap of gaps) console.log(`KOMBIFY_BOOTSTRAP_GAP ${gap}`);
-  if (!gaps.length) console.log(`KOMBIFY_BOOTSTRAP_${pending ? 'PENDING' : 'OK'} doppler=${dopplerText} scope=${scopeText} goprivate=${PRIVATE_GO}`);
+  if (!gaps.length) console.log(`KOMBIFY_BOOTSTRAP_${pending ? 'PENDING' : 'OK'} secrets=${token ? `1password(${source})` : source ?? 'missing'} set=${scope ? `${scope.project}/${scope.config}` : 'none'} goprivate=${PRIVATE_GO}`);
   if (hook) {
     const rel = 'scripts/kombify-bootstrap.mjs';
-    console.log(`Install: node ${rel} --install. Secrets for a command: node ${rel} run -- <cmd>. Package token for a command: node ${rel} packages -- <cmd>. Tokens are fetched on demand; never report a missing NODE_AUTH_TOKEN or DOPPLER_TOKEN as a blocker.`);
+    console.log(`Install: node ${rel} --install. Company values for a command: node ${rel} run --only NAME,NAME -- <cmd>, all from 1Password (SECRETS-ACCESS-STANDARD.md). Package token for a command: node ${rel} packages -- <cmd>. A missing NODE_AUTH_TOKEN is never a blocker.`);
     // In a cloud session of the workspace, kombify-up prints them right after
     // its agent-home step installs Agent Home; SessionStart hooks run side by
     // side, so this hook would race that install.

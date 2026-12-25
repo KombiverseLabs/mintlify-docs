@@ -27,7 +27,7 @@ function agentHomeSource({ home = homedir(), checkout } = {}) {
 
 // `appRead`: only an explicit command outside a hook and outside a cloud session
 // may clone or fetch through the personal App, whose key is a 1Password read
-// (SECRETS-ACCESS-STANDARD.md §5); without it a missing or stale checkout is
+// (SECRETS-ACCESS-STANDARD.md §2); without it a missing or stale checkout is
 // reported, never fetched.
 export function prepareAgentHome({ home = homedir(), checkout, agents, device, install = false, refresh = install, appRead = false, run = spawnSync } = {}) {
   const targetHome = resolve(home);
@@ -144,10 +144,10 @@ export async function personalAppOperation(args) {
   try {
     const READABLE = { rules: 'standards/rules.md', routes: 'skills/routes.md' };
     if (!['clone', 'fetch', ...Object.keys(READABLE)].includes(operation) || (!READABLE[operation] && !path) || args.length !== (READABLE[operation] ? 1 : 2)) throw new Error('invalid Agent Home operation');
-    const { dopplerSecret, appKeyAllowed } = await import('../kombify-bootstrap.mjs');
+    const { secretValue, appKeyAllowed } = await import('../kombify-bootstrap.mjs');
     // Last line of defence: a hook or a cloud session never reaches the key read.
-    if (!appKeyAllowed([], process.env)) throw new Error('the App key is never read in a hook or a cloud session (SECRETS-ACCESS-STANDARD.md §5)');
-    const privateKey = (await dopplerSecret({ project: 'kombination', config: 'dev_personal', name: 'SOULCREEK_AGENT_HOME_APP_PRIVATE_KEY' })).value;
+    if (!appKeyAllowed([], process.env)) throw new Error('the App key is never read in a hook or a cloud session (SECRETS-ACCESS-STANDARD.md §2)');
+    const privateKey = (await secretValue({ project: 'kombination', config: 'dev_personal', name: 'SOULCREEK_AGENT_HOME_APP_PRIVATE_KEY' })).value;
     // Do not begin an issuance too late for the parent to reserve time for
     // the bounded operation and mandatory token revocation.
     if (performance.now() - started > issuanceStartLimitMs) throw new Error('personal App custody lookup timed out before issuance');

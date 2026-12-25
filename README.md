@@ -220,9 +220,9 @@ analytics independently of this configuration.
 
 ## Standards
 
-- [DOCUMENTATION-STANDARD.md](../DOCUMENTATION-STANDARD.md)
-- [KOMBIFY-DESIGN-SYSTEM-STANDARD.md](../KOMBIFY-DESIGN-SYSTEM-STANDARD.md) §11
-- [CODE-INTELLIGENCE-STANDARD.md](../platform/standards/CODE-INTELLIGENCE-STANDARD.md) §11
+- [DOCUMENTATION-STANDARD.md](https://github.com/KombiverseLabs/kombify-workspace/blob/main/DOCUMENTATION-STANDARD.md)
+- [KOMBIFY-DESIGN-SYSTEM-STANDARD.md](https://github.com/KombiverseLabs/kombify-workspace/blob/main/KOMBIFY-DESIGN-SYSTEM-STANDARD.md) §11
+- [CODE-INTELLIGENCE-STANDARD.md](https://github.com/KombiverseLabs/kombify-workspace/blob/main/platform/standards/CODE-INTELLIGENCE-STANDARD.md) §11
 
 ## Issue tracking
 
