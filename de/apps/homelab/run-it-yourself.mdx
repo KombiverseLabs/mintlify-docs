@@ -1,0 +1,178 @@
+---
+title: "Homelab selbst betreiben"
+description: "Homelab mit Docker auf einem eigenen Computer starten, den Owner einrichten, einen Server verbinden, sichern und aktualisieren"
+sidebarTitle: "Selbst betreiben"
+icon: "docker"
+---
+
+Du kannst Homelab auf einem eigenen Computer betreiben, statt
+[homelab.kombify.io](https://homelab.kombify.io) zu öffnen. Es ist Open Source,
+braucht kein kombify-Konto und behält deine Daten bei dir. Diese Seite richtet
+sich an Menschen mit Erfahrung im Terminal. Für Windows gibt es stattdessen ein
+[Programm mit Installer](/de/homelab/install-windows).
+
+## Was du brauchst
+
+- Einen 64-Bit-Computer (x64), der eingeschaltet bleibt, mit
+  [Docker Engine](https://docs.docker.com/engine/install/) und Docker Compose.
+  Plane 4 GB freien Speicherplatz ein, plus Platz für deine Sicherungen.
+- Die Ports 80 und 443 auf diesem Computer müssen frei sein, wenn du Server
+  verbinden möchtest.
+- Später einen zweiten Rechner als deinen Server: siehe
+  [Server hinzufügen](/de/homelab/add-node).
+
+## Homelab starten
+
+<Steps>
+  <Step title="Die beiden Dateien herunterladen">
+    ```bash
+    mkdir homelab && cd homelab
+    release=https://github.com/kombifyio/Homelab/releases/latest/download
+    curl -fL --proto '=https' -O "$release/docker-compose.yml" -O "$release/default.env.example" -O "$release/SHA256SUMS.txt" &&
+    grep docker-compose.yml SHA256SUMS.txt | sha256sum --check &&
+    grep default.env.example SHA256SUMS.txt | sha256sum --check &&
+    cp default.env.example .env
+    ```
+
+    Beide Dateien müssen `OK` melden. Lade sie sonst noch einmal herunter,
+    bevor du weitermachst.
+  </Step>
+  <Step title="Fünf Secrets eintragen">
+    Diese Zeilen schreiben für jedes Secret einen Zufallswert in `.env`:
+
+    ```bash
+    for name in HOMELAB_V2_SESSION_SECRET POSTGRES_PASSWORD HOMELAB_DATABASE_PASSWORD HOMELAB_WORKER_TOKEN_SECRET; do
+      sed -i "s|^$name=.*|$name=$(openssl rand -hex 32)|" .env
+    done
+    sed -i "s|^HOMELAB_ENCRYPTION_KEY=.*|HOMELAB_ENCRYPTION_KEY=$(openssl rand -base64 24)|" .env
+    ```
+
+    Führe sie nur einmal aus, vor dem ersten Start. Halte `.env` vertraulich
+    und bewahre eine Kopie bei deinen Sicherungen auf: Ohne
+    `HOMELAB_ENCRYPTION_KEY` lassen sich gespeicherte Zugangsdaten nicht mehr
+    lesen.
+  </Step>
+  <Step title="Homelab eine Adresse geben">
+    Server verbinden sich ausschließlich über HTTPS. Nutze im Heimnetz die
+    IP-Adresse dieses Computers und lass deinen Router ihm immer dieselbe
+    Adresse zuweisen. Setze beide Zeilen in `.env`, die Adresse ohne Port:
+
+    ```bash
+    HOMELAB_PUBLIC_ORIGIN=https://192.168.178.20
+    COMPOSE_PROFILES=https
+    ```
+
+    Lässt du beide Zeilen leer, öffnet sich Homelab nur im Browser auf diesem
+    Computer und kann keine Server verbinden.
+  </Step>
+  <Step title="Starten">
+    ```bash
+    docker compose up -d
+    docker compose ps
+    ```
+
+    Der erste Start lädt knapp 1 GB herunter. Homelab ist bereit, sobald
+    `homelab` als **healthy** angezeigt wird.
+  </Step>
+</Steps>
+
+## Dem Zertifikat vertrauen
+
+Bei einer IP-Adresse erstellt Homelab ein eigenes Zertifikat. Andere Geräte
+kennen es noch nicht. Schreibe es in eine Datei:
+
+```bash
+docker compose cp https:/data/caddy/pki/authorities/local/root.crt homelab-ca.crt
+```
+
+Kopiere `homelab-ca.crt` auf jeden Server, den du verbinden möchtest, **bevor**
+du ihn verbindest. Auf Debian und Ubuntu vertraust du dem Zertifikat dort mit:
+
+```bash
+sudo install -m 644 homelab-ca.crt /usr/local/share/ca-certificates/
+sudo update-ca-certificates
+```
+
+Importiere dieselbe Datei als Zertifizierungsstelle auf den Geräten, mit denen
+du Homelab öffnest. Bis dahin warnt der Browser. Der Ordner `https` neben
+`docker-compose.yml` enthält den privaten Schlüssel: Gib ihn nicht weiter.
+
+Hast du eine eigene Domain oder einen eigenen Reverse Proxy? Die
+[Projektseite](https://github.com/kombifyio/Homelab#give-homelab-an-https-address)
+beschreibt beide Wege.
+
+## Den Owner einrichten
+
+<Steps>
+  <Step title="Bootstrap-Passwort abrufen">
+    ```bash
+    docker compose exec --user 10001:10001 homelab /app/homelab owner bootstrap
+    ```
+
+    Es funktioniert einmal. Führst du den Befehl erneut aus, bevor der Owner
+    angelegt ist, verliert das frühere Passwort seine Gültigkeit.
+  </Step>
+  <Step title="Owner anlegen">
+    Öffne deine Adresse mit `/client/local` am Ende, zum Beispiel
+    `https://192.168.178.20/client/local`. Gib das Bootstrap-Passwort sowie die
+    E-Mail-Adresse und das Passwort ein, mit denen du dich künftig anmelden
+    möchtest. Wähle **Continue local setup**. Das Dashboard öffnet sich.
+  </Step>
+</Steps>
+
+## Einen Server verbinden
+
+1. Wähle im Dashboard **Server verbinden** und beantworte die Fragen. Wähle im
+   Schritt **Server** die Option **Gib mir einen 1-Liner**.
+2. Wähle im Schritt **Zugriff** **Zu Hause, im eigenen WLAN**, wenn du keine
+   eigene Domain hast. Ein Homelab ohne kombify-Konto erhält keine fertige
+   Adresse.
+3. Wähle **Homelab erstellen** und führe dann den Befehl auf deinem Server aus,
+   wie unter [Pairing-Befehl](/de/homelab/pairing-command#den-befehl-ausführen)
+   beschrieben.
+4. Sobald Homelab **Dein Server ist verbunden** anzeigt, wähle **Prüfen und
+   erstellen**, um deine Apps darauf einzurichten.
+
+## Eine Sicherung erstellen
+
+Führe dies im Ordner mit deiner `docker-compose.yml` aus. Währenddessen ist
+Homelab nicht erreichbar.
+
+```bash
+docker compose down
+backup="backup-$(date +%Y%m%d-%H%M%S)"
+mkdir -m 700 "$backup" &&
+cp -a docker-compose*.yml .env "$backup/" &&
+docker compose run --rm --no-deps -T --entrypoint tar homelab -czf - -C /data . > "$backup/homelab-data.tar.gz" &&
+docker compose run --rm --no-deps -T --entrypoint tar postgres -czf - -C /var/lib/postgresql . > "$backup/database.tar.gz" &&
+echo "Backup complete: $backup"
+```
+
+Es war nur erfolgreich, wenn die letzte Zeile `Backup complete` meldet. Die
+Sicherung enthält deine Secrets — halte sie vertraulich und bewahre eine Kopie
+des Ordners `https` dabei auf. Starte Homelab danach wieder mit
+`docker compose up -d`.
+
+Das sichert Homelab selbst. Die Apps auf deinem Server haben eine
+[eigene Sicherung](/de/homelab/overview#backup).
+
+## Aktualisieren
+
+Jede Version auf der
+[Releases-Seite](https://github.com/kombifyio/Homelab/releases/latest) bringt
+ihre eigenen Update-Schritte mit: stoppen, sichern, neue `docker-compose.yml`
+übernehmen, starten. Folge den Schritten der Zielversion; dort steht auch, wie
+du zur Sicherung zurückkehrst.
+
+## Wenn etwas schiefgeht
+
+- **Homelab startet nicht.** Lies zuerst `docker compose logs homelab-database`.
+- **Der Befehl auf dem Server bricht mit einem Zertifikatsfehler ab.** Der
+  Server vertraut `homelab-ca.crt` noch nicht. Wiederhole dort
+  [Dem Zertifikat vertrauen](#dem-zertifikat-vertrauen).
+- **Homelab zeigt keinen Befehl zum Verbinden eines Servers.** Es hat noch
+  keine HTTPS-Adresse. Prüfe die beiden Zeilen in `.env` und führe
+  `docker compose up -d` erneut aus.
+- **Es geht immer noch nicht.** Schreib an
+  [support@kombify.io](mailto:support@kombify.io). Schick niemals deine `.env`
+  oder ein Passwort.

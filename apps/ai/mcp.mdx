@@ -1,6 +1,6 @@
 ---
 title: "Customer MCP access"
-description: "The kombify customer MCP address, api.kombify.io/mcp, and the hosted sign-in and account permissions it requires"
+description: "The kombify customer MCP address, api.kombify.io/mcp, progressive-disclosure meta-tools, Dynamic CIMD Registration, and account permissions"
 sidebarTitle: "Customer MCP"
 icon: "network-wired"
 ---
@@ -17,9 +17,7 @@ speaks Streamable HTTP, the remote MCP transport.
 
 The `/mcp` route is **active and public** — it answers requests and returns a
 401 sign-in challenge, as described under [Access and
-errors](#access-and-errors) — but its route class is **Preview**: the catalog
-behind it is not yet committed or advertised as generally available, and
-sign-in uses approved client registrations rather than any MCP app. A Preview
+errors](#access-and-errors) — while its route class is **Preview**. A Preview
 route can change or be removed with a release-note entry and has no
 deprecation window; see [API stability and
 deprecation](/trust/api-stability). The class becomes Protocol when the
@@ -40,37 +38,92 @@ The endpoint advertises these authentication requirements:
 | Required OAuth scope | `mcp:connect` |
 | Protected resource metadata | `https://api.kombify.io/.well-known/oauth-protected-resource/mcp` |
 
-Public clients use OAuth authorization with PKCE. The sign-in service advertises
-`S256` for PKCE. A client that supports this flow handles sign-in through the
-login service; keep account passwords and access tokens out of chat messages.
+Public clients use OAuth 2.0 authorization with PKCE (`S256`), RFC 8707
+resource binding, and RFC 9207 issuer (`iss`) validation. There is no anonymous
+access to cloud MCP. A client that supports this flow handles sign-in through
+the login service; keep account passwords and access tokens out of chat
+messages.
 
 <Note>
-The advertised endpoint and sign-in requirements do not establish which tools
-are enabled for an account. Use the catalog returned to your client after
-authorization to check its available tools and permissions.
+The advertised endpoint and sign-in requirements do not establish which product
+tools are enabled for an account. After authorization, use `find_tools` and
+`describe_tool` to inspect the exact tools and schemas available to your
+account.
 </Note>
+
+## Progressive disclosure and top-level meta-tools
+
+`https://api.kombify.io/mcp` uses **progressive disclosure** so your client's
+tool list stays compact and predictable. Instead of dumping hundreds of product
+tools at connection time, `tools/list` returns only a small set of meta-tools
+(at most about eight entries), **identical for every account, staff included**:
+
+| Meta-tool | What it does |
+| --- | --- |
+| `find_tools` | Search the product tools released to your account by keyword and optional `group`. |
+| `describe_tool` | Return the full description and input schema of one tool before calling it. |
+| `call_read_tool` | Run a read-only tool. Separated from writes so you can safely allow read calls permanently in your client. |
+| `call_tool` | Run a named tool with `arguments`, enforcing the same admission, guards, spend limits, and audit checks as a direct call. |
+| `connector_find_tools` | Search tools on third-party connectors you equipped in Supply Dock (shown when at least one connector is equipped). |
+| `connector_describe_tool` | Inspect the schema of one equipped connector tool. |
+| `connector_call_tool` | Run one equipped connector tool with a connector handle, arguments, and an idempotency key. |
+
+An operation inquiry meta-tool is also included to check the status of
+background operations.
+
+Every product function across Homelab, Paperwork, knowledge, and your
+connected services is reached through these meta-tools (direct calls to
+released tool names also continue to work). What `find_tools` returns is
+strictly the set your account is allowed to use after release policy,
+entitlements, permissions, product activation, and your own restrictions.
+
+Internal company tools — such as internal analytics and platform operations —
+are **never** placed on the top level and **never** exposed to customers. They
+are reachable only when explicitly enabled for a staff account in Supply Dock.
+
+## External agents and Dynamic CIMD Registration
+
+In kombify, **external agents** are all non-kombify agents that reach kombify
+over `/mcp` or over the token API (`GET /v1/agent-tools` and
+`POST /v1/agent-tools/{name}/calls`). Both doors share the same `mcp:connect`
+consent, the same Gateway tool release policy, and the same approval guards.
+
+**Any MCP client can connect:**
+
+- **Approved clients:** Claude, Claude Code, ChatGPT, Codex, Cursor, and VS
+  Code have pre-registered client metadata.
+- **Any other MCP client (Dynamic CIMD Registration):** a client outside the
+  pre-registered list that publishes a **Client ID Metadata Document**
+  registers itself automatically on its first authorization request as an
+  unlisted host with the same customer MCP default and ceiling. Dynamic Client
+  Registration (DCR) remains disabled.
+
+**One uniform open default — no per-agent allowlist toggles:** which tools an
+external agent may call is determined by the Gateway's released tool policy,
+your token scopes, your spend limits, and the human-approval guards — not by a
+list where individual agents are switched on or off. You can still pause all
+external agents at once or switch off individual abilities and connectors in
+**Companion Studio > Fleet Studio > External agents**.
 
 ## What you sign in to
 
-Signing in connects the app to your kombify account at the sign-in service
-`https://login.kombify.io/`. The only OAuth scope the hosted connector
-requests is `mcp:connect`; the consent screen shows exactly what the app
-asks for. That scope opens the connector — it does not by itself grant any
-individual tool. Each tool is still checked against your plan, your
-permissions and the restrictions you set (see [What your assistant can
+Signing in connects the app to your kombify account at
+`https://login.kombify.io/`. The only OAuth scope the hosted connector requests
+is `mcp:connect`; the consent screen shows exactly what the app asks for. That
+scope opens the connector — it does not by itself grant any individual tool.
+Each tool is still checked against your plan, your permissions, and the
+restrictions you set (see [What your assistant can
 use](#what-your-assistant-can-use)).
 
 Use the app's own sign-in flow. Do not paste passwords or access tokens into
-chat messages, configuration files or request headers for this connector.
+chat messages, configuration files, or request headers for this connector.
 
 ## Connect an app
 
-The hosted connector has approved registrations for these clients: Claude,
-Claude Code, ChatGPT, Codex, Cursor and VS Code. In each case you add the
-same address — `https://api.kombify.io/mcp` — as a remote MCP server or
-custom connector, then complete the kombify sign-in your app opens. Account
-and workspace policies of the app itself can apply; on a team plan, an
-administrator or owner may need to add the connector.
+Add `https://api.kombify.io/mcp` as a remote MCP server or custom connector,
+then complete the kombify sign-in your app opens. Account and workspace
+policies of the app itself can apply; on a team plan, an administrator or owner
+may need to add the connector.
 
 ### Claude Code
 
@@ -156,12 +209,18 @@ configuration). Then complete the sign-in VS Code offers for the server.
 Source: [Add and use MCP servers in VS
 Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers).
 
+### Other MCP clients (Dynamic CIMD)
+
+Any MCP client that supports Streamable HTTP, OAuth 2.0 PKCE (`S256`), and a
+Client ID Metadata Document can point directly at `https://api.kombify.io/mcp`
+without manual client registration.
+
 ### Check the connection
 
-After sign-in, your app discovers the tools available to your account. Check
-that list in the app — for example the `/mcp` panel in Claude Code or Codex,
-the connector's tool list in Claude or ChatGPT, or the server's tools in
-Cursor or VS Code — and ask for one low-impact, read-only task. A plausible
+After sign-in, your app shows the compact meta-tool list (`find_tools`,
+`describe_tool`, `call_read_tool`, `call_tool`, and any equipped connector
+meta-tools). Ask your assistant for one low-impact, read-only task — it will
+discover the matching product tool with `find_tools` and invoke it. A plausible
 answer without a tool call does not prove the connection.
 
 ## Access and errors
@@ -182,16 +241,17 @@ still subject to permission and entitlement checks for each tool.
   carry the `mcp:connect` scope the challenge names. Remove the connector in
   your app and add it again so it starts a fresh sign-in; changed permissions
   do not alter a token that was already issued.
-- **The connector connects but shows no tools.** Check first that sign-in
-  actually finished — in Claude, for example, a connector that still shows
-  **Connect** or **Reconnect** is not signed in. Then check that your account
-  has the connect feature and that external agents are not paused or
-  restricted for the tools you expected (see [What your assistant can
+- **The connector connects but `find_tools` shows no product tools.** Check
+  first that sign-in actually finished — in Claude, for example, a connector
+  that still shows **Connect** or **Reconnect** is not signed in. Then check
+  that your account has the connect feature and that external agents are not
+  paused or restricted for the tools you expected (see [What your assistant can
   use](#what-your-assistant-can-use)). An empty catalog alone does not
   identify the cause.
-- **A call waits for your decision.** Some high-stakes actions wait for your
-  decision in the Companion inbox before they run. Approve or decline there;
-  the app then continues with that decision.
+- **A call waits for your decision.** High-stakes actions wait for your
+  decision in the Companion inbox before they run (over the token API, a guard
+  returns HTTP 409 with a `decision_id`). Approve or decline there; the app
+  then continues with that decision.
 
 If authorization fails or your client has no usable tools, keep the returned
 error code and contact [support@kombify.io](mailto:support@kombify.io). Do
@@ -200,68 +260,72 @@ not send passwords or tokens to support.
 ## Permission boundaries
 
 A connected assistant remains limited by your account's permissions and the
-action policy. Customer access does not grant staff administration, infrastructure
-management, or database credentials. The tools returned for your account define
-the actions your client can request.
+action policy. Customer access never grants staff administration,
+infrastructure management, or database credentials. Each product tool runs
+under your own account's entitlements and permissions, and third-party
+connector writes require exact-use owner confirmation in the Companion inbox.
 
 ## What your assistant can use
 
-Every app you connect acts as one external agent of yours and sees the same
-tools: the ones kombify releases to external agents, narrowed by your plan, your
-permissions and the restrictions you set. The catalog covers reads and ordinary
-changes across Homelab, your account, your connected services and kombify
-documentation.
+Every app you connect acts as an external agent of yours under one uniform
+policy: it discovers through `find_tools` the tools kombify releases to
+external agents, narrowed by your plan, your permissions, and the restrictions
+you set. The catalog covers reads and ordinary changes across Homelab,
+Paperwork, your account, your connected services, and kombify documentation.
 
-| Area | Example tool names |
+| Area | Example discoverable tools |
 | --- | --- |
 | Homelab: servers, health, services, logs, backups, updates | `homelab_list_servers`, `homelab_server_health`, `homelab_list_services` |
 | Knowledge | `knowledge_search_knowledge`, `knowledge_get_source` |
 | The agent itself | `agent_whoami`, `agent_messages_list` |
 
-These examples describe the catalog, not an account-wide tool grant. Use the
-names and input schemas returned by your client's tool discovery. A tool still
-needs permission to the requested resource.
+These examples describe the discoverable catalog, not an account-wide tool
+grant. Always let the assistant inspect current tool names and schemas through
+`find_tools` and `describe_tool`.
 
-Staff tools, internal platform knowledge, billing confirmations, confirming an
-account deletion, granting rights to agents and revealing stored secrets are not
-offered to external agents. A few high-stakes actions wait for your decision in
-the Companion inbox before they run: spending above the limit you set, deleting
-a whole server, stack, homelab or account, activating a paid product, and making
-something public or inviting outsiders.
+Internal company tools, internal platform knowledge, billing confirmations,
+confirming an account deletion, granting rights to agents, and revealing stored
+secrets are not offered to external agents. High-stakes actions wait for your
+decision in the Companion inbox before they run: spending above the limit you
+set, deleting a whole server, stack, homelab or account, activating a paid
+product, making something public or inviting outsiders, and external-connector
+writes.
 
-In Companion Studio under Fleet Studio > External agents you can pause all external
-agents or switch off single abilities, such as one connected search provider.
+In **Companion Studio > Fleet Studio > External agents** you can pause all
+external agents or switch off single abilities, such as one connected search
+provider.
 
 ## The fixed tool set for Claude and ChatGPT
 
 `https://api.kombify.io/mcp/directory` is a second address of the same
-connector, made for the app directories of Claude and ChatGPT. It always shows
-the same 45 tools, whatever your account includes. Use one of the two addresses
-in an app, not both.
+connector, built for the Claude and ChatGPT app directories, which review each
+tool individually rather than using progressive disclosure. It always exposes
+the same 45 fixed tools for every account, without connected third-party or
+internal tools. Use one of the two addresses in an app, not both.
 
 | | `/mcp/directory` | `/mcp` |
 | --- | --- | --- |
-| Tools | 45 fixed tools with short names such as `list_servers` | everything kombify releases to your account |
-| Your own connected services | no | yes |
-| Apps | Claude, Claude Code, ChatGPT, Codex | the apps listed under [Connect an app](#connect-an-app) |
+| Discovery model | 45 fixed tools with short names such as `list_servers` | ~8 top-level meta-tools with progressive disclosure across your full released catalog |
+| Your own connected services | no | yes (via `connector_*` meta-tools when equipped) |
+| Client registration | Directory-listed clients (Claude, ChatGPT, Claude Code, Codex) | Approved clients plus any client supporting Dynamic CIMD Registration |
 
-You need a kombify account. The server tools need a server you have connected to
-kombify, the mail tools a mailbox you have connected.
+You need a kombify account. The server tools need a server you have connected
+to kombify, and the mail tools need a mailbox you have connected.
 
-### What it can do
+### What `/mcp/directory` can do
 
-- **Servers and services:** check health, updates, backups, security findings
-  and logs; start, stop, restart, update or back up a service, or undo its last
-  update.
+- **Servers and services:** check health, updates, backups, security findings,
+  and logs; start, stop, restart, update, or back up a service, or undo its
+  last update.
 - **Documents and notes:** search and read them, save new ones.
 - **Mail:** search and read it, save a draft. No tool sends mail.
-- **Calendar, tasks and lists:** read them, find free time, add a task or a list
-  item, complete a task, propose an event. An event stays a proposal until you
-  confirm it in kombify, and it invites nobody.
+- **Calendar, tasks, and lists:** read them, find free time, add a task or a
+  list item, complete a task, propose an event. An event stays a proposal until
+  you confirm it in kombify, and it invites nobody.
 - **Help:** search this documentation.
 
-No tool deletes a document, a mail, a note or a task, makes a payment or shows a
-saved password.
+No tool deletes a document, a mail, a note, or a task, makes a payment, or
+shows a saved password.
 
 ### Examples
 
@@ -270,11 +334,12 @@ saved password.
   comes from.
 - *Draft a reply that the appointment suits me.* You find the draft in kombify
   and send it yourself.
-- *Restart the photo service and tell me whether it worked.* Your app may ask you
-  first. The restart runs in the background and the assistant reads its result.
+- *Restart the photo service and tell me whether it worked.* Your app may ask
+  you first. The restart runs in the background and the assistant reads its
+  result.
 
-Undoing an update also returns the data to the state before that update. What was
-written since then is lost.
+Undoing an update also returns the data to the state before that update. What
+was written since then is lost.
 
 ### When a tool refuses
 
@@ -296,17 +361,17 @@ The answer carries one of these codes and a sentence that explains it.
 
 ### Disconnect and privacy
 
-Remove the connector in the settings of your app. To stop every external agent at
-once, or to switch off single abilities, open **Companion Studio** under
-**Fleet Studio > External agents**. The [privacy policy](https://kombify.io/privacy) describes in
-section 4.17 which data a call uses. The results go to the provider of your app,
-which processes them under its own policy.
+Remove the connector in the settings of your app. To stop every external agent
+at once, or to switch off single abilities, open **Companion Studio** under
+**Fleet Studio > External agents**. The [privacy policy](https://kombify.io/privacy)
+describes in section 4.17 which data a call uses. The results go to the
+provider of your app, which processes them under its own policy.
 
 ## Local StackKits
 
 The [local StackKits MCP connector](/stackkits/reference/mcp-connector) operates
-your local homelab. It is configured separately from the hosted customer endpoint.
-Your local owner identity remains authoritative for the local stack.
+your local homelab. It is configured separately from the hosted customer
+endpoint. Your local owner identity remains authoritative for the local stack.
 
 ## Related pages
 
