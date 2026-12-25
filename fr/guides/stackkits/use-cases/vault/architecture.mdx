@@ -1,0 +1,52 @@
+---
+title: "Technique"
+description: "Comment les appareils du foyer, Traefik, Pocket ID et Vaultwarden fonctionnent ensemble sur votre serveur."
+sidebarTitle: "Technique"
+icon: layer-group
+---
+
+![Déploiement Vault sur un Basement Kit avec Standalone Compose : les appareils du foyer détiennent les mots de passe maîtres et clés de déchiffrement, le trafic HTTPS entre par Traefik en L2 avec identité Pocket ID, le HTTP interne sur le port 80 atteint Vaultwarden en L3, qui utilise le volume vaultwarden-data sur /data et la garde propriétaire locale pour admin-token.](/images/guides/vault/vault-deployment.svg)
+
+## Déploiement
+
+- **Hors du serveur (appareils du foyer) :** Web Vault ouvert dans un navigateur via le
+  Homelab Hub, ou clients Bitwarden mobiles, extensions de navigateur et logiciels de bureau.
+  Les mots de passe maîtres et clés de déchiffrement du coffre-fort restent sur l’appareil de
+  chaque personne.
+- **L2 · Bordure du kit et identité :** Traefik termine le HTTPS (`TLS 1.2+`) pour
+  `vault.<domain>`, applique Access Gate et l’authentification transmise TinyAuth (ou retire
+  l’en-tête `Stackkit-App-OIDC` tout en bloquant `/admin`), et coopère avec Pocket ID pour le
+  SSO OIDC et l’adresse e-mail vérifiée.
+- **L3 · Application Vault :** un conteneur `vaultwarden` (`vaultwarden:1.37.2`,
+  `SIGNUPS_ALLOWED=false`, sonde de santé `GET /alive` sur le port interne `80`) servant le
+  Web Vault et l’API compatible Bitwarden.
+- **L1 · Stockage et garde sur le serveur domestique :** volume Docker persistant
+  `vaultwarden-data` monté sur `/data` (base SQLite, clés RSA et pièces jointes chiffrées,
+  couverts par les instantanés Kopia), plus une référence locale sous garde propriétaire
+  `secret://workloads/vault/admin-token` enregistrée sous forme de empreinte Argon2id.
+
+## Composants
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/fr/guides/stackkits/use-cases/vault/architecture/applications"><img noZoom className="uc-logo uc-vw" src="/images/guides/vault/marks/vaultwarden.svg" alt="" width="40" height="40" /><span><strong>Applications</strong><small>Vaultwarden, Passbolt CE et périmètre prévu</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="https://docs.kombify.io/guides/stackkits/use-cases/vault/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>Exécution (EN)</strong><small>Conteneurs, sondes de santé et dimensionnement</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="https://docs.kombify.io/guides/stackkits/use-cases/vault/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>Configuration (EN)</strong><small>StackSpec, garde des secrets et déploiement</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="https://docs.kombify.io/guides/stackkits/use-cases/vault/architecture/network"><img noZoom className="uc-logo uc-traefik" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>Réseau (EN)</strong><small>Routes, TLS, ports internes et accès distant</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="https://docs.kombify.io/guides/stackkits/use-cases/vault/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>Accès (EN)</strong><small>Access Gate, identité, clés et partage</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="https://docs.kombify.io/guides/stackkits/use-cases/vault/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>Agents (EN)</strong><small>Statut MCP, limites et règles zéro-secret</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="https://docs.kombify.io/guides/stackkits/use-cases/vault/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>Clients (EN)</strong><small>Plateformes, téléchargements et accès vérifiés</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="https://docs.kombify.io/guides/stackkits/use-cases/vault/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>Tableau (EN)</strong><small>Tuiles d’état Homelab et confidentialité écran</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="https://docs.kombify.io/guides/stackkits/use-cases/vault/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>Stockage (EN)</strong><small>Volumes, couverture et contrôles de restauration</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="https://docs.kombify.io/guides/stackkits/use-cases/vault/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>Maintenance (EN)</strong><small>Mises à jour, dépannage et limites de retour arrière</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## Vérification
+
+Créez un identifiant de test jetable (par exemple **Example Shop**) dans le Web Vault,
+verrouillez la session, déverrouillez-la avec votre mot de passe maître et relisez l’entrée
+avant de la supprimer. Cela valide le déchiffrement client face au service actif.
+[Testez sauvegarde et récupération séparément (EN)](https://docs.kombify.io/guides/stackkits/use-cases/vault/architecture/storage#recovery).
+
+[Coffre-fort](/fr/guides/stackkits/use-cases/vault)

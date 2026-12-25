@@ -1,0 +1,171 @@
+---
+title: "Jellyfin"
+description: "La charge médiathèque avec médias en lecture seule, configuration propriétaire native et parcours de récupération distincts"
+sidebarTitle: "Jellyfin"
+icon: film
+---
+
+Jellyfin fournit l’usage [Médias (EN)](https://docs.kombify.io/guides/stackkits/use-cases/media)
+via la charge `media` sur un hôte Standalone Compose. Configurez-le après vérification de la
+base de votre [Basement Kit](/fr/stackkits/kits/basement-kit). Exécutez
+`stackkit app compatibility --json` pour inspecter les capacités d’adaptateur de la version
+installée.
+
+## Ce que c’est
+
+Jellyfin est un serveur multimédia pour les films, musiques et vidéos personnelles qui vous
+appartiennent. Il analyse vos fichiers, les présente sous forme de médiathèque soignée avec
+jaquettes et descriptions, et les diffuse vers les téléviseurs, téléphones et ordinateurs de
+votre foyer. Un StackKit l’inclut afin que votre foyer profite de sa propre collection sans
+abonnement.
+
+## Quels kits et usages l’incluent
+
+Lorsque vous choisissez l’usage optionnel Media, Jellyfin est son alternative par défaut,
+déployée en tant que charge `media` sur un hôte Standalone Compose après vérification de la
+base de votre [Basement Kit](/fr/stackkits/kits/basement-kit). Avec Coolify, `media` ne
+dispose ni de sauvegarde ni de restauration.
+
+## Comment l’ouvrir
+
+Ouvrez la route Media déclarée affichée par la CLI ou listée dans le
+[Node Hub (EN)](https://docs.kombify.io/guides/stackkits/node-hub) (sur votre adresse
+`<base>.kombify.me` attribuée par défaut, votre propre domaine, ou `lab.home` en mode
+explicite `--local-only`).
+
+## Pointer la charge vers un dossier multimédia existant
+
+Pour utiliser une médiathèque existante, définissez `storage.mediaRoot` dans le StackSpec sur
+le chemin absolu du dossier sur l’hôte d’exécution, par exemple `/srv/household-media`, avant
+de générer et d’appliquer la pile :
+
+- StackKits monte ce dossier en lecture seule dans `/media`. Jellyfin peut analyser et
+  diffuser ces fichiers mais ne peut ni les modifier ni les supprimer.
+- Le dossier doit déjà exister. StackKits ne le crée pas et ne modifie pas ses permissions ;
+  un dossier manquant fait échouer le déploiement : préparez et protégez vous-même le stockage
+  hôte.
+- Omettez `storage.mediaRoot` pour conserver à la place un volume de médiathèque nommé géré
+  par le plan.
+- Ce chemin désigne le stockage sur l’hôte d’exécution, pas sur l’appareil client distant.
+
+<span id="set-up-the-owner-account"></span>
+
+## Configurer le compte propriétaire
+
+Vérifiez le résultat de configuration de `media` après Apply. Avec le niveau `tailored` par
+défaut ou `identity`, StackKits tente de configurer l’administrateur, terminer l’assistant
+Jellyfin et configurer Pocket ID. Sur un serveur neuf, il peut créer pour vous le fichier
+privé `.stackkit/setup/media-owner.json`.
+
+- **La configuration a réussi ou était déjà terminée.** Ouvrez
+  [Media dans Node Hub (EN)](https://docs.kombify.io/guides/stackkits/node-hub), vérifiez la
+  connexion et [ajoutez vos médiathèques](#finish-the-wizard-and-add-libraries). Conservez le
+  fichier existant.
+- **Vous avez choisi `clean`.** StackKits vous laisse terminer l’assistant. Terminez-le dans
+  le navigateur ou utilisez la configuration manuelle ci-dessous.
+- **Apply signale `bootstrap_degraded`.** Vérifiez la raison et si un administrateur existe
+  déjà. Résolvez la cause puis
+  [relancez la configuration de Media (EN)](https://docs.kombify.io/stackkits/reference/cli/retry-appsetup).
+  Vous pouvez relancer uniquement cette application.
+
+### Configuration manuelle
+
+Réutilisez le fichier propriétaire existant. Si le serveur possède déjà un administrateur,
+utilisez les identifiants de ce compte. Ne créez `.stackkit/setup/media-owner.json` dans
+votre espace de travail que si le fichier est absent, au format suivant :
+
+```json
+{
+  "username": "<your administrator name>",
+  "password": "<your unique password>"
+}
+```
+
+Seul le propriétaire de l’espace de travail doit pouvoir lire ce fichier. Gardez son contenu
+hors des arguments de commande et des messages de chat. Choisissez **une** des deux voies
+suivantes. L’étape de connexion Pocket ID exige que l’assistant de démarrage de Jellyfin soit
+terminé.
+
+**Serveur neuf, assistant encore ouvert.** Utilisez cette commande si vous voulez terminer
+l’assistant avec les réglages actuels et ajouter les médiathèques ensuite :
+
+```bash
+stackkit setup media --credentials-file .stackkit/setup/media-owner.json --owner-approve --complete-onboarding --json
+```
+
+**Assistant déjà terminé.** Si vous avez terminé la configuration dans le navigateur ou avez
+déjà un serveur Jellyfin, placez les identifiants administrateur existants dans le fichier et
+exécutez :
+
+```bash
+stackkit setup media --credentials-file .stackkit/setup/media-owner.json --owner-approve --json
+```
+
+Setup vérifie le plan courant, l’Apply signé, le conteneur local et la version de Jellyfin.
+Il valide l’accès administrateur et configure Pocket ID. Si l’assistant était encore ouvert
+et que setup s’est arrêté à l’authentification unique, terminez l’assistant avant de
+réessayer. Vérifiez d’abord le compte existant : il a peut-être déjà été créé.
+
+<span id="finish-the-wizard-and-add-libraries"></span>
+
+## Terminer l’assistant et ajouter vos médiathèques
+
+Ouvrez l’adresse privée Media depuis
+[Node Hub (EN)](https://docs.kombify.io/guides/stackkits/node-hub) et vérifiez que Jellyfin
+ouvre le tableau de bord. Si vous avez terminé l’assistant avec `--complete-onboarding`,
+ajoutez maintenant vos médiathèques. Cette option laisse inchangés les paramètres d’accès
+distant et de transcodage.
+
+Utilisez le chemin média de votre plan. Pour un dossier géré par le propriétaire, le montage
+est en lecture seule sur `/media`. Attribuez à chaque spectateur un compte non administrateur
+distinct. [Connectez un lecteur (EN)](https://docs.kombify.io/guides/stackkits/use-cases/media/jellyfin)
+et testez un fichier avant d’inviter d’autres personnes.
+
+## Première utilisation
+
+1. Choisissez un volume de médiathèque géré ou pointez `storage.mediaRoot` vers votre dossier
+   multimédia existant.
+2. Appliquez la pile et [vérifiez le résultat de la configuration propriétaire](#set-up-the-owner-account).
+3. Ouvrez Media et connectez-vous en tant qu’administrateur.
+4. Ajoutez une médiathèque respectant le montage de volume du plan.
+5. Créez des comptes non administrateurs séparés pour les membres du foyer.
+
+## Limites de récupération
+
+Le [plan de sauvegarde Jellyfin (EN)](https://docs.kombify.io/guides/stackkits/use-cases/media/architecture/storage)
+couvre `/config`, incluant les réglages et les métadonnées de la médiathèque. Il exclut le
+cache de transcodage (`/cache`) et les fichiers originaux (`/media`), même lorsque StackKits
+gère le volume de médiathèque.
+
+Conservez une copie séparée de vos médias hors de l’hôte. Après une restauration, vérifiez
+que vos entrées de médiathèque sont revenues et lisez un fichier depuis la source restaurée.
+
+## Tester un vrai client
+
+Testez la lecture d’un de vos fichiers depuis un client cible. Vérifiez d’abord la lecture
+directe (direct play), puis le transcodage uniquement si vous l’avez explicitement configuré.
+La compatibilité client, la bande passante et la qualité de transcodage ne sont pas prouvées
+par un conteneur sain : vérifiez-les sur les appareils sur lesquels vous comptez réellement
+regarder.
+
+## À quoi s’attendre
+
+L’analyse d’une grande médiathèque prend du temps. Un conteneur sain ne garantit rien quant
+à la lecture sur un téléviseur ou un téléphone donné ; testez donc les appareils réellement
+prévus.
+
+## En cas de problème
+
+- Le déploiement échoue immédiatement : le dossier média manque. StackKits ne le crée pas ;
+  préparez le stockage sur l’hôte puis appliquez de nouveau.
+- Un lecteur ne peut pas se connecter : vérifiez qu’il utilise l’URL Media déclarée et que le
+  nom se résout depuis cet appareil.
+- La lecture saccade : vérifiez d’abord la lecture directe, et le transcodage uniquement si
+  vous l’avez configuré.
+- Voir aussi [Dépannage (EN)](https://docs.kombify.io/guides/stackkits/troubleshooting).
+
+## Reprendre une configuration interrompue
+
+Si une exécution de setup est interrompue, relancez-la avec le `--operation-id` retourné. La
+commande revérifie l’état de l’application et ne rouvre jamais un assistant de démarrage déjà
+terminé.

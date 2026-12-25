@@ -1,0 +1,160 @@
+---
+title: "Cloudreve"
+description: "Sélectionner, déployer et exploiter Cloudreve pour l’usage Fichiers"
+sidebarTitle: "Cloudreve"
+icon: cloud
+keywords: ["Cloudreve", "Fichiers", "StackKits", "standalone-compose", "sauvegarde", "stockage"]
+---
+
+Cloudreve fournit le stockage de fichiers du quotidien pour
+[Fichiers (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files). C’est
+l’alternative par défaut de la charge optionnelle `files`, que le StackSpec initial ne
+sélectionne pas. Pour l’usage quotidien en famille — ouvrir votre espace, organiser vos
+dossiers et vérifier les sauvegardes — consultez le
+[guide Cloudreve (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files/cloudreve).
+
+## Ce que c’est
+
+Cloudreve est un espace cloud privé et open source (Community Edition, GPL-3.0) qui tourne
+dans un seul conteneur avec une base SQLite embarquée et un stockage local de fichiers.
+Consultez le [catalogue d’applications (EN)](https://docs.kombify.io/stackkits/reference/application-catalog)
+pour connaître la version incluse dans votre kit. Vous importez et organisez vos fichiers
+dans un navigateur sur votre propre serveur au lieu d’un disque tiers.
+
+## Quels kits et usages l’incluent
+
+Cloudreve est l’application par défaut de la charge `files` sous
+[Fichiers (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files). Le
+catalogue publié l’engage pour Basement Kit et Cloud Kit sur Standalone Compose sur les
+profils de calcul `low`, `standard` et `high` (les trois profils exécutent la même
+application Cloudreve). Elle est optionnelle : vous sélectionnez vous-même la charge `files`.
+
+## Comment l’ouvrir
+
+Après vérification, ouvrez la route HTTPS Files générée affichée par la CLI ou listée dans
+[Node Hub (EN)](https://docs.kombify.io/guides/stackkits/node-hub) (en général
+`https://files.<domain>`, qui s’ouvre sur `/home`). La route est protégée par Access Gate et
+l’authentification transmise TinyAuth sur le réseau local ; vérifiez que le domaine local se
+résout et que son certificat est approuvé sur votre appareil.
+
+## Rôle publié
+
+| Propriété | Valeur |
+| --- | --- |
+| Charge | `files` |
+| Alternative | `cloudreve` (`4.18.0`) |
+| Classe de données | personal (`cloudreve-data` classe de sauvegarde `user-content`) |
+| Route | `https://files.<domain>` -> port HTTP interne `5212` |
+| Adaptateur autonome | `standalone-compose` |
+
+## Sélectionner la charge
+
+Pour un nouvel espace de travail dédié à Files, utilisez l’[interface init publiée (EN)](https://docs.kombify.io/stackkits/reference/cli/init) :
+
+```bash
+mkdir my-files && cd my-files
+stackkit init basement-kit --catalog-defaults \
+  --owner-source=local --owner-email you@example.com --use-case files
+```
+
+La [référence CLI de `stackkit init` (EN)](https://docs.kombify.io/stackkits/reference/cli/init)
+déclare ces options. Cette commande écrit le StackSpec ; elle n’installe pas Cloudreve et ne
+prouve pas un déploiement. Vérifiez les identifiants de site et de nœud générés avant de
+déployer. Dans un espace de travail existant, utilisez
+[Ajouter une charge (EN)](https://docs.kombify.io/stackkits/reference/day-2-operations#add-a-workload-to-an-existing-workspace)
+au lieu de relancer init.
+
+## Déployer et vérifier
+
+```bash
+stackkit validate
+stackkit generate
+stackkit plan --json
+stackkit apply
+stackkit verify --http --json
+```
+
+Vérifiez que le plan résolu contient la charge `files`, l’alternative `cloudreve` et
+l’adaptateur `standalone-compose` avant d’appliquer. La sélection autonome de Cloudreve ne
+nécessite aucune référence de secret, ce qui fait de Files un bon premier usage.
+
+## Première utilisation
+
+1. Exécutez la commande de vérification ci-dessus et confirmez sa réussite.
+2. Terminez l’amorçage propriétaire via le
+   [guide de configuration (EN)](https://docs.kombify.io/stackkits/reference/cli/setup) avec
+   un fichier d’identifiants privé relatif à l’espace de travail (n’activez explicitement
+   l’enregistrement du premier propriétaire que sur une installation neuve).
+3. Ouvrez la route HTTPS Files générée dans un navigateur et connectez-vous. Créez des
+   comptes distincts pour les membres du foyer via
+   [Accès utilisateur Files (EN)](https://docs.kombify.io/stackkits/reference/cli/user#stackkit-user-files)
+   plutôt que de partager le compte administrateur.
+4. Importez un fichier de test sans enjeu, téléchargez-le sur un second navigateur et vérifiez
+   qu’un autre membre non administrateur ne voit que ses propres fichiers.
+
+Par mesure de sécurité sur Cloudreve `4.18.0`, l’amorçage propriétaire StackKits retire la
+permission `ShareDownload` aux groupes non administrateurs, afin que les liens de partage ne
+s’ouvrent pas par défaut pour d’autres utilisateurs non administrateurs ou anonymes. Voir
+[Accès (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files/architecture/access)
+pour les détails et
+[Applications (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files/architecture/applications)
+si vous avez besoin de dossiers partagés collaboratifs.
+
+## Ce qui est sauvegardé
+
+Les données importantes résident dans `cloudreve-data` (`/cloudreve/data`), qui contient les
+fichiers importés, la configuration et la base SQLite de Cloudreve. StackKits classe ce
+volume en `user-content` — inclus dans la couverture par défaut **`content`** — et suspend
+les écritures via un hook `quiesce-stop` pendant les instantanés Kopia.
+
+Dans les [résultats de compatibilité publiés (EN)](https://docs.kombify.io/stackkits/reference/application-delivery-compatibility),
+Files autonome obtient le niveau `supported` : de l’installation jusqu’à la sauvegarde et la
+restauration, le cycle a réussi dans une machine virtuelle neuve (voir
+[Compatibilité de livraison des applications (EN)](https://docs.kombify.io/stackkits/reference/application-delivery-compatibility)).
+Conservez le dépôt de sauvegarde hors de l’hôte hébergeant les données principales, et testez
+la récupération dans
+[Stockage (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files/architecture/storage#recovery)
+et [Sauvegarder et restaurer (EN)](https://docs.kombify.io/guides/stackkits/back-up-and-restore).
+
+## À quoi s’attendre
+
+- Le stockage croît directement avec ce que vous importez ; dimensionnez le disque de données
+  principal et la destination de sauvegarde séparément du plancher plateforme (`10 GB` sur
+  `low`, `20 GB` sur `standard`/`high`).
+- Il n’existe pas d’application mobile Cloudreve officielle ; utilisez le navigateur de votre
+  téléphone.
+- Le [client de synchronisation Windows officiel de Cloudreve](https://docs.cloudreve.org/en/usage/desktop-client)
+  requiert un serveur Cloudreve Pro et ne se connecte pas à la Community Edition déployée par
+  StackKits. Voir [Clients (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files/architecture/interfaces).
+- Cloudreve ne fait pas d’OCR et ne se synchronise pas avec l’archive optionnelle
+  [Paperless-ngx (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files/paperless) ;
+  les deux applications gardent des stockages séparés.
+
+## Exploiter
+
+- Conservez le stockage principal et les sauvegardes sur des disques que vous contrôlez.
+- Gardez vos changements de configuration dans `stack-spec.yaml` : ne modifiez pas à la main
+  le paquet de charge Cloudreve ni les fichiers Compose générés.
+- Vérifiez la récupération avant de faire de Cloudreve l’unique copie d’un fichier. Voir
+  [Maintenance (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files/architecture/maintenance).
+
+## En cas de problème
+
+- La route ne s’ouvre pas : comparez-la avec la sortie du déploiement, vérifiez la résolution
+  DNS locale et arrêtez-vous à tout avertissement de certificat. Voir
+  [Réseau (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files/architecture/network)
+  et [Dépannage (EN)](https://docs.kombify.io/guides/stackkits/troubleshooting).
+- `stackkit verify` signale des anomalies : inspectez-les avant d’utiliser le service,
+  corrigez `stack-spec.yaml` et régénérez.
+- Le plan n’affiche pas `files`, `cloudreve` et `standalone-compose` : n’appliquez pas ;
+  corrigez d’abord la sélection de charge ainsi que les identifiants de site/nœud.
+
+## Si vous cessez d’utiliser Cloudreve
+
+Téléchargez une copie indépendante de chaque fichier à conserver avant de
+[supprimer la charge (EN)](https://docs.kombify.io/stackkits/reference/cli/remove). Supprimer
+la charge `files` arrête le conteneur tout en conservant le volume `cloudreve-data` par
+défaut ; supprimer ce volume efface définitivement tous les fichiers et comptes stockés, sauf
+si vous disposez d’une sauvegarde hors hôte vérifiée.
+
+[Guide Cloudreve pour le foyer (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files/cloudreve) · [Technique (EN)](https://docs.kombify.io/guides/stackkits/use-cases/documents-and-files/architecture)

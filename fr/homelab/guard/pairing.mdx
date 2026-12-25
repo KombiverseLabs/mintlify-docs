@@ -1,0 +1,100 @@
+---
+title: "Appairer un serveur avec Guard"
+description: "Ce qui se passe lors de l’enrôlement d’un serveur, ce que vous vérifiez et approuvez, et comment reprendre un appairage interrompu ou révoqué"
+sidebarTitle: "Appairer un serveur"
+icon: "link"
+---
+
+L’appairage est la manière dont un serveur devient le vôtre dans Homelab. Cette page suit le
+processus de votre point de vue : ce que vous lancez, ce que fait le serveur, ce que vous
+confirmez et comment reprendre si cela s’interrompt en cours de route. Pour exécuter la
+commande, utilisez [Commande d’appairage](/fr/homelab/pairing-command) ; pour passer par
+SSH, voir [Connecter un serveur en SSH](/fr/homelab/ssh-connection). Les deux installent le
+même Guard.
+
+## Ce qui se passe, dans l’ordre
+
+<Steps>
+  <Step title="Vous lancez l’appairage">
+    Lorsque vous ajoutez un serveur, Homelab crée un jeton d’appairage personnel. Il sert
+    une seule fois et expire au bout de 15 minutes.
+  </Step>
+  <Step title="Le serveur installe Guard">
+    La commande télécharge Guard depuis votre Homelab et vérifie que le téléchargement est
+    complet.
+  </Step>
+  <Step title="Le serveur crée sa propre clé">
+    Guard crée une clé directement sur le serveur, où elle reste. Homelab ne conserve que son
+    empreinte publique.
+  </Step>
+  <Step title="L’appairage est consommé">
+    L’appairage ne peut plus être réutilisé et Guard reçoit son propre accès.
+  </Step>
+  <Step title="Guard se connecte">
+    À partir de là, Guard signe chaque requête avec la clé du serveur.
+  </Step>
+</Steps>
+
+## Ce que vous voyez
+
+La page d’avancement affiche **Not connected yet** jusqu’à l’arrivée du premier rapport de
+Guard. Ensuite, le panneau Guard du serveur liste des faits, chacun accompagné de son heure
+d’observation :
+
+| Fait | Signification pour l’appairage |
+| --- | --- |
+| **Bound** | Le serveur prouve son identité avec sa propre clé à chaque connexion |
+| **Connected** | Guard a répondu à une commande via sa connexion authentifiée |
+
+Un serveur tout juste appairé peut demander un instant avant de confirmer **Connected**. Les
+sept faits sont expliqués dans
+[Lire le panneau Guard](/fr/homelab/guard/protection-and-recovery).
+
+<span id="approve-a-key-on-an-older-guard"></span>
+
+## Approuver une clé sur un ancien Guard
+
+Un Guard installé avant l’introduction des clés d’hôte s’identifie uniquement par son
+identifiant. Il continue de remonter des rapports, mais reste en lecture seule : Homelab ne
+lui envoie aucune modification. Après la mise à jour de Guard sur le serveur, il propose sa
+clé et le panneau affiche une empreinte sous **Approve this server's key**.
+
+1. Sur le serveur, lisez l’empreinte de clé que Guard écrit dans son journal
+   (`sudo journalctl -u homelab-agent`).
+2. Comparez-la avec l’empreinte affichée dans le panneau. N’approuvez que si elles
+   correspondent exactement.
+3. Sélectionnez **Approve key**. Cette action exige une connexion récente avec second facteur
+   datant de moins de cinq minutes. La proposition reste ouverte 24 heures ; sélectionnez
+   **Reject key** pour la refuser.
+
+## Si l’appairage est interrompu
+
+- **La commande a été coupée ou la connexion a chuté.** Relancez la même commande dans les
+  15 minutes : elle reprend là où elle s’est arrêtée.
+- **L’appairage a expiré.** Sélectionnez **Get a new pairing**, relancez la commande sur le
+  serveur et collez le nouvel appairage lorsqu’elle le demande. Vous ne vous retrouvez pas
+  avec deux entrées pour une même machine.
+- **Le serveur était déjà confirmé.** Un serveur confirmé n’est jamais repris de force. Une
+  clé différente s’enregistre comme machine supplémentaire.
+- **Guard signale un problème d’horloge.** Les preuves sont acceptées dans une fenêtre d’une
+  minute autour de l’horloge du serveur, une seule fois chacune. Une horloge décalée renvoie
+  la raison `proof_clock_skew` ; corrigez l’heure sur le serveur.
+- **Vous avez montré le jeton d’appairage à quelqu’un par erreur.** Supprimez-le avec
+  `homelab api pairing-tokens delete <id>` ; voir la
+  [référence des jetons d’appairage (EN)](https://docs.kombify.io/homelab/reference/cli/pairing-tokens).
+
+## Appairer à nouveau un serveur révoqué
+
+Après un [détachement ou une révocation](/fr/homelab/guard/revoke-and-uninstall), le serveur
+apparaît comme révoqué et Guard cesse toute exécution. Pour administrer de nouveau la
+machine, créez un nouvel appairage et exécutez la commande. Vérifiez ensuite quelles adresses
+du serveur sont publiées : les réglages antérieurs ne sont pas repris automatiquement.
+
+<CardGroup cols={2}>
+  <Card title="Commande d’appairage" icon="terminal" href="/fr/homelab/pairing-command">
+    Prérequis et étapes pour exécuter la commande.
+  </Card>
+  <Card title="Ce que Guard envoie" icon="database" href="/fr/homelab/guard/data">
+    Les données remontées par un serveur appairé.
+  </Card>
+</CardGroup>

@@ -1,0 +1,64 @@
+---
+title: "Comment Guard fonctionne"
+description: "Fonctionnement technique : comment Guard identifie votre serveur, exécute une action et gère une coupure de connexion"
+sidebarTitle: "Comment il fonctionne"
+icon: "diagram-project"
+mode: "explanation"
+---
+
+Cette page s’adresse aux lecteurs souhaitant comprendre les dessous techniques. Vous n’en
+avez pas besoin pour utiliser Homelab.
+
+## Votre serveur possède sa propre identité
+
+Lorsque vous appairez un serveur, Guard crée une paire de clés directement sur celui-ci.
+Homelab n’enregistre que la partie publique. À partir de là, Guard signe chaque requête avec
+la partie privée, qui reste sur le serveur. Un mot de passe ou un jeton copié ne suffit donc
+pas à se faire passer pour votre serveur.
+
+Être reconnu ne signifie pas être autorisé. Homelab vérifie de nouveau chaque action : est-ce
+bien pour ce serveur, et avez-vous le droit de la lancer ?
+
+Un Guard d’une ancienne version sans clé de ce type peut uniquement remonter son état. Il
+reçoit de nouveau des modifications une fois que vous avez
+[approuvé sa clé](/fr/homelab/guard/pairing#approve-a-key-on-an-older-guard).
+
+## Comment s’exécute une action
+
+<Steps>
+  <Step title="Vous la lancez">
+    Homelab vérifie votre autorisation et crée une action dotée de son propre identifiant.
+  </Step>
+  <Step title="Guard la consigne">
+    Guard enregistre l’action sur le serveur avant de modifier quoi que ce soit.
+  </Step>
+  <Step title="Le serveur l’exécute">
+    StackKits réalise le travail, par exemple une mise à jour, et vérifie le résultat.
+  </Step>
+  <Step title="Guard rend compte">
+    Guard enregistre le résultat et le transmet à Homelab, en réessayant si nécessaire
+    jusqu’à confirmation par Homelab.
+  </Step>
+</Steps>
+
+## En cas de coupure de connexion
+
+| Moment | Ce qui se passe |
+| --- | --- |
+| Avant que Guard n’ait enregistré l’action | Rien ne change sur le serveur |
+| Après la fin de l’action | Guard envoie le résultat enregistré dès le retour de la connexion. L’action ne s’exécute pas deux fois |
+| En plein milieu, par exemple lors d’une coupure de courant | Le résultat est inconnu. Homelab l’affiche et bloque toute nouvelle modification tant qu’il n’est pas tranché |
+
+Vous tranchez un résultat inconnu après avoir vérifié sur le serveur : l’action a eu lieu,
+n’a pas eu lieu, ou reste inconnue. Les
+[commandes worker (EN)](https://docs.kombify.io/homelab/reference/cli/workers) font de même.
+
+## Droits limités sur le serveur
+
+Guard communique avec Homelab via une connexion HTTPS sortante. Sur les installations Linux
+actuelles, le composant qui gère cette connexion ne dispose pas des droits d’administrateur.
+Un composant distinct doté des droits d’administrateur n’exécute que les actions qu’il
+connaît. Homelab n’utilise aucun shell distant générique pour cela.
+
+Voir aussi : [Ce que Guard envoie et conserve](/fr/homelab/guard/data) et
+[Lire le panneau Guard](/fr/homelab/guard/protection-and-recovery).

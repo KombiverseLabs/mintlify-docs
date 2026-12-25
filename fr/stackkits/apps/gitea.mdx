@@ -1,0 +1,153 @@
+---
+title: "Gitea"
+description: "Exécuter la charge de développement Git privée publiée avec Git HTTPS natif et garde propriétaire"
+sidebarTitle: "Gitea"
+icon: code-branch
+---
+
+Gitea fournit l’usage [Développement (EN)](https://docs.kombify.io/guides/stackkits/use-cases/development).
+La charge `dev` avec Gitea exécute un serveur Git privé dans un conteneur sans privilèges
+root avec SQLite sur un nœud sélectionné. L’inscription publique est désactivée et les
+nouveaux dépôts sont créés privés par défaut. Il n’expose pas SSH, n’installe pas de runner
+CI et n’active pas Actions ; la gestion d’utilisateurs supplémentaires et de jetons API reste
+du ressort des opérations natives de Gitea. Le
+[catalogue des usages (EN)](https://docs.kombify.io/stackkits/reference/use-case-catalog)
+répertorie les composants déclarés par la version publiée.
+
+## Ce que c’est
+
+Gitea est un espace privé pour héberger votre code, semblable à une petite version
+auto-hébergée d’un site d’hébergement Git. Vous y poussez vos projets avec vos outils Git
+habituels tout en les gardant privés. Un StackKit l’inclut afin que vos dépôts n’aient pas à
+résider chez un fournisseur externe.
+
+## Quels kits et usages l’incluent
+
+Gitea est l’application par défaut du volet Developer Platform de l’usage Dev. L’exemple
+ci-dessous utilise `basement-kit` sur Standalone Compose. Selon l’état des preuves indiqué
+sur la page [Développement (EN)](https://docs.kombify.io/guides/stackkits/use-cases/development),
+il est sélectionnable mais pas encore vérifié de bout en bout sur son cycle de vie.
+
+## Comment l’ouvrir
+
+Ouvrez la route configurée pour la charge ; l’exemple utilise `https://dev.lab.home`. Le nom
+d’hôte doit se résoudre vers votre hôte depuis chaque client, comme décrit ci-dessous.
+
+## Sélectionner explicitement la charge dev
+
+Depuis un espace de travail propriétaire vide, sélectionnez Gitea et établissez sa garde
+locale propriétaire :
+
+```bash
+stackkit init basement-kit --platform standalone-compose \
+  --use-case dev --use-case-alternative dev=gitea \
+  --use-case-alternative basement-core=standalone \
+  --module-compute-profile stackkits-basement-core-runtime=standard \
+  --module-compute-profile stackkits-gitea-runtime=standard \
+  --owner-source local --owner-email owner@example.com --non-interactive
+```
+
+`init` écrit déjà tout ce dont Git HTTPS natif a besoin : la capacité `internal-pki`, une
+liaison de données personnelles pour `dev` et la route HTTPS `routes.dev-initial-https` avec
+l’hôte `dev.lab.home` sur le site initial `home`. N’ajoutez pas une seconde route pour la
+charge : `generate` s’arrêterait avec « 2 equally preferred resolved delivery routes ». Pour
+utiliser un autre nom d’hôte, modifiez `routes.dev-initial-https.host` dans votre
+[StackSpec (EN)](https://docs.kombify.io/guides/stackkits/configure-stack-spec) en conservant
+les autres entrées. Validez et générez le résultat :
+
+```bash
+stackkit validate
+stackkit generate --local-node main --local-site home
+```
+
+Suivez ensuite le cycle normal de livraison : valider, inspecter le plan, appliquer et
+vérifier comme documenté dans
+[Examiner, appliquer et vérifier (EN)](https://docs.kombify.io/guides/stackkits/review-plan-and-apply).
+L’inventaire observé de l’hôte doit satisfaire les profils de modules sélectionnés ; la
+configuration d’exemple ne constitue pas une preuve matérielle.
+
+## Résoudre le nom et faire confiance à la route
+
+Git HTTPS natif exige deux conditions que votre hôte doit déjà remplir :
+
+- Le nom d’hôte de la route (`dev.lab.home` dans l’exemple) doit se résoudre vers cet hôte
+  depuis chaque client depuis lequel vous souhaitez cloner.
+- Les clients Git doivent faire confiance au certificat de l’autorité interne de l’hôte. Sans
+  cette confiance, le clonage HTTPS échoue avant même l’authentification.
+
+## Révéler le mot de passe propriétaire et se connecter
+
+Le premier démarrage migre la base SQLite et crée l’administrateur `owner` avant de servir le
+trafic ; l’adresse e-mail propriétaire provient de votre identité locale, et la référence
+`owner-password` reste dans la garde locale des secrets. Lisez le mot de passe dans un
+terminal privé :
+
+```bash
+stackkit secrets reveal --workload dev --slot owner-password
+```
+
+La commande n’accepte que les emplacements déclarés par le StackSpec validé courant, écrit la
+valeur sur stdout — jamais dans les journaux de déploiement — et ne crée ni ne réinitialise
+aucun mot de passe. Un administrateur existant non concordant ou une base utilisateurs non
+détenue fait échouer la livraison sans remplacer les comptes ni réinitialiser les mots de
+passe.
+
+## Première utilisation
+
+1. Révélez le mot de passe propriétaire avec la commande ci-dessus dans un terminal privé.
+2. Ouvrez la route Gitea et connectez-vous en tant que `owner`.
+3. Créez un dépôt privé.
+4. Copiez son URL de clonage HTTPS et clonez-le depuis un vrai client en utilisant votre
+   stockage d’identifiants Git natif.
+5. Poussez un petit commit de test.
+
+Connectez-vous en tant que `owner`, créez un dépôt privé et utilisez son URL de clonage HTTPS
+avec votre gestionnaire d’identifiants Git natif. Git s’authentifie directement auprès de
+Gitea : aucune barrière navigateur forward-auth n’intercepte les requêtes Git. Un statut prêt
+indiquant seulement que le processus HTTP et SQLite répondent ne prouve pas que vous avez
+cloné, poussé ou restauré quoi que ce soit : testez un vrai push depuis un client cible.
+
+## Frontière de stockage et de récupération
+
+| Allocation | Chemin conteneur | Contenu |
+| --- | --- | --- |
+| `gitea/data` | `/var/lib/gitea` | Base SQLite, dépôts, objets LFS, données applicatives |
+| `gitea/config` | `/etc/gitea` | `app.ini` et clés/configuration applicatives persistantes |
+
+Ces deux volumes nommés appartiennent au contrat de données et de sauvegarde de la charge.
+Une récupération correcte met en pause l’écrivain unique de l’application, capture les deux
+volumes et les réactive ensemble écritures arrêtées : une copie à chaud du seul fichier
+SQLite ne respecte pas ce contrat. Suivez
+[Sauvegarder et restaurer (EN)](https://docs.kombify.io/guides/stackkits/back-up-and-restore)
+pour le cycle de vie de l’espace de travail. Gitea rootless et rootful utilisent des
+arborescences différentes : changer d’image n’est donc pas une migration de stockage.
+
+## À quoi s’attendre
+
+Gitea est un petit serveur unique utilisant SQLite sur un nœud sélectionné. La connexion et
+les pages de dépôts sont rapides pour un foyer. Si la page se charge mais que le clonage
+échoue, la cause habituelle est la résolution de nom ou la confiance de certificat, pas Gitea
+lui-même.
+
+## En cas de problème
+
+- Le clonage échoue avant de demander un mot de passe : le nom d’hôte ne se résout pas depuis
+  ce client, ou le client ne fait pas confiance au certificat CA interne.
+- Vous avez oublié le mot de passe propriétaire : révélez-le de nouveau avec
+  `stackkit secrets reveal --workload dev --slot owner-password` ; la commande ne crée ni ne
+  réinitialise aucun mot de passe.
+- La livraison échoue sur un administrateur ou une base utilisateurs déjà présents : elle ne
+  remplace pas les comptes et ne réinitialise pas les mots de passe ; résolvez d’abord le
+  conflit délibérément.
+- Comparez toute adresse avec la sortie du déploiement et consultez
+  [Dépannage (EN)](https://docs.kombify.io/guides/stackkits/troubleshooting).
+
+## Limites connues
+
+- SSH n’est pas exposé ; HTTPS natif est la voie d’accès Git documentée.
+- Gitea Actions et les runners CI ne sont pas installés ; l’intégration de runners n’a pas
+  encore de parcours documenté.
+- Une recréation forcée du conteneur conserve l’accès propriétaire, les métadonnées des
+  dépôts privés et la configuration applicative, mais le provisionnement complet d’hôte
+  Linux, la distribution DNS/CA réelle en LAN et un cycle complet de sauvegarde/restauration
+  relèvent d’autres niveaux de preuve non démontrés ici.

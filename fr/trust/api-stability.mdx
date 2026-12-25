@@ -1,0 +1,84 @@
+---
+title: "Stabilité de l’API et dépréciation"
+description: "Les parties de l’API kombify sur lesquelles vous pouvez bâtir, comment les changements sont versionnés et le délai d’annonce avant retrait."
+sidebarTitle: "Stabilité de l’API"
+icon: "code-branch"
+---
+
+L’API kombify est servie à l’adresse `https://api.kombify.io`. Cette page précise les
+familles de routes sur lesquelles vous pouvez vous appuyer et la façon dont kombify les fait
+évoluer.
+
+## Classes de stabilité
+
+Chaque famille de routes appartient à une classe. Cette classe s’applique aux opérations
+figurant dans la référence d’API. Une route absente de la référence ne fait pas partie de
+l’API sur laquelle vous appuyer.
+
+| Classe | Ce que cela signifie pour vous |
+| --- | --- |
+| Stable | Vous pouvez bâtir dessus. Elle est gelée à partir de la version 1.0 de l’API : les évolutions au sein d’une version sont uniquement additives. |
+| Protocol | Les messages suivent un protocole partagé (A2A, AG-UI, A2UI, MCP, contrat Connect). Les chemins et le format d’erreur sont gelés comme Stable ; la structure des messages suit les versions propres du protocole. |
+| Preview | Documentée, mais le produit derrière peut encore évoluer. Les changements figurent dans les notes de version, sans fenêtre de dépréciation. |
+
+| Classe | Familles de routes |
+| --- | --- |
+| Stable | `/v1/ai`, `/v1/embed`, `/v1/agents`, `/v1/orchestrator`, `/v1/homelab`, `/v1/speechkit`, `/v1/notifications`, `/v1/subdomains`, `/v1/content`, `/v1/connectors`, `/v1/harnesses`, `/v1/ril`, `/v1/decisions`, `/v1/supply-dock`, `/v2/supply-dock` |
+| Protocol | `/a2a`, `/ag-ui`, `/a2ui`, `/v1/connect` |
+| Preview | `/mcp` (le connecteur MCP client hébergé ; actif et public, mais son catalogue n’est pas encore figé ni annoncé en disponibilité générale — voir [Accès MCP client](/fr/apps/ai/mcp)) |
+
+Toute autre famille de routes documentée est en Preview tant que cette page ne la liste pas.
+
+## Gestion des versions
+
+La version majeure est le premier segment du chemin, par exemple `/v1`. Au sein d’une version,
+les changements suivants sont additifs et peuvent arriver à tout moment : une nouvelle route,
+un nouveau champ optionnel de requête, un nouveau champ de réponse, une nouvelle valeur dans
+une liste de réponse ouverte, un nouveau `reason_code` de refus. Écrivez votre client pour
+qu’il ignore les champs qu’il ne connaît pas.
+
+Les changements suivants sont cassants et ne sont livrés que dans une nouvelle version majeure
+à côté de l’ancienne : restreindre une entrée acceptée, rendre obligatoire un champ optionnel,
+modifier le type ou le sens d’un champ, changer la classe de statut d’un résultat existant, et
+durcir les exigences de connexion ou de droits pour un appelant existant sans nouveau refus
+documenté.
+
+Retirer une route, un champ ou un `reason_code` de refus au sein d’une version n’est autorisé
+qu’en suivant la séquence de dépréciation ci-dessous. Les correctifs de sécurité ou
+d’obligation légale peuvent rompre un contrat avant la fin d’une fenêtre ; la note de version
+le précise alors et indique le chemin de migration.
+
+Les points de terminaison de santé et de découverte (`/gateway/health`, `/.well-known/*`) ne
+sont pas versionnés et suivent la règle additive. `/v1/blog` est en cours de retrait et ne
+fait pas partie du gel.
+
+## Dépréciation
+
+Une route, un champ ou un `reason_code` de classe Stable ou Protocol n’est retiré qu’après
+cette séquence :
+
+1. **Annonce.** La référence d’API marque l’opération comme dépréciée avec son successeur
+   (pour un champ ou un `reason_code`, l’opération qui le renvoie l’indique), et la note de
+   version le nomme. L’annonce fixe une date de fin de vie.
+2. **Signal.** Dès la version d’annonce, une route dépréciée répond avec les en-têtes
+   `Deprecation` et `Sunset`, ainsi qu’un en-tête `Link` avec `rel="successor-version"`
+   pointant vers le remplacement. Un champ ou un `reason_code` est annoncé dans la référence
+   et la note de version.
+3. **Fenêtre.** Au moins 180 jours s’écoulent entre l’annonce et le retrait d’une route, et
+   au moins 90 jours pour un champ ou un `reason_code`. Si des appelants l’utilisent encore à
+   la date prévue, cette date est repoussée.
+4. **Retrait.** Après retrait, la route répond `410` et nomme son successeur pendant au moins
+   une version supplémentaire avant que le chemin ne soit libéré.
+
+Les routes Preview n’ont pas de fenêtre ; leur retrait figure tout de même dans les notes de
+version.
+
+## Routes remplacées sans date de fin de vie
+
+`GET /v1/agents/workbench-orchestrator/harnesses` est remplacée par
+`GET /v1/agents/harnesses`. Aucune date de fin de vie n’est annoncée pour elle, donc aucune
+fenêtre de dépréciation ne court. Lorsqu’une date sera annoncée, la séquence ci-dessus
+s’appliquera.
+
+Voir aussi le [journal des modifications](/fr/changelog/overview) et
+[Identité et accès](/fr/identity/overview).

@@ -1,0 +1,151 @@
+---
+title: "Révoquer, détacher et désinstaller Guard"
+description: "Mettre fin à l’accès d’un serveur, voir ce qu’il advient de son adresse kombify.me et de son entrée Connect, et retirer Guard de l’hôte"
+sidebarTitle: "Révoquer et désinstaller"
+icon: "plug-circle-xmark"
+---
+
+Vous pouvez couper l’accès de Guard à votre homelab sans toucher à la machine, désactiver
+uniquement une adresse publiée, ou retirer Guard d’un hôte. Cette page couvre chaque option,
+ce qu’elle arrête et ce qui reste en place.
+
+<Note>
+Le détachement concerne les serveurs que vous exploitez vous-même. Un serveur préparé par
+kombify pour vous (voir [serveurs gérés](/fr/homelab/managed-servers)) ne peut pas être
+détaché de cette manière.
+</Note>
+
+## Choisir ce que vous souhaitez arrêter
+
+| Je veux | Utiliser | Effet |
+| --- | --- | --- |
+| Cesser définitivement de gérer un serveur | **Detach server** | Met fin à l’accès de Guard, à l’adresse kombify.me du serveur et à son entrée dans kombify Connect |
+| Remplacer un identifiant potentiellement exposé | **Rotate credential** | L’ancien identifiant n’est plus accepté ; un remplacement est affiché une fois |
+| Retirer une adresse publiée tout en gardant le serveur | **Stop publishing** | Retire uniquement la route kombify.me |
+| Annuler une commande d’appairage inutilisée | Supprimer le jeton d’appairage | La commande cesse de fonctionner |
+
+## Détacher un serveur
+
+Ouvrez le panneau Guard du serveur et sélectionnez **Detach server**, puis **Detach and
+revoke**. Ou exécutez `homelab api servers detach <server-id>` avec
+`--confirm-server-id <server-id>`.
+
+La confirmation doit répéter exactement l’identifiant du serveur ; voir la
+[référence des commandes (EN)](https://docs.kombify.io/homelab/reference/cli/servers).
+
+En une seule étape, Homelab révoque :
+
+- l’identifiant de Guard ;
+- l’identité par clé d’hôte du serveur ;
+- l’adresse kombify.me du serveur et son inscription dans kombify Connect.
+
+La machine, ses applications et ses données ne sont pas touchées. Homelab conserve une entrée
+indiquant que le serveur a été détaché.
+
+Cette action ne peut pas être annulée depuis le panneau. Pour administrer à nouveau le
+serveur, appairez-le de nouveau (voir [Appairer un serveur](/fr/homelab/guard/pairing)).
+
+### Ce qu’il advient de l’adresse et de l’entrée Connect
+
+Le détachement met fin à l’accessibilité du serveur : sa route kombify.me est révoquée et il
+est retiré de vos appareils dans kombify Connect. La révocation est relancée jusqu’à
+confirmation des deux côtés ; jusque-là, le serveur affiche un motif tel que « Ending access
+has not finished everywhere yet. It is retried. » Le nom peut subsister brièvement, mais il
+ne mène plus à votre serveur et répond par une erreur. Révoquer l’appareil depuis kombify
+Connect a l’effet réciproque : cela met également fin à l’accès de Guard à Homelab.
+
+### Ce qui se passe sur le serveur
+
+La prochaine fois que le Guard détaché contacte Homelab, il reçoit le refus
+`guard_identity_revoked` et nettoie son état local :
+
+- il détruit sa clé d’identité et l’identifiant qu’il détient, y compris tout jeton
+  d’appairage encore conservé ;
+- il supprime sa télémétrie en file d’attente ;
+- il efface les enregistrements d’opérations déjà confirmés par Homelab.
+
+Les enregistrements que Homelab n’a jamais confirmés sont conservés, car ils ne peuvent pas
+être recréés. Guard journalise leur nombre. Conservez ou exportez le répertoire d’état de
+Guard (`/var/lib/homelab/guard`), puis supprimez-le. Un Guard dépourvu de secrets reste
+inactif. Une nouvelle commande d’appairage repart de zéro.
+
+## Faire tourner un identifiant
+
+**Rotate credential** génère un identifiant de remplacement, affiché une seule fois, et
+l’ancien cesse immédiatement d’être accepté. Copiez le remplacement dans Guard sur le serveur
+avant de fermer la boîte de dialogue.
+
+## Publier ou arrêter la publication d’une adresse
+
+Un serveur appairé ne possède aucune route publique. Rien n’est publié tant que vous ne
+l’activez pas pour ce serveur, et le relais ne transporte aucun trafic jusque-là.
+
+1. Dans le panneau Guard, sous **Publish at a kombify.me address**, saisissez un **Service
+   name** et le **Port on this server**.
+2. Sélectionnez **Publish**. Cette action requiert une connexion récente avec second facteur
+   datant de moins de cinq minutes.
+
+**Toute personne sur Internet peut ouvrir cette adresse.** kombify ne demande pas aux
+visiteurs de se connecter : ne publiez donc qu’une application disposant de sa propre
+authentification. Sélectionnez **Stop publishing** à tout moment pour retirer l’adresse ; le
+retrait ne demande jamais de second facteur. Cette option est disponible uniquement dans une
+installation connectée. Voir [kombify.me](/fr/kombify-me/overview) pour le fonctionnement des
+adresses.
+
+## Retirer Guard d’un hôte
+
+Il n’existe pas encore de commande de désinstallation empaquetée pour Guard sous Linux dans
+la version actuelle. Détachez d’abord le serveur afin que Homelab cesse de lui faire
+confiance et que Guard détruise ses secrets. La suppression du logiciel est ensuite une étape
+manuelle.
+
+<Warning>
+Ne réalisez ces étapes qu’après avoir détaché le serveur et après avoir conservé ou exporté
+tout enregistrement d’opération non confirmé dans le répertoire d’état de Guard. Ces étapes
+suppriment uniquement Guard : elles ne retirent ni Docker, ni votre déploiement StackKits, ni
+vos applications.
+</Warning>
+
+Guard installe les éléments suivants sur l’hôte :
+
+| Élément | Emplacement |
+| --- | --- |
+| Démon Guard et son unité | `/usr/local/bin/homelab`, `homelab-agent.service` |
+| Exécuteur privilégié et ses unités | `/usr/local/libexec/homelab-stackkit-operations`, `homelab-guard-executor.socket`, `homelab-guard-executor@.service` |
+| Identifiants et configuration | `/etc/homelab` |
+| État, journaux et caches | `/var/lib/homelab`, `/var/lib/homelab-guard-executor`, `/var/log/homelab` |
+| Utilisateur système | `kombify-guard` |
+
+Pour retirer Guard, exécutez ces étapes en tant qu’administrateur, dans cet ordre :
+
+1. Arrêtez et désactivez les services :
+   `sudo systemctl disable --now homelab-agent.service homelab-guard-executor.socket`.
+2. Supprimez les fichiers d’unités `homelab-agent.service`, `homelab-agent.service.legacy`,
+   `homelab-guard-executor.socket` et `homelab-guard-executor@.service` dans
+   `/etc/systemd/system`, puis exécutez `sudo systemctl daemon-reload`.
+3. Supprimez les deux exécutables listés ci-dessus.
+4. Supprimez les répertoires d’identifiants, d’état et de journaux listés ci-dessus.
+5. Supprimez l’utilisateur système avec `sudo userdel kombify-guard`.
+
+Un hôte n’ayant jamais basculé vers la séparation de privilèges ne dispose que de l’unité
+démon et n’a pas d’utilisateur `kombify-guard` : les étapes relatives aux autres éléments
+signaleront simplement qu’ils n’existent pas, ce qui est normal.
+
+### Ce qui reste
+
+Retirer Guard ne supprime pas ce que StackKits ou vous avez installé :
+
+- Docker ainsi que vos conteneurs, volumes et données applicatives ;
+- le moteur et l’espace de travail StackKits. Supprimez un déploiement StackKits avec la
+  [commande remove (EN)](https://docs.kombify.io/stackkits/reference/cli/remove) ;
+- une adresse publiée. Retirer Guard seul ne la désactive pas : sélectionnez **Stop
+  publishing** ou détachez le serveur d’abord.
+
+<CardGroup cols={2}>
+  <Card title="Ce que Guard envoie" icon="database" href="/fr/homelab/guard/data">
+    Ce qui a été remonté pendant l’appairage et sa durée de conservation.
+  </Card>
+  <Card title="Appairer un serveur" icon="link" href="/fr/homelab/guard/pairing">
+    Replacer un serveur détaché sous gestion.
+  </Card>
+</CardGroup>

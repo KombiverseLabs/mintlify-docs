@@ -1,0 +1,96 @@
+---
+title: "Commande d’appairage"
+description: "Connecter un serveur à Homelab en exécutant une commande personnelle dans son terminal"
+sidebarTitle: "Commande d’appairage"
+icon: "terminal"
+---
+
+La commande d’appairage correspond à l’option **Give me a 1-liner** lorsque vous
+[ajoutez un serveur](/fr/homelab/add-node). Vous copiez une ligne depuis Homelab, la collez
+dans le terminal de votre serveur, et celui-ci se connecte tout seul. Vous n’avez aucun
+paramètre SSH à saisir dans Homelab.
+
+## Ce que fait la commande
+
+La commande télécharge le programme d’installation depuis votre Homelab et l’exécute avec un
+appairage personnel de courte durée. La commande elle-même ne contient pas le jeton
+d’appairage : elle vous le demande dans le terminal, masqué pendant le collage. Sur le
+serveur, le programme d’installation :
+
+1. détecte la plateforme et installe **Guard**, un petit agent qui remonte l’état de santé
+   du serveur ;
+2. installe le moteur StackKits épinglé nécessaire au déploiement ;
+3. consomme le jeton d’appairage, ce qui relie ce serveur à votre homelab ;
+4. installe Docker avec `apt-get` si aucun moteur de conteneurs fonctionnel n’est présent ;
+5. installe et démarre le service système `homelab-agent`, afin que Guard continue de tourner
+   après un redémarrage.
+
+Guard communique avec Homelab uniquement par une connexion HTTPS **sortante**. Il envoie un
+signal de vie et un inventaire mesuré toutes les 30 secondes environ. Vous n’ouvrez aucun
+port entrant sur le serveur pour cela.
+
+Le jeton ne sert qu’une fois. Homelab ne conserve qu’une empreinte (hash) de l’identifiant
+reçu par le serveur, et la commande n’est pas conservée dans les rapports de tâches.
+
+## Avant de l’exécuter
+
+- **Un serveur Linux avec systemd.** Ubuntu est le système standard ; voir
+  [Ajouter un serveur](/fr/homelab/add-node#operating-system).
+- **Droits d’administrateur.** Exécutez la commande en tant que `root` ou avec un utilisateur
+  pouvant utiliser `sudo`. Le programme d’installation écrit des fichiers système et installe
+  un service.
+- **`curl` sur le serveur.** La commande s’en sert pour télécharger le programme
+  d’installation.
+- **Le serveur peut joindre Homelab.** La commande contient l’adresse de votre Homelab, qui
+  doit être accessible depuis le serveur, pas seulement depuis votre ordinateur. Si Homelab
+  Runtime tourne sur un [ordinateur Windows](/fr/homelab/install-windows), le serveur joint
+  cet ordinateur sur le port TCP `5264` de votre réseau local : laissez Homelab Runtime
+  ouvert pendant l’appairage.
+- **Un appairage récent.** Un appairage expire 15 minutes après sa création par Homelab. La
+  page indique **Pairing expires** suivi de l’heure.
+
+<span id="run-the-command"></span>
+
+## Exécuter la commande
+
+1. Terminez l’assistant. Homelab ouvre la page d’avancement du nouveau Node, qui affiche
+   **Not connected yet**.
+2. Sous **1. Run this command on your server**, sélectionnez **Copy command**.
+3. Ouvrez un terminal sur le serveur, directement ou en SSH, collez la commande et appuyez
+   sur Entrée. Ne la modifiez pas.
+4. De retour dans Homelab, sous **2. Paste the pairing when asked**, sélectionnez **Copy
+   pairing**. Lorsque le terminal demande **Pairing (hidden)**, collez-le et appuyez sur
+   Entrée. Le terminal n’affiche rien pendant le collage, et le jeton reste hors de
+   l’historique du shell.
+5. Attendez la fin de l’installation. Chaque étape s’affiche au fur et à mesure.
+
+Si l’appairage a expiré, la page affiche **Get a new pairing to continue.** et les deux
+boutons de copie sont désactivés. Sélectionnez **Get a new pairing**, puis copiez et utilisez
+le nouvel appairage. L’ancien ne fonctionne plus. Si **Copy failed. Allow clipboard access
+and try again.** apparaît, autorisez l’accès au presse-papiers pour Homelab dans votre
+navigateur et réessayez.
+
+<Warning>
+Traitez le jeton d’appairage comme un mot de passe à usage unique. Toute personne qui le
+détient avant son expiration peut connecter un serveur à votre homelab.
+</Warning>
+
+## Une fois le nœud connecté
+
+Dès que Guard envoie son premier signal de vie, Homelab fait passer le Node de **Not
+connected yet** à connecté. La page d’avancement poursuit alors le déploiement du StackKit
+pour ce Node. Vous pouvez fermer le terminal.
+
+Pour vérifier Guard sur le serveur par la suite :
+
+- `sudo systemctl status homelab-agent` indique si le service tourne.
+- `sudo journalctl -u homelab-agent -f` suit ses journaux en direct.
+
+Pour savoir ce qui se passe pendant l’enrôlement, comment reprendre un appairage interrompu
+et comment y mettre fin, voir [Appairer un serveur avec Guard](/fr/homelab/guard/pairing) et
+[Révoquer, détacher et désinstaller Guard](/fr/homelab/guard/revoke-and-uninstall).
+
+Le Node apparaît désormais dans votre homelab avec son état de santé. L’accessibilité de ses
+services ne dépend pas de l’endroit où se trouve le serveur : matériel local et serveurs
+loués peuvent tous deux utiliser votre propre domaine ou une adresse `*.kombify.me`. Voir
+[kombify.me](/fr/kombify-me/overview).

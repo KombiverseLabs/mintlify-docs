@@ -1,0 +1,104 @@
+---
+title: "StackKit Open Spec"
+description: "Le contrat public concis derrière le standard homelab ouvert : instantané d’architecture, verbes de cycle de vie, taxonomie de placement et preuves de vérification"
+sidebarTitle: "Open Spec (v0)"
+icon: file-contract
+---
+
+La StackKit Open Spec est le contrat public concis qui fonde « le standard homelab ouvert ».
+Elle indexe les artefacts livrés avec chaque version de StackKits sans introduire de nouveau
+schéma. La version de la spécification suit le tag de version avec lequel elle est livrée, et
+les évolutions au sein de v0 sont additives. L’exemplaire de référence réside dans le dépôt
+public : [docs/OPEN-SPEC.md](https://github.com/kombifyio/StackKits/blob/main/docs/OPEN-SPEC.md).
+
+Tout dans cette spécification fonctionne sans compte : le mode Standard ne requiert aucun
+compte kombify, aucun point de terminaison hébergé kombify et aucun Homelab.
+
+## 1. Instantané d’architecture
+
+L’instantané d’architecture, purement factuel, décrit une version : kits, topologie,
+capacités, modèle de placement, modules, extensions et maturité de prise en charge. CUE est
+la source technique de vérité ; l’instantané en est une projection. Un consommateur lit
+l’instantané, jamais directement le CUE, et doit tolérer l’ajout de champs.
+
+| Artefact | Rôle |
+| --- | --- |
+| [architecture-snapshot.json](https://github.com/kombifyio/StackKits/blob/main/architecture-snapshot.json) | L’instantané de la version |
+| [architecture-snapshot.schema.json](https://github.com/kombifyio/StackKits/blob/main/architecture-snapshot.schema.json) | Contrat aval fermé (schéma v3) : `placement_model`, `stackkits`, `mode_matrix`, `modules`, `addons` |
+| [architecture/v2/authority-manifest.json](https://github.com/kombifyio/StackKits/blob/main/architecture/v2/authority-manifest.json) | Manifeste d’autorité des définitions de kits Architecture v2 |
+
+## 2. Verbes de cycle de vie
+
+Chaque kit est piloté par les mêmes verbes via la CLI `stackkit` et le connecteur
+`stackkit-mcp`. Les entrées et sorties sont documentées dans la
+[référence CLI](https://github.com/kombifyio/StackKits/blob/main/docs/CLI.md) et la
+[visite guidée CLI (EN)](https://docs.kombify.io/guides/stackkits/cli-walkthrough).
+
+| Verbe | Signification |
+| --- | --- |
+| `init` | Crée un StackSpec pour un kit avec garde propriétaire locale (`--owner-source=local`) |
+| `validate` | Valide le StackSpec par rapport au contrat CUE |
+| `generate` | Produit des artefacts de déploiement déterministes (Docker Compose autonome par défaut) |
+| `apply` | Exécute le plan généré sur l’hôte cible |
+| `verify` | Vérifie les routes, l’identité et la santé des services après apply |
+| `backup` (`backup run`, `backup restore …`) | Prend un instantané des volumes déclarés et les restaure avec relecture vérifiée et activation explicite |
+| `upgrade` | Fait évoluer un kit installé vers une version plus récente avec contrôles de compatibilité |
+| `remove` | Supprime une application ou le kit tout en gardant le sort des données explicite |
+
+Un verbe se termine soit avec une preuve, soit en échec avec un motif terminal. Il ne
+rapporte jamais un succès pour un travail qu’il n’a pas accompli.
+
+## 3. Taxonomie de placement
+
+Le placement décrit où un kit ou un module peut s’exécuter. Le vocabulaire est publié dans
+[foundation/placement.cue](https://github.com/kombifyio/StackKits/blob/main/foundation/placement.cue) :
+
+- `#PlacementMode` : `local-only`, `standard`, `managed-serverless`
+- `#PlacementSupport` : métadonnées d’éligibilité par module (dans quels modes un module peut
+  s’exécuter)
+
+Le cycle de vie open source réalise `local-only` et `standard`. `managed-serverless` est
+uniquement une métadonnée d’éligibilité ; sa mise en œuvre reste en dehors de StackKits et
+en dehors de cette spécification.
+
+## 4. Preuves de vérification
+
+Les niveaux de maturité sont fondés sur des preuves, jamais simplement déclarés. Les formats
+de preuve sont des schémas JSON publics ; chaque version en livre les instances.
+
+| Artefact | Format |
+| --- | --- |
+| `release-evidence.json` (fichier de version) | [release-evidence.schema.json](https://github.com/kombifyio/StackKits/blob/main/schemas/release-evidence.schema.json) : par contrôle `pass`, `pending` ou `not_applicable` avec motif |
+| Reçu de bout en bout OSS autonome | [standalone-oss-e2e-receipt.schema.json](https://github.com/kombifyio/StackKits/blob/main/schemas/standalone-oss-e2e-receipt.schema.json) |
+| Projection de compatibilité | [stackkits-compatibility-v1.schema.json](https://github.com/kombifyio/StackKits/blob/main/schemas/stackkits-compatibility-v1.schema.json), publiée sur [Compatibilité de livraison des applications (EN)](https://docs.kombify.io/stackkits/reference/application-delivery-compatibility) |
+| Preuves de compatibilité OS, hyperviseur et applications | [os-compat-matrix.schema.json](https://github.com/kombifyio/StackKits/blob/main/schemas/os-compat-matrix.schema.json), [docs/data/os-compat/latest.json](https://github.com/kombifyio/StackKits/blob/main/docs/data/os-compat/latest.json) : résultats d’installation sur invité vierge, configuration, vérification, sauvegarde et restauration par OS, hyperviseur et usage, affichés sur [Compatibilité des systèmes d’exploitation (EN)](https://docs.kombify.io/stackkits/reference/os-compatibility) et dans la colonne Lifecycle test de [Compatibilité de livraison des applications (EN)](https://docs.kombify.io/stackkits/reference/application-delivery-compatibility) |
+
+Vocabulaire :
+
+- Kits : `supported` (un parcours de vérification cité existe pour la cellule engagée),
+  `preview` (s’installe, mais les preuves de vérification ou de récupération sont en
+  attente), `alpha` (définition uniquement).
+- Lignes de compatibilité (systèmes d’exploitation, hyperviseurs, kits par environnement,
+  applications) : `supported` (chaque phase de cycle de vie a réussi lors de la dernière
+  exécution sur la version de preuve), `preview` (de l’installation jusqu’à verify réussi ;
+  une phase ultérieure a échoué) ou `unverified` (aucune exécution complète encore sur cette
+  version, ou la dernière a échoué avant verify). L’absence de preuve est publiée comme
+  `unverified`, jamais comme prise en charge.
+- Un statut ne s’élargit que lorsqu’une exécution citée existe pour la version exacte.
+
+## 5. Conformité
+
+Un outil ou service est conforme à StackKit lorsqu’il :
+
+1. consomme l’instantané d’architecture de la version exacte qu’il cible ;
+2. pilote les kits uniquement via les verbes de cycle de vie ci-dessus (directement ou via le
+   connecteur MCP) et préserve leurs preuves ;
+3. décrit le placement avec la taxonomie publiée ; et
+4. publie les résultats de vérification dans les formats de preuve ci-dessus avec le tag de
+   version auquel ils appartiennent.
+
+## Statut
+
+Il s’agit d’une ébauche v0 publiée avec la bêta. Un dépôt de spécification distinct doté
+d’une politique de versionnement suivra après la bêta ; d’ici là, le document du dépôt et les
+artefacts liés constituent la spécification.
