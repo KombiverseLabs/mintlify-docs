@@ -1,0 +1,129 @@
+---
+title: "stackkit device"
+description: "在 Authority（所有者的本地控制台）上进行注册引导、设备、通知和撤销。stackkit device 命令参考：用法与标志。"
+sidebarTitle: "device"
+---
+在 Authority（所有者的本地控制台）上进行注册引导、设备、通知和撤销。
+
+每个人都自行注册自己的设备：设备客户端通过其本人的通行密钥（passkey）完成登录并注册自身密钥；在家时通过局域网注册监听器自动完成，外出时由其已注册的另一台设备或 Owner 确认。这些命令构成 Owner 在 Authority 上的控制台：展示注册引导信息、绑定 Home 信任、列出设备与通知、撤销某次注册以及吊销任意设备。
+
+```bash
+stackkit device [flags]
+```
+
+子命令：[`stackkit device bootstrap`](#stackkit-device-bootstrap)、[`stackkit device list`](#stackkit-device-list)、[`stackkit device notices`](#stackkit-device-notices)、[`stackkit device overlay`](#stackkit-device-overlay)、[`stackkit device revoke`](#stackkit-device-revoke)、[`stackkit device signer`](#stackkit-device-signer)、[`stackkit device trust`](#stackkit-device-trust)、[`stackkit device undo`](#stackkit-device-undo)
+
+## stackkit device bootstrap
+
+打印供设备客户端扫描的局域网注册引导信息（监听器 URL、TLS 名称、根指纹）。
+
+以 JSON 和 stackkit-enroll URI 形式打印局域网注册监听器的位置、其证书携带的服务器名称、设备需要固定的 step-ca 根指纹，以及 Companion 注册地址：带有 Owner 密钥指纹（#okf=）的 Hub 源地址。用户将其输入 Companion 后，即使通过边缘入口访问 Hub，Companion 也能信任由 Owner 签名的监听器和根证书。其中不含任何密钥：设备只能通过其所属用户本人的通行密钥登录完成注册。
+
+```bash
+stackkit device bootstrap [flags]
+```
+
+## stackkit device list
+
+列出每个 Homelab 账户下的所有设备：已注册、待确认和已吊销。
+
+```bash
+stackkit device list [flags]
+```
+
+## stackkit device notices
+
+列出注册通知：带 24 小时撤销期的在家注册，以及待确认的外出注册。
+
+```bash
+stackkit device notices [flags]
+```
+
+## stackkit device overlay
+
+将已注册设备加入可选的 WireGuard VPN 附加组件。
+
+VPN 附加组件绝非默认开启：由 Owner 在标准可达路径之外手动开启，且通过它发送的每个请求仍须携带该路由要求的登录凭据与设备证明。节点会在本地托管中生成 WireGuard 私钥，绝不会打印或渲染该私钥。每台设备各自生成密钥对并仅注册其公钥。已吊销或已过期的设备会从渲染的接口配置中移除。全过程不涉及任何 kombify 账户。
+
+```bash
+stackkit device overlay [flags]
+```
+
+子命令：[`stackkit device overlay bind`](#stackkit-device-overlay-bind)、[`stackkit device overlay render`](#stackkit-device-overlay-render)、[`stackkit device overlay up`](#stackkit-device-overlay-up)
+
+### stackkit device overlay bind
+
+注册已注册设备的 WireGuard 公钥并分配其覆盖网络地址。
+
+```bash
+stackkit device overlay bind <device-id> [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--public-key` | string | — | **必填。** 设备的 base64 编码 WireGuard 公钥（在设备上生成） |
+
+### stackkit device overlay render
+
+渲染节点的 wg-quick 配置（仅含公钥；私钥从托管中加载）。
+
+```bash
+stackkit device overlay render [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--out` | string | — | 将配置写入此文件而非 stdout |
+
+### stackkit device overlay up
+
+创建或重新同步节点的 WireGuard 覆盖网络接口并设置为开机自启（需要 root）。
+
+将渲染出的配置安装为 /etc/wireguard/wg-stackkit.conf，启动并启用 wg-quick@wg-stackkit 以便重启后自动恢复接口，或在接口运行中原地重新同步对等节点。缺少内核模块、wireguard-tools 或 systemd 时按安全失败处理。可安全重复执行。
+
+```bash
+stackkit device overlay up [flags]
+```
+
+## stackkit device revoke
+
+永久吊销任意设备密钥及其持有的一切权限。
+
+以 Owner 身份吊销某个设备密钥：其续期会立即停止，验证器会在吊销刷新周期内拒绝其凭据，其 VPN 附加组件对等节点会被移除（并重新同步正在运行的覆盖网络），同时输出会列出每一份吊销注册表产物。该密钥永远无法再次注册。
+
+```bash
+stackkit device revoke <device-id> [flags]
+```
+
+## stackkit device signer
+
+运行 Basement 核心的 Authority 主机侧身份签名器（Apply 会将其安装为 systemd 服务）。
+
+Basement 核心的身份工作区仅保留验证托管。此进程在主机上保管 Owner 托管、step-ca 根证书和 Pocket ID 管理员密钥：持续维护由 Owner 签名的 Home 信任、公开 Authority 记录、家庭分组和恢复通知，并通过仅允许核心服务器账户访问的 Unix 套接字响应核心请求，提供局域网注册监听器自身名称的证书以及 Owner 设备恢复路由。stackkit apply 会将其安装并启动为 stackkit-identity-signer.service。
+
+```bash
+stackkit device signer [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--peer-uid` | int | `-1` | 除 root 之外唯一允许调用签名器的账户（默认：核心 stackkit-server 的 uid） |
+| `--socket` | string | — | Unix 套接字路径（默认：工作区中的 .stackkit/identity-signer/signer.sock） |
+
+## stackkit device trust
+
+将 Owner 签名的 Home 信任绑定到运行中的 PocketID，并注册设备登录客户端。
+
+首次使用时注册 stackkit-home-device PocketID 客户端（面向 Homelab 分组、每次登录均要求通行密钥的公开 PKCE 客户端），读取运行中的签发者、签名密钥和 Owner 主体，并将其绑定为有效期 24 小时的 Owner 签名 Home 信任，同时保持每个已吊销和已移除账户处于吊销状态。局域网注册监听器每小时会刷新一次；请在完成设置后运行一次，或在需要修复时运行。
+
+```bash
+stackkit device trust [flags]
+```
+
+## stackkit device undo
+
+通过吊销对应设备，在 24 小时内撤销一次在家注册，或拒绝一次待确认的注册。
+
+```bash
+stackkit device undo <notice-id> [flags]
+```

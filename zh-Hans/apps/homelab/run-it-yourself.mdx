@@ -1,0 +1,131 @@
+---
+title: "自己运行 Homelab"
+description: "在自己的电脑上用 Docker 启动 Homelab、设置所有者、连接服务器、备份和更新"
+sidebarTitle: "自己运行"
+icon: "docker"
+---
+
+你可以在自己的电脑上运行 Homelab，而不必打开 [homelab.kombify.io](https://homelab.kombify.io)。它是开源的，不需要 kombify 账户，并将所有数据保留在你自己手中。本页适合熟悉终端的用户。在 Windows 上，你也可以使用[带安装程序的桌面版本](/zh-Hans/homelab/install-windows)。
+
+## 你需要准备什么
+
+- 一台保持开机的 64 位（x64）电脑，已安装 [Docker Engine](https://docs.docker.com/engine/install/) 和 Docker Compose。预留 4 GB 可用磁盘空间，并为备份预留更多空间。
+- 如果要连接服务器，该电脑的 80 和 443 端口需保持空闲。
+- 之后准备第二台机器作为你的服务器：参见[添加服务器](/zh-Hans/homelab/add-node)。
+
+## 启动 Homelab
+
+<Steps>
+  <Step title="获取两个文件">
+    ```bash
+    mkdir homelab && cd homelab
+    release=https://github.com/kombifyio/Homelab/releases/latest/download
+    curl -fL --proto '=https' -O "$release/docker-compose.yml" -O "$release/default.env.example" -O "$release/SHA256SUMS.txt" &&
+    grep docker-compose.yml SHA256SUMS.txt | sha256sum --check &&
+    grep default.env.example SHA256SUMS.txt | sha256sum --check &&
+    cp default.env.example .env
+    ```
+
+    两个文件都必须返回 `OK`。否则请重新下载后再继续。
+  </Step>
+  <Step title="填入五个密钥">
+    以下命令会为每个密钥生成随机值并写入 `.env`：
+
+    ```bash
+    for name in HOMELAB_V2_SESSION_SECRET POSTGRES_PASSWORD HOMELAB_DATABASE_PASSWORD HOMELAB_WORKER_TOKEN_SECRET; do
+      sed -i "s|^$name=.*|$name=$(openssl rand -hex 32)|" .env
+    done
+    sed -i "s|^HOMELAB_ENCRYPTION_KEY=.*|HOMELAB_ENCRYPTION_KEY=$(openssl rand -base64 24)|" .env
+    ```
+
+    仅在首次启动前运行一次。请妥善保管 `.env` 并随备份保留副本：缺少 `HOMELAB_ENCRYPTION_KEY` 将无法再读取已保存的凭据。
+  </Step>
+  <Step title="为 Homelab 设置地址">
+    服务器仅通过 HTTPS 连接。在家庭网络中，使用这台电脑的 IP 地址，并在路由器中固定为始终分配同一 IP。在 `.env` 中设置以下两行，地址不含端口：
+
+    ```bash
+    HOMELAB_PUBLIC_ORIGIN=https://192.168.178.20
+    COMPOSE_PROFILES=https
+    ```
+
+    如果这两行留空，Homelab 只能在这台电脑的浏览器中打开，无法连接服务器。
+  </Step>
+  <Step title="启动">
+    ```bash
+    docker compose up -d
+    docker compose ps
+    ```
+
+    首次启动大约下载接近 1 GB 数据。当 `homelab` 显示 **healthy** 时，表示已准备就绪。
+  </Step>
+</Steps>
+
+## 信任证书
+
+使用 IP 地址时，Homelab 会自行生成证书。其他设备尚不认识该证书。将其导出到文件：
+
+```bash
+docker compose cp https:/data/caddy/pki/authorities/local/root.crt homelab-ca.crt
+```
+
+在连接每台服务器**之前**，先将 `homelab-ca.crt` 复制到该服务器。在 Debian 和 Ubuntu 上，通过以下命令使其受信任：
+
+```bash
+sudo install -m 644 homelab-ca.crt /usr/local/share/ca-certificates/
+sudo update-ca-certificates
+```
+
+在你用来打开 Homelab 的设备上，也将同一文件作为证书颁发机构导入。在此之前，浏览器会发出警告。与 `docker-compose.yml` 同级的 `https` 目录中存放着私钥：请勿分享。
+
+如果你有自己的域名或反向代理，[项目主页](https://github.com/kombifyio/Homelab#give-homelab-an-https-address)介绍了这两种配置方法。
+
+## 设置所有者
+
+<Steps>
+  <Step title="获取引导密码">
+    ```bash
+    docker compose exec --user 10001:10001 homelab /app/homelab owner bootstrap
+    ```
+
+    该密码仅可使用一次。如果在所有者创建前再次运行该命令，之前的密码会失效。
+  </Step>
+  <Step title="创建所有者">
+    在地址末尾加上 `/client/local` 并打开，例如 `https://192.168.178.20/client/local`。输入引导密码，再输入你今后登录使用的邮箱和密码。选择**继续本地设置**，仪表盘随即打开。
+  </Step>
+</Steps>
+
+## 连接服务器
+
+1. 在仪表盘上选择**连接服务器**并回答问题。在**服务器**一步，选择**给我一条单行命令**。
+2. 在**访问方式**一步，如果没有域名，选择**在家中，使用我自己的 Wi-Fi**。没有 kombify 账户的 homelab 不会获得现成的公网地址。
+3. 选择**创建 homelab**，然后按照[配对命令](/zh-Hans/homelab/pairing-command#运行命令)中的说明在服务器上运行该命令。
+4. 当 Homelab 显示**你的服务器已连接**时，选择**检查并创建**以在服务器上部署你的应用。
+
+## 创建备份
+
+在包含 `docker-compose.yml` 的目录中运行以下命令。备份期间 Homelab 暂不可用。
+
+```bash
+docker compose down
+backup="backup-$(date +%Y%m%d-%H%M%S)"
+mkdir -m 700 "$backup" &&
+cp -a docker-compose*.yml .env "$backup/" &&
+docker compose run --rm --no-deps -T --entrypoint tar homelab -czf - -C /data . > "$backup/homelab-data.tar.gz" &&
+docker compose run --rm --no-deps -T --entrypoint tar postgres -czf - -C /var/lib/postgresql . > "$backup/database.tar.gz" &&
+echo "Backup complete: $backup"
+```
+
+只有最后一行输出 `Backup complete` 才表示成功。备份包含你的密钥，请妥善私密保存，并一并保留 `https` 目录的副本。之后使用 `docker compose up -d` 重新启动 Homelab。
+
+此步骤备份的是 Homelab 本身。你服务器上的应用拥有[各自的备份](/zh-Hans/homelab/overview#backup)。
+
+## 更新
+
+[发布页面](https://github.com/kombifyio/Homelab/releases/latest)上的每个版本都附带其专属更新步骤：停止、备份、换用新的 `docker-compose.yml`、启动。请按照目标版本的步骤操作，其中也说明了如何回滚到备份。
+
+## 如果出了问题
+
+- **Homelab 无法启动。** 请先查看 `docker compose logs homelab-database`。
+- **服务器上的命令以证书错误结束。** 服务器尚未信任 `homelab-ca.crt`。请在该服务器上重新执行[信任证书](#信任证书)。
+- **Homelab 没有显示用于连接服务器的命令。** 它还没有配置 HTTPS 地址。检查 `.env` 中的那两行，并重新运行 `docker compose up -d`。
+- **仍然无法解决。** 请写信至 [support@kombify.io](mailto:support@kombify.io)。切勿发送你的 `.env` 或任何密码。

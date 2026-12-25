@@ -1,0 +1,97 @@
+---
+title: "stackkit notify"
+description: "在 StackSpec 中声明的所有者通知。stackkit notify 命令参考：用法、标志与示例。"
+sidebarTitle: "notify"
+---
+在 StackSpec 中声明的所有者通知。
+
+```bash
+stackkit notify [flags]
+```
+
+子命令：[`stackkit notify backup-digest`](#stackkit-notify-backup-digest)、[`stackkit notify event`](#stackkit-notify-event)、[`stackkit notify test`](#stackkit-notify-test)
+
+## stackkit notify backup-digest
+
+将备份摘要发送到所有者通知渠道。
+
+读取本地备份状态而不做更改，并向所有者发送一条消息：当配置、计划任务、仓库、最新快照或恢复目标需要关注时发送 backup-failed；当仅缺少分阶段恢复验证证明或其时间早于计划中的 restoreVerification.maxEvidenceAgeDays 时发送 backup-restore-verification-overdue；否则发送 backup-digest。
+
+仅当该事件包含在 spec.notifications.events 中时才会发送（backup-digest 为可选启用）。消息只包含状态与时长，绝不包含仓库位置或凭据。可通过定时器或自动化任务运行以获取定期摘要。
+
+```bash
+stackkit notify backup-digest [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--channel` | string | — | 仅投递到此已声明的渠道名称 |
+| `--dry-run` | bool | — | 打印组合后的消息而不实际发送 |
+| `--json` | bool | — | 以 JSON 输出消息与回执 |
+| `--resolved-plan` | string | — | Architecture v2 规范 ResolvedPlan（默认位于 StackSpec 的 generation.outputRoot 下） |
+
+**示例**
+
+```bash
+# Preview the message without sending it
+stackkit notify backup-digest --dry-run
+
+# Send it and print the receipts as JSON
+stackkit notify backup-digest --json
+```
+
+## stackkit notify event
+
+向所有者通知渠道发送一个生命周期事件。
+
+向所有者通知渠道发送一个生命周期事件。适用于定时器或自动化任务中 StackKit 不会自行观测的事件（upgrade-available、certificate-expiring）；apply-failed 和 drift-detected 会由 'stackkit apply' 和 'stackkit drift detect' 自动发送。
+
+仅当该事件包含在 spec.notifications.events 中时才会发送。事实信息应为简短的状态或计数；切勿在其中放入路径、仓库位置或凭据。
+
+```bash
+stackkit notify event <apply-failed|upgrade-available|drift-detected|certificate-expiring> [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--channel` | string | — | 仅投递到此已声明的渠道名称 |
+| `--fact` | stringArray | — | 一行简短的状态或计数（可重复） |
+| `--json` | bool | — | 以 JSON 输出回执 |
+| `--remedy` | string | — | 所有者接下来可运行的命令 |
+| `--resolved-plan` | string | — | Architecture v2 规范 ResolvedPlan（默认位于 StackSpec 的 generation.outputRoot 下） |
+| `--subject` | string | — | 事件涉及的对象（服务、版本或证书名称） |
+
+**示例**
+
+```bash
+stackkit notify event certificate-expiring --subject app.example.test --fact "expires in 9 days"
+stackkit notify event upgrade-available --fact "0.27.0 is available" --remedy "stackkit upgrade"
+```
+
+## stackkit notify test
+
+向所有者通知渠道发送一次投递检查。
+
+向已验证的 ResolvedPlan 中声明的每个所有者通知渠道（spec.notifications）发送投递检查，或使用 `--channel` 指定单个渠道。
+
+计划中只包含每个渠道不含密钥的投影。检查会从此服务器上的 StackSpec 读取目标地址，拒绝目标地址与已验证计划不再一致的渠道，从本地托管解析凭据，并在 .stackkit/runs/owner-notifications 下为每个渠道记录一条回执。回执绝不包含主题、收件人、凭据或消息正文。
+
+```bash
+stackkit notify test [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--channel` | string | — | 仅投递到此已声明的渠道名称 |
+| `--json` | bool | — | 以 JSON 输出回执 |
+| `--resolved-plan` | string | — | Architecture v2 规范 ResolvedPlan（默认位于 StackSpec 的 generation.outputRoot 下） |
+
+**示例**
+
+```bash
+# Prove every declared channel
+stackkit notify test
+
+# Prove one channel and print the receipts as JSON
+stackkit notify test --channel ntfy --json
+```

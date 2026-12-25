@@ -1,0 +1,127 @@
+---
+title: "homelab api substrates"
+description: "homelab api substrates 命令的生成参考"
+sidebarTitle: "substrates"
+release: "v0.64.2"
+---
+<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+
+## homelab api substrates appliances create
+
+在所有者自己的虚拟化宿主机上准入一台 Home Assistant OS 来宾实例。
+
+在已绑定的底层宿主机（所有者自己的 Proxmox 主机，客户自主托管，本地计费，kombify 不收取费用）上预留一台来宾实例并提交创建；该来宾此时尚未评估为运行中（`application_status` 为 `authenticated_check_pending`）。仅接受 `haos` 配置档以及此底层宿主机上的放置方案。底层宿主机绑定必须处于启用状态且其 Guard 清单为最新，同时该栈必须属于调用方。使用相同 Idempotency-Key 重放相同意图会返回同一来宾；对同一栈和节点修改意图或使用不同密钥会返回 409 `appliance_not_admitted`。
+
+```bash
+homelab api substrates appliances create <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/substrates/{id}/appliances` |
+| 更改状态 | 是 |
+| MCP 工具 | `create_substrate_appliance` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<server-id>` | string | **必填。** 底层宿主机服务器 ID。 |
+| `--node-id` | string | **必填。** 该设备在该栈中对应的节点；每个栈节点限一台设备。 |
+| `--placement` | object | **必填。** |
+| `--stack-id` | string | **必填。** 拥有该设备的栈；必须属于调用方。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api substrates appliances get
+
+读取底层宿主机上某台 Home Assistant OS 设备的置备状态。
+
+返回在指定客户底层宿主机上已准入的 Home Assistant OS 设备的预留来宾标识，以及当前的提供商操作状态与阶段。
+
+```bash
+homelab api substrates appliances get <server-id> <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates/{id}/appliances/{lease}` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_substrate_appliance` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<server-id>` | string | **必填。** 底层宿主机服务器 ID。 |
+| `<lease-id>` | string | **必填。** 底层宿主机来宾租约 ID。 |
+
+## homelab api substrates binding set
+
+启用或禁用某台底层宿主机上的来宾放置。
+
+将底层宿主机绑定到 Guard 当前已认证的清单（节点、来宾 ID 范围、镜像固定版本）并开启或关闭来宾放置。乐观并发控制：`revision` 必须等于当前绑定修订号（不存在时为 0），响应会返回下一个修订号。如果底层宿主机缺少当前清单、缺少节点本地配置、修订号不匹配，或仍有未退役且保有托管权的来宾，则会以 409 拒绝。
+
+```bash
+homelab api substrates binding set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/substrates/{id}/binding` |
+| 更改状态 | 是 |
+| MCP 工具 | `set_substrate_binding` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<server-id>` | string | **必填。** 底层宿主机服务器 ID。 |
+| `--enabled` | boolean | **必填。** |
+| `--revision` | integer | **必填。** 当前绑定修订号；传 0 创建绑定。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api substrates inventory get
+
+读取一台底层宿主机节点当前由 Guard 观测到的清单。
+
+返回已注册底层宿主机 Guard 上报的最新已认证 Proxmox VE 节点清单，包括版本、CPU、可用内存、存储池（含存储类型和已启用内容）、网桥、QEMU 来宾以及可选的 PCI GPU 观测信息。
+
+```bash
+homelab api substrates inventory get <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates/{id}/inventory` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_substrate_inventory` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<server-id>` | string | **必填。** 底层宿主机服务器 ID。 |
+
+## homelab api substrates list
+
+列出所有者已注册的 Proxmox 客户底层宿主机。
+
+返回调用方以 `substrate` Guard 角色注册的所有客户虚拟化宿主机节点，包括绑定修订号、是否启用了来宾放置以及当前是否连接了最新的 Guard 清单。
+
+```bash
+homelab api substrates list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates` |
+| 更改状态 | 否 |
+| MCP 工具 | `list_substrates` |
+
+## homelab api substrates profiles list
+
+列出受支持的客户底层宿主机来宾虚拟机配置档。
+
+返回客户 Proxmox VE 底层宿主机上受支持的固定来宾配置档（面向 StackKits 的 Ubuntu 来宾配置档和 Home Assistant OS 设备配置档），以及最低 CPU、内存和磁盘要求。
+
+```bash
+homelab api substrates profiles list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates/profiles` |
+| 更改状态 | 否 |
+| MCP 工具 | `list_substrate_profiles` |

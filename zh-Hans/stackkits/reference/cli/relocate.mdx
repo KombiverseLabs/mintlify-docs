@@ -1,0 +1,167 @@
+---
+title: "stackkit relocate"
+description: "将 PaaS 工作负载迁移到另一台服务器：规划、检查、排空、发送、接收。stackkit relocate 命令参考：用法与标志。"
+sidebarTitle: "relocate"
+---
+将 PaaS 工作负载迁移到另一台服务器：规划、检查、排空、发送、接收。
+
+```bash
+stackkit relocate [flags]
+```
+
+子命令：[`stackkit relocate abort`](#stackkit-relocate-abort)、[`stackkit relocate check`](#stackkit-relocate-check)、[`stackkit relocate drain`](#stackkit-relocate-drain)、[`stackkit relocate plan`](#stackkit-relocate-plan)、[`stackkit relocate receive`](#stackkit-relocate-receive)、[`stackkit relocate send`](#stackkit-relocate-send)、[`stackkit relocate status`](#stackkit-relocate-status)
+
+## stackkit relocate abort
+
+仅当目标端尚未可能开始任何恢复效果时，永久拒绝一次迁移传输。
+
+```bash
+stackkit relocate abort [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--engine` | string | — | 固定迁移引擎的路径（默认：/usr/local/lib/stackkit/coolify-mirror、$STACKKIT_COOLIFY_MIRROR 或 PATH） |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON（引擎进度输出到 stderr） |
+| `--owner-approve` | bool | — | 确认经 Owner 批准的目标端中止 |
+| `--plan` | string | — | 精确的源端计划文件，或用 - 表示 stdin |
+| `--platform` | string | `coolify` | 要迁移的 PaaS 平台（coolify） |
+| `--transfer-id` | string | — | 语义迁移标识 |
+
+## stackkit relocate check
+
+在此服务器上检查一份迁移计划是否可以落地（只读）。
+
+在目标服务器上使用 `stackkit relocate plan` 生成的计划运行。报告阻塞项（Coolify 版本、磁盘空间、主机依赖、整机迁移时目标非空）以及警告。只要存在任何阻塞项，退出码即为非零。
+
+```bash
+stackkit relocate check [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--engine` | string | — | 固定迁移引擎的路径（默认：/usr/local/lib/stackkit/coolify-mirror、$STACKKIT_COOLIFY_MIRROR 或 PATH） |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON（引擎进度输出到 stderr） |
+| `--plan` | string | — | 来自源服务器的迁移计划文件，或用 - 表示 stdin |
+| `--platform` | string | `coolify` | 要迁移的 PaaS 平台（coolify） |
+
+## stackkit relocate drain
+
+在最终发送之前停止此服务器上计划迁移的应用和服务。
+
+在源服务器上使用 `stackkit relocate plan` 生成的计划运行。通过 Coolify 停止计划中的应用和服务；数据库保持运行，以便随后的 `relocate send` 在没有写入方的情况下获取一致的备份，且目标端仍会启动所有内容。不会删除任何数据。`--undo` 会重新启动排空操作停止的全部内容（迁移回滚）。
+
+```bash
+stackkit relocate drain [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--engine` | string | — | 固定迁移引擎的路径（默认：/usr/local/lib/stackkit/coolify-mirror、$STACKKIT_COOLIFY_MIRROR 或 PATH） |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON（引擎进度输出到 stderr） |
+| `--managed-resume` | string | — | 受管的当前目标端中止观测信封，或用 - 表示 stdin |
+| `--owner-approve` | bool | — | 确认所有者已批准停止这些工作负载 |
+| `--plan` | string | — | 在此服务器上生成的迁移计划，或用 - 表示 stdin |
+| `--platform` | string | `coolify` | 要迁移的 PaaS 平台（coolify） |
+| `--transfer-id` | string | — | 绑定到源端排空的语义迁移标识 |
+| `--undo` | bool | — | 重新启动当前排空操作所停止的内容 |
+
+## stackkit relocate plan
+
+盘点一次迁移将从此服务器带走的内容（只读、不含密钥的 JSON）。
+
+在源服务器上运行。写入迁移计划：资源、卷、主机路径、镜像、数据库转储及大小，不含凭据。将其交给目标端上的 `stackkit relocate check`。
+
+```bash
+stackkit relocate plan [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--all` | bool | — | 此服务器上的全部资源 |
+| `--domain` | strings | — | 服务于这些域名的资源 |
+| `--engine` | string | — | 固定迁移引擎的路径（默认：/usr/local/lib/stackkit/coolify-mirror、$STACKKIT_COOLIFY_MIRROR 或 PATH） |
+| `--full` | bool | — | 整个 Coolify（目标必须是一个空的 Coolify） |
+| `--images` | string | — | 要携带的 Docker 镜像：apps、all 或 none（引擎默认为 apps） |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON（引擎进度输出到 stderr） |
+| `--no-deps` | bool | — | 不附带所选资源依赖的数据库 |
+| `--output, -o` | string | — | 将计划写入文件而非 stdout |
+| `--platform` | string | `coolify` | 要迁移的 PaaS 平台（coolify） |
+| `--project` | strings | — | 整个项目（名称、名称/环境或域名） |
+| `--uuid` | strings | — | 按 Coolify uuid 指定资源 |
+
+## stackkit relocate receive
+
+从源服务器下载共享备份并在此处恢复。
+
+在 `stackkit relocate send` 共享期间于目标服务器上运行。通过固定证书的 HTTPS 下载、校验并恢复到此 Coolify 中。如果导入提交之后发生故障，目标端结果会保持不确定状态；在选择恢复方式前请先使用 relocation status。请先使用该计划运行 `stackkit relocate check`。
+
+```bash
+stackkit relocate receive [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--engine` | string | — | 固定迁移引擎的路径（默认：/usr/local/lib/stackkit/coolify-mirror、$STACKKIT_COOLIFY_MIRROR 或 PATH） |
+| `--from` | relocate send | — | 由 relocate send 报告的源服务器 HOST\[:PORT\] |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON（引擎进度输出到 stderr） |
+| `--no-start` | bool | — | 恢复后不启动资源 |
+| `--on-conflict` | string | `copy` | 当此处已存在同名资源时的处理方式：copy 或 skip |
+| `--owner-approve` | bool | — | 确认所有者已批准此次迁移 |
+| `--plan` | string | — | 已检查的源端迁移计划，或用 - 表示 stdin；用于绑定归档并输出经验证的资源观测 |
+| `--platform` | string | `coolify` | 要迁移的 PaaS 平台（coolify） |
+| `--secret-ref` | string | — | 保存本次迁移传输密钥的 Wallet 条目（已交付到两台服务器） |
+| `--set-domain` | stringArray | — | 替换恢复后的域名，格式 OLD=NEW（可重复） |
+| `--tenant-ref` | string | — | 传输密钥所在的 Wallet 租户 |
+| `--transfer-id` | string | — | 单次语义迁移标识；即使复用同一个 Wallet 条目也能隔离传输密钥 |
+| `--wait` | duration | — | 在下载前等待源端共享就绪的最长时间 |
+
+## stackkit relocate send
+
+备份所选内容并一次性共享给目标服务器。
+
+在源服务器上运行。备份所选的 Coolify 资源，使用从本次迁移的 Wallet 条目派生的密钥加密，并通过固定证书的 HTTPS 共享该文件，直至目标服务器完成一次下载。源服务器保持运行，此处不会停止或移除任何内容。
+
+```bash
+stackkit relocate send [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--all` | bool | — | 此服务器上的全部资源 |
+| `--domain` | strings | — | 服务于这些域名的资源 |
+| `--engine` | string | — | 固定迁移引擎的路径（默认：/usr/local/lib/stackkit/coolify-mirror、$STACKKIT_COOLIFY_MIRROR 或 PATH） |
+| `--file` | string | — | 共享使用同一 Wallet 条目创建的现有备份，而不创建新备份 |
+| `--full` | bool | — | 整个 Coolify（目标必须是一个空的 Coolify） |
+| `--host` | string | — | 目标端访问此服务器的地址（默认：自动检测） |
+| `--images` | string | — | 要携带的 Docker 镜像：apps、all 或 none（引擎默认为 apps） |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON（引擎进度输出到 stderr） |
+| `--no-deps` | bool | — | 不附带所选资源依赖的数据库 |
+| `--open-firewall` | bool | — | 共享期间在 ufw 中开放共享端口 |
+| `--output, -o` | string | `/data/coolify-mirror/backups/kombify-relocate` | 存放新备份的目录 |
+| `--owner-approve` | bool | — | 确认所有者已批准此次迁移 |
+| `--plan` | string | — | 已检查的源端计划，或用 - 表示 stdin |
+| `--platform` | string | `coolify` | 要迁移的 PaaS 平台（coolify） |
+| `--port` | int | `8123` | 共享使用的 HTTPS 端口 |
+| `--project` | strings | — | 整个项目（名称、名称/环境或域名） |
+| `--secret-ref` | string | — | 保存本次迁移传输密钥的 Wallet 条目（已交付到两台服务器） |
+| `--tenant-ref` | string | — | 传输密钥所在的 Wallet 租户 |
+| `--transfer-id` | string | — | 单次语义迁移标识；即使复用同一个 Wallet 条目也能隔离传输密钥 |
+| `--ttl` | string | `2h` | 在此时间内未完成下载则停止共享 |
+| `--uuid` | strings | — | 按 Coolify uuid 指定资源 |
+
+## stackkit relocate status
+
+读取一份已签名的迁移回执并验证其当前本地运行时状态，而不再次恢复。
+
+```bash
+stackkit relocate status [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--engine` | string | — | 固定迁移引擎的路径（默认：/usr/local/lib/stackkit/coolify-mirror、$STACKKIT_COOLIFY_MIRROR 或 PATH） |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON（引擎进度输出到 stderr） |
+| `--plan` | string | — | 精确的已检查源端计划，或用 - 表示 stdin |
+| `--platform` | string | `coolify` | 要迁移的 PaaS 平台（coolify） |
+| `--transfer-id` | string | — | 语义迁移标识 |

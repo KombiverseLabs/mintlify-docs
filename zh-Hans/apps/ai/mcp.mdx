@@ -1,11 +1,19 @@
 ---
 title: "客户 MCP 访问"
-description: "客户端点及其托管登录要求。"
+description: "kombify 客户 MCP 地址 api.kombify.io/mcp、渐进式披露元工具、动态 CIMD 注册与账户权限"
 sidebarTitle: "客户 MCP"
 icon: "network-wired"
 ---
 
-面向客户的 MCP 地址是 `https://api.kombify.io/mcp`。访问需要使用托管登录，并使用为你的账户启用的权限。
+面向客户的 MCP 地址是 `https://api.kombify.io/mcp`。访问需要使用托管登录，并使用为你的账户启用的权限。本页仅介绍托管连接器；[本地 StackKits MCP 连接器](/zh-Hans/stackkits/reference/mcp-connector)需单独配置。
+
+连接器的服务器名称为 `kombify-mcp`（显示名称 Kombify）。它使用远程 MCP 传输协议 Streamable HTTP。
+
+## 路由类别：Preview
+
+`/mcp` 路由处于**活跃且公开**状态——它会响应请求并返回 401 登录质询（如[访问与错误](#访问与错误)所述）——而其路由类别为 **Preview**。Preview 路由可通过发布说明条目变更或移除，不设弃用窗口；详见 [API 稳定性与弃用](/zh-Hans/trust/api-stability)。当连接器达到正式发布阶段时，该类别将变为 Protocol。
+
+请使用上述规范地址。该连接器的旧地址属于已弃用别名，不再推荐用于新连接。
 
 ## 连接信息
 
@@ -19,44 +27,216 @@ icon: "network-wired"
 | 必需的 OAuth 范围 | `mcp:connect` |
 | 受保护资源元数据 | `https://api.kombify.io/.well-known/oauth-protected-resource/mcp` |
 
-公共客户端使用带 PKCE 的 OAuth 授权。登录服务为 PKCE 公布 `S256`。支持该流程的客户端通过登录服务完成登录；请勿将账户密码和访问令牌写入聊天消息。
+公共客户端使用带 PKCE（`S256`）、RFC 8707 资源绑定和 RFC 9207 签发者（`iss`）校验的 OAuth 2.0 授权。云端 MCP 不允许匿名访问。支持该流程的客户端通过登录服务完成登录；请勿将账户密码和访问令牌写入聊天消息。
 
 <Note>
-公布的端点和登录要求并不能确定某个账户启用了哪些工具。请使用客户端在授权后收到的目录来检查其可用工具和权限。
+公布的端点和登录要求并不能确定某个账户启用了哪些产品工具。授权后，请使用 `find_tools` 和 `describe_tool` 检查可供你账户使用的精确工具与架构。
 </Note>
+
+## 渐进式披露与顶层元工具
+
+`https://api.kombify.io/mcp` 采用**渐进式披露**，使客户端的工具列表保持精简且可预期。连接时不会一次性倾倒数百个产品工具，`tools/list` 仅返回一小批元工具（最多约八项），**对所有账户（包括员工账户）完全一致**：
+
+| 元工具 | 作用 |
+| --- | --- |
+| `find_tools` | 按关键词和可选的 `group` 搜索向你账户开放的产品工具。 |
+| `describe_tool` | 在调用前返回单个工具的完整说明和输入架构。 |
+| `call_read_tool` | 运行只读工具。与写入操作分离，便于你在客户端安全地永久放行只读调用。 |
+| `call_tool` | 使用 `arguments` 运行指定工具，执行与直接调用相同的准入、保护、消费限额和审计检查。 |
+| `connector_find_tools` | 搜索你在 Supply Dock 中装配的第三方连接器上的工具（至少装配一个连接器时显示）。 |
+| `connector_describe_tool` | 检查单个已装配连接器工具的架构。 |
+| `connector_call_tool` | 传入连接器句柄、参数和幂等键以运行单个已装配连接器工具。 |
+
+此外还包含一个操作查询元工具，用于检查后台操作的状态。
+
+Homelab、Paperwork、知识库及你已连接服务中的每项产品功能，均通过这些元工具访问（直接调用已开放的工具名称也继续有效）。`find_tools` 返回的严格限于你的账户在经过发布策略、权益、权限、产品激活及你个人限制过滤后获准使用的集合。
+
+内部公司工具——例如内部分析和平台运维——**绝不会**出现在顶层，也**绝不会**暴露给客户。只有在 Supply Dock 中为员工账户显式启用时才能访问它们。
+
+## 外部智能体与动态 CIMD 注册
+
+在 kombify 中，**外部智能体**是指通过 `/mcp` 或令牌 API（`GET /v1/agent-tools` 和 `POST /v1/agent-tools/{name}/calls`）访问 kombify 的所有非 kombify 智能体。两个入口共享相同的 `mcp:connect` 授权同意、相同的 Gateway 工具发布策略和相同的审批保护。
+
+**任何 MCP 客户端均可连接：**
+
+- **已批准客户端：** Claude、Claude Code、ChatGPT、Codex、Cursor 和 VS Code 具备预注册的客户端元数据。
+- **其他任意 MCP 客户端（动态 CIMD 注册）：** 预注册列表之外、但发布了 **Client ID Metadata Document** 的客户端，会在首次授权请求时自动注册为未列出宿主，并适用相同的客户 MCP 默认值与上限。动态客户端注册（DCR）保持禁用。
+
+**统一的开放默认策略——无按智能体白名单开关：** 外部智能体可调用哪些工具由 Gateway 的工具发布策略、你的令牌范围、消费限额和人工审批保护共同决定，而非通过逐个开关智能体的列表。你仍可在 **Companion Studio > Fleet Studio > 外部智能体** 中一次性暂停所有外部智能体，或关闭单项能力与连接器。
+
+## 你登录的对象
+
+登录会将应用连接到你在 `https://login.kombify.io/` 上的 kombify 账户。托管连接器请求的唯一 OAuth 范围是 `mcp:connect`；授权同意页面会准确显示应用所请求的内容。该范围用于打开连接器——它本身并不授予任何单个工具的权限。每个工具仍会根据你的套餐、你的权限以及你设置的限制进行校验（参见[你的助手可以使用什么](#你的助手可以使用什么)）。
+
+请使用应用自带的登录流程。不要将密码或访问令牌粘贴到聊天消息、配置文件或该连接器的请求标头中。
+
+## 连接应用
+
+将 `https://api.kombify.io/mcp` 添加为远程 MCP 服务器或自定义连接器，然后完成应用打开的 kombify 登录流程。应用自身的账户和工作区策略可能适用；在团队套餐下，可能需要管理员或所有者来添加连接器。
+
+### Claude Code
+
+```bash
+claude mcp add --transport http kombify https://api.kombify.io/mcp
+claude mcp list
+```
+
+在 Claude Code 中，`/mcp` 会显示服务器状态。如果提示需要登录，请在那里完成认证后再检查。参考：[Claude Code MCP 文档](https://code.claude.com/docs/en/mcp)。
+
+### Codex
+
+```bash
+codex mcp add kombify --url https://api.kombify.io/mcp
+codex mcp login kombify
+codex mcp list
+```
+
+`codex mcp login` 会启动 OAuth 登录。或者在 `~/.codex/config.toml` 中添加同一服务器：
+
+```toml
+[mcp_servers.kombify]
+url = "https://api.kombify.io/mcp"
+```
+
+参考：[Codex MCP 文档](https://learn.chatgpt.com/docs/extend/mcp)。
+
+### Claude (claude.ai)
+
+1. 打开[连接器目录](https://claude.ai/customize/connectors)，选择 **Add**，然后选择 **Add custom connector**。
+2. 输入 `https://api.kombify.io/mcp` 作为服务器 URL 并继续。
+3. 保留 Claude 检测到的登录设置（OAuth）并选择 **Add**。
+4. 如果连接器显示 **Connect**，点击它并登录 kombify。
+
+在 Team 和 Enterprise 套餐下，由 Owner 为组织添加连接器；成员随后用自己的 kombify 账户连接。参考：[Add a connector that isn't in the directory](https://claude.com/docs/connectors/custom/add-unlisted)。
+
+### ChatGPT
+
+1. 前往 [ChatGPT Plugins](https://chatgpt.com/plugins)，点击加号按钮，然后选择 **Add custom MCP server**。
+2. 输入名称和说明，在 **Connection** 下选择公共端点选项并填入 URL `https://api.kombify.io/mcp`。
+3. 配置身份验证，阅读风险提示，选择 **I understand and want to continue**，再选择 **Create as a plugin**。
+4. 检查从服务器发现的工具，安装插件，并按提示完成 kombify 登录。
+
+添加自定义 MCP 服务器受账户和工作区策略约束。参考：[Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt)。
+
+### Cursor
+
+将此远程服务器添加到项目中的 `.cursor/mcp.json`，或添加到 `~/.cursor/mcp.json` 以对所有项目生效：
+
+```json
+{
+  "mcpServers": {
+    "kombify": {
+      "url": "https://api.kombify.io/mcp"
+    }
+  }
+}
+```
+
+然后重新加载 Cursor 并完成它为该服务器提供的登录流程。如果服务器未启动，请打开 Output 面板并选择 MCP Logs。参考：[Cursor MCP 文档](https://cursor.com/docs/context/mcp)。
+
+### VS Code
+
+在将 Copilot 选为会话目标的情况下，运行 **Chat: Open Customizations**，选择 **MCP Servers**，然后选择 **Add Server**。选择 **HTTP**，输入 `https://api.kombify.io/mcp`，指定唯一的服务器 ID（如 `kombify`），并确认保存位置（个人使用选择用户配置）。随后完成 VS Code 为该服务器提供的登录流程。参考：[Add and use MCP servers in VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers)。
+
+### 其他 MCP 客户端（动态 CIMD）
+
+任何支持 Streamable HTTP、OAuth 2.0 PKCE（`S256`）和 Client ID Metadata Document 的 MCP 客户端，都可直接指向 `https://api.kombify.io/mcp`，无需手动注册客户端。
+
+### 检查连接
+
+登录后，你的应用会显示精简的元工具列表（`find_tools`、`describe_tool`、`call_read_tool`、`call_tool` 以及已装配的连接器元工具）。请让你的助手执行一项低影响的只读任务——它会通过 `find_tools` 发现对应的产品工具并调用它。没有工具调用、看似合理的回答不能证明连接已生效。
 
 ## 访问与错误
 
-未经授权的请求会收到 HTTP 401，以及一个指向受保护资源元数据的质询。连接需要已登录的 kombify 账户；访问指南将 `mcp.customer.connect` 列为必需的功能。已登录的账户对每个工具仍需接受权限和授权范围检查。
+未经授权的请求会收到 HTTP 401，以及一个指向受保护资源元数据的质询。因此在浏览器中打开该地址会看到登录质询而非普通网页——这是正常行为，并非故障。连接需要已登录的 kombify 账户；访问指南将 `mcp.customer.connect` 列为必需的功能。已登录的账户对每个工具仍需接受权限和授权范围检查。
 
-如果授权失败，或你的客户端没有可用的工具，请保留返回的错误码并联系 [support@kombify.io](mailto:support@kombify.io)。仅凭空目录无法判断原因。请勿向支持团队发送密码或令牌。
+- **登录要求使用的账户不是你想要的。** 登录应用供应商的账户并不等于登录 kombify。请在 `https://login.kombify.io/` 上用需要连接的 kombify 账户完成流程，并确认同意页面列出了面向 `https://api.kombify.io/mcp` 的 `mcp:connect` 范围。
+- **服务器返回 403 且包含 `insufficient_scope`。** 你的令牌不包含质询要求的 `mcp:connect` 范围。请在应用中移除该连接器并重新添加以发起新的登录；更改权限不会修改已签发的令牌。
+- **连接器已连接，但 `find_tools` 没有显示任何产品工具。** 请先确认登录确实已完成——例如在 Claude 中，仍显示 **Connect** 或 **Reconnect** 的连接器并未登录。再检查你的账户是否具备连接功能，以及外部智能体是否针对你预期的工具被暂停或受限（参见[你的助手可以使用什么](#你的助手可以使用什么)）。仅凭空目录无法判断原因。
+- **调用正在等待你的决定。** 高风险操作在运行前会在 Companion 收件箱中等待你的决定（在令牌 API 上，保护器会返回 HTTP 409 及 `decision_id`）。请在那里批准或拒绝，应用随后会依据该决定继续执行。
+
+如果授权失败，或你的客户端没有可用的工具，请保留返回的错误码并联系 [support@kombify.io](mailto:support@kombify.io)。请勿向支持团队发送密码或令牌。
 
 ## 权限边界
 
-已连接的助手仍受你账户的权限和操作策略限制。客户访问不会授予员工管理、基础设施管理或数据库凭据。为你的账户返回的工具定义了客户端可以请求的操作。
+已连接的助手仍受你账户的权限和操作策略限制。客户访问绝不会授予员工管理、基础设施管理或数据库凭据。每个产品工具都在你本人账户的权益和权限下运行，且第三方连接器的写入操作需要在 Companion 收件箱中由所有者进行精确用途确认。
 
 ## 你的助手可以使用什么
 
-你连接的每个应用都相当于你的一个外部智能体，并看到相同的工具：即 kombify 向外部智能体开放的那些工具，再按你的套餐、你的权限以及你设置的限制收窄。该目录涵盖对 Homelab、你的账户、你已连接的服务以及 kombify 文档的读取和普通更改。
+你连接的每个应用都在同一套统一策略下作为你的外部智能体运行：它通过 `find_tools` 发现 kombify 向外部智能体开放的工具，并按你的套餐、权限及你设置的限制收窄。该目录涵盖对 Homelab、Paperwork、你的账户、你已连接的服务以及 kombify 文档的读取和普通更改。
 
-| 领域 | 示例工具名称 |
+| 领域 | 可发现工具示例 |
 | --- | --- |
 | Homelab：服务器、健康状况、服务、日志、备份、更新 | `homelab_list_servers`, `homelab_server_health`, `homelab_list_services` |
 | 知识 | `knowledge_search_knowledge`, `knowledge_get_source` |
 | 智能体本身 | `agent_whoami`, `agent_messages_list` |
 
-这些示例描述的是目录，而不是账户范围的工具授权。请使用客户端工具发现返回的名称和输入架构。工具仍需要对所请求资源的权限。
+这些示例描述的是可发现目录，而不是账户范围的工具授权。请始终让助手通过 `find_tools` 和 `describe_tool` 检查最新的工具名称与架构。
 
-员工工具、内部平台知识、账单确认、确认删除账户、向智能体授予权限以及显示已存储的密钥，都不会向外部智能体提供。少数高风险操作会在运行之前，在 Companion 收件箱中等待你的决定：超出你所设上限的支出、删除整台服务器、堆栈、homelab 或账户、启用付费产品，以及将某些内容公开或邀请外部人员。
+内部公司工具、内部平台知识、账单确认、确认删除账户、向智能体授予权限以及显示已存储的密钥，都不会向外部智能体提供。高风险操作会在运行之前，在 Companion 收件箱中等待你的决定：超出你所设上限的支出、删除整台服务器、堆栈、homelab 或账户、启用付费产品、将某些内容公开或邀请外部人员，以及外部连接器的写入操作。
 
-在 kombify 应用的 舰队 > 外部智能体 中，你可以暂停所有外部智能体，或关闭单项能力，例如某个已连接的搜索提供商。
+在 **Companion Studio > Fleet Studio > 外部智能体** 中，你可以暂停所有外部智能体，或关闭单项能力，例如某个已连接的搜索提供商。
+
+## 面向 Claude 和 ChatGPT 的固定工具集
+
+`https://api.kombify.io/mcp/directory` 是同一个连接器的第二个地址，专为 Claude 和 ChatGPT 的应用目录打造——这些目录会逐个审核工具，而不是采用渐进式披露。它始终为所有账户暴露相同的 45 个固定工具，不包含已连接的第三方工具或内部工具。在同一个应用中请二选一，不要同时使用两个地址。
+
+| | `/mcp/directory` | `/mcp` |
+| --- | --- | --- |
+| 发现模型 | 45 个固定工具，使用简短名称如 `list_servers` | 约 8 个顶层元工具，渐进式披露你完整开放的工具目录 |
+| 你自己已连接的服务 | 否 | 是（装配后通过 `connector_*` 元工具） |
+| 客户端注册 | 目录列出的客户端（Claude、ChatGPT、Claude Code、Codex） | 已批准客户端以及任何支持动态 CIMD 注册的客户端 |
+
+你需要一个 kombify 账户。服务器工具需要你已连接到 kombify 的服务器，邮件工具需要你已连接的邮箱。
+
+### `/mcp/directory` 能做什么
+
+- **服务器与服务：** 检查健康状况、更新、备份、安全发现和日志；启动、停止、重启、更新或备份服务，或撤销其上次更新。
+- **文档与笔记：** 搜索和阅读，以及保存新内容。
+- **邮件：** 搜索和阅读，以及保存草稿。没有任何工具会发送邮件。
+- **日历、任务与清单：** 读取内容、查找空闲时间、添加任务或清单条目、完成任务、提议日程事件。日程事件在你于 kombify 中确认之前仅作为提议存在，不会邀请任何人。
+- **帮助：** 搜索本文档。
+
+没有任何工具会删除文档、邮件、笔记或任务，进行付款，或显示已保存的密码。
+
+### 示例
+
+- *我的哪些服务器和服务需要关注？*
+- *我的电力合同什么时候可以取消？* 回答会注明信息来自哪份文档。
+- *起草一封回复，说这个预约时间很适合我。* 你可以在 kombify 中找到草稿并自行发送。
+- *重启照片服务并告诉我是否成功。* 你的应用可能会先征求你的确认。重启会在后台运行，助手随后读取结果。
+
+撤销更新也会把数据回退到该次更新之前的状态。此后写入的内容将会丢失。
+
+### 当工具拒绝调用时
+
+响应会携带以下错误码之一和一句说明。
+
+| 代码 | 含义 | 处理建议 |
+| --- | --- | --- |
+| `invalid_arguments` | 缺少字段、存在未知字段或格式错误。未执行任何操作。 | 助手修正所指字段。 |
+| `not_found` | 条目不存在，或你的账户无权查看。未执行任何操作。 | 助手使用对应的列表或搜索工具重新查找。 |
+| `not_possible_now` | 条目当前状态不允许该操作，或在此期间发生了变化。未作任何更改。 | 助手读取当前状态，如仍适用则重试。 |
+| `not_included` | 你的账户不包含此功能。 | 其他工具继续正常工作。 |
+| `not_activated` | 该产品尚未为你的账户激活。 | 在 kombify 中激活该产品。 |
+| `not_allowed` | 你的权限未涵盖该操作，或该能力已对助手关闭。 | 检查 Companion Studio 下的 Fleet Studio > 外部智能体。 |
+| `paused_by_owner` | 你已暂停外部智能体。 | 在同一位置重新开启。 |
+| `sign_in_again` | 登录已失效。 | 重新连接应用。 |
+| `try_again` | kombify 当时未能响应。 | 稍后重试。 |
+| `check_outcome_first` | 变更可能已经执行。 | 在重复操作前先检查服务或条目状态。 |
+| `failed` | 调用失败。 | 将时间和工具名称发送至[支持团队](https://kombify.io/support)。 |
+
+### 断开连接与隐私
+
+在应用设置中移除该连接器。要一次性停止所有外部智能体，或关闭单项能力，请打开 **Companion Studio** 中的 **Fleet Studio > 外部智能体**。[隐私政策](https://kombify.io/privacy)第 4.17 节说明了一次调用会使用哪些数据。返回结果会发送给你的应用提供商，并按其自身政策处理。
 
 ## 本地 StackKits
 
-[StackKits MCP 连接器](/zh-Hans/stackkits/reference/mcp-connector)用于操作你的本地 Homelab。它与托管的客户端点分开配置。你的本地所有者身份仍是本地堆栈的权威来源。
+[本地 StackKits MCP 连接器](/zh-Hans/stackkits/reference/mcp-connector)用于操作你的本地 homelab。它与托管的客户端点分开配置。你的本地所有者身份仍是本地堆栈的权威来源。
 
 ## 相关页面
 
 - [身份与访问](/zh-Hans/identity/overview)
 - [AI Guide 和 Workbench](/zh-Hans/apps/ai/overview)
+- [API 稳定性与弃用](/zh-Hans/trust/api-stability)
 - [安全与隐私](/zh-Hans/apps/security-and-privacy)
