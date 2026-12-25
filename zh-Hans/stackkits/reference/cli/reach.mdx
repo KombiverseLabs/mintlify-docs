@@ -1,0 +1,239 @@
+---
+title: "stackkit reach"
+description: "此家庭服务器的远程可达性：kombify.me 隧道模式、所有者自己的 Cloudflare Tunnel 以及局域网名称证书。"
+sidebarTitle: "reach"
+---
+此家庭服务器的远程可达性：kombify.me 隧道模式、所有者自己的 Cloudflare Tunnel 以及局域网名称证书。
+
+在独立网络中运行此家庭服务器的 Cloudflare Tunnel 连接器，该网络仅能访问远程监听器（stackkit-remote-listener.internal:8000）：通过它的每个请求都会经过 Access Gate 的远程检查，绝不会被视作在家内网访问。TLS 在 Cloudflare 边缘终止（边缘可以读取流量），设备证明和会话则在此节点本地验证。仅限本地的 homelab（lab.home）没有远程可达路径。
+
+```bash
+stackkit reach [flags]
+```
+
+子命令：[`stackkit reach disable`](#stackkit-reach-disable)、[`stackkit reach enable`](#stackkit-reach-enable)、[`stackkit reach lan-certificate`](#stackkit-reach-lan-certificate)、[`stackkit reach public-certificate`](#stackkit-reach-public-certificate)、[`stackkit reach registration`](#stackkit-reach-registration)、[`stackkit reach status`](#stackkit-reach-status)
+
+## stackkit reach disable
+
+停止远程可达连接器；在 kombify.me 隧道模式下，同时在 Me 上移除该隧道及其 DNS 记录。
+
+```bash
+stackkit reach disable [flags]
+```
+
+## stackkit reach enable
+
+启动远程可达连接器（在家庭服务器上需要 root）。
+
+```text
+Exactly one source of the tunnel token:
+  --kombify-me                  tunnel mode of this homelab's kombify.me base with its Me registration; the token is
+                                rotated and sealed to a fresh key of this node's local custody
+  --wallet-item <tenant>/<item> a token the kombify Vault delivered to this node (kombify-account tunnel mode, or a
+                                tunnel Homelab provisioned in the Owner's Cloudflare account)
+  --owner-token-file <file>     a tunnel token of the Owner's own Cloudflare account (Standard Mode); its ingress stays
+                                in the Owner's dashboard and must lead every public hostname to http://stackkit-remote-listener.internal:8000
+```
+
+```bash
+stackkit reach enable [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--kombify-me` | bool | — | 使用此 homelab 的 Me 注册启用 kombify.me 隧道模式 |
+| `--owner-token-file` | string | — | 包含 Owner 自己 Cloudflare 账户隧道令牌的文件 |
+| `--wallet-item` | string | — | 此节点托管中保存隧道令牌的 kombify Vault 条目，格式为 &lt;tenant-ref&gt;/&lt;item-ref&gt; |
+
+## stackkit reach lan-certificate
+
+此 homelab 局域网名称（lan.&lt;domain&gt;）的公开受信任证书。
+
+kombify Me 将 lan.&lt;domain&gt; 发布为一条仅 DNS 记录，指向此节点的私有站点地址；如果路由器拒绝私有地址解析响应（DNS 重绑定保护），Hub 会留在外出访问流程中。仅限本地的 homelab（lab.home）则改用操作系统信任配置档访问 Authority（'stackkit verify client-trust `--export`'）。
+
+```bash
+stackkit reach lan-certificate [flags]
+```
+
+子命令：[`stackkit reach lan-certificate issue`](#stackkit-reach-lan-certificate-issue)、[`stackkit reach lan-certificate remove`](#stackkit-reach-lan-certificate-remove)、[`stackkit reach lan-certificate status`](#stackkit-reach-lan-certificate-status)
+
+### stackkit reach lan-certificate issue
+
+通过 kombify Me 的 DNS-01 响应器获取或续期局域网证书（需要 root）。
+
+先在 kombify Me 为 lan.&lt;domain&gt; 发布此节点的站点地址（RFC 1918 或 IPv6 ULA，绝非公网地址），只有在 Me 以仅 DNS 方式回读到该地址后才会下单申请。签发商：新 ACME 账户使用 zerossl 和 gts 时需要外部账户绑定（`--eab-kid` 和 `--eab-hmac-file`）；letsencrypt-staging 仅用于测试。私钥绝不会离开此节点。
+
+```bash
+stackkit reach lan-certificate issue [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--eab-hmac-file` | string | — | 包含外部账户绑定 HMAC 密钥（base64url）的文件 |
+| `--eab-kid` | string | — | 外部账户绑定密钥 ID（zerossl、gts） |
+| `--email` | string | — | ACME 账户联系邮箱（Google Trust Services 和 ZeroSSL 会拒绝无邮箱的账户） |
+| `--issuer` | string | `zerossl` | ACME 签发商：zerossl、gts 或 letsencrypt-staging（仅测试） |
+
+### stackkit reach lan-certificate remove
+
+删除局域网证书、其私钥和 ACME 账户密钥，并通知 kombify Me 移除局域网地址。
+
+```bash
+stackkit reach lan-certificate remove [flags]
+```
+
+### stackkit reach lan-certificate status
+
+显示已安装的局域网证书（名称、签发商、到期时间；绝不显示私钥）。
+
+```bash
+stackkit reach lan-certificate status [flags]
+```
+
+## stackkit reach public-certificate
+
+路由器所服务的公开身份源（\*.&lt;name&gt;）的公开受信任证书。
+
+没有该证书时，公开身份源的路由器提供节点自带 step-ca 签发的证书，只有安装了 Owner 根证书的设备才会信任它。启用后，id.&lt;name&gt;、base.&lt;name&gt; 以及其他所有主机都会使用公开受信任证书，因此局域网内的浏览器无需安装根证书。身份签名器负责自动续期。仅限本地的 homelab（lab.home）继续使用 step-ca。
+
+```bash
+stackkit reach public-certificate [flags]
+```
+
+子命令：[`stackkit reach public-certificate issue`](#stackkit-reach-public-certificate-issue)、[`stackkit reach public-certificate remove`](#stackkit-reach-public-certificate-remove)、[`stackkit reach public-certificate status`](#stackkit-reach-public-certificate-status)
+
+### stackkit reach public-certificate issue
+
+通过 ACME DNS-01 获取或续期公开名称证书（需要 root）。
+
+kombify.me 名称使用 kombify Me 的响应器（Me 注册保存在托管中）。自有域名使用 Cloudflare 及仅限于该域名区域的令牌，需具备 Zone:Read 和 DNS:Edit 权限（Zone:Read 用于定位区域）：`--dns-token-file` 会将其复制到 Owner 托管，`--dns-wallet-item` 会以同样方式复制已交付到此节点的 Wallet 条目（stackkit wallet-item import）。后续在不带令牌标志的情况下签发时会复用已记录的提供商。签发商：新 ACME 账户使用 zerossl 和 gts 时需要外部账户绑定（`--eab-kid` 和 `--eab-hmac-file`）；letsencrypt-staging 仅用于测试（其证书链不受信任）。私钥保留在此节点上。
+
+```bash
+stackkit reach public-certificate issue [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dns-provider` | string | — | DNS-01 提供商：kombify-me（kombify.me 名称的默认值）或 cloudflare（自有域名的默认值） |
+| `--dns-token-file` | string | — | 包含 Cloudflare API 令牌（对应区域的 Zone:Read 和 DNS:Edit）的文件；会复制到 Owner 托管 |
+| `--dns-wallet-item` | string | — | 此节点托管中保存 Cloudflare API 令牌的 Wallet 条目，格式为 &lt;tenant-ref&gt;/&lt;item-ref&gt;；会复制到 Owner 托管 |
+| `--eab-hmac-file` | string | — | 包含外部账户绑定 HMAC 密钥（base64url）的文件 |
+| `--eab-kid` | string | — | 外部账户绑定密钥 ID（zerossl、gts） |
+| `--email` | string | — | ACME 账户联系邮箱（Google Trust Services 和 ZeroSSL 会拒绝无邮箱的账户） |
+| `--issuer` | string | `zerossl` | ACME 签发商：zerossl、gts 或 letsencrypt-staging（仅测试） |
+
+**示例**
+
+```bash
+sudo stackkit reach public-certificate issue --issuer gts --email owner@example.org --eab-kid KID --eab-hmac-file eab.key
+sudo stackkit reach public-certificate issue --dns-token-file cf-dns.token --issuer zerossl --eab-kid KID --eab-hmac-file eab.key
+```
+
+### stackkit reach public-certificate remove
+
+删除公开证书、其私钥、ACME 账户及 DNS 令牌副本（需要 root）。
+
+该证书覆盖的路由会立即回退到路由器的 step-ca 证书，无需重新执行 apply。保存 DNS 令牌的 Wallet 条目仍保留在节点的 Wallet 托管中。
+
+```bash
+stackkit reach public-certificate remove [flags]
+```
+
+### stackkit reach public-certificate status
+
+显示已安装的公开名称证书（名称、签发商、到期时间；绝不显示私钥）。
+
+```bash
+stackkit reach public-certificate status [flags]
+```
+
+## stackkit reach registration
+
+此 homelab 自身的 kombify Me 注册（无需 kombify 账户）。
+
+```bash
+stackkit reach registration [flags]
+```
+
+子命令：[`stackkit reach registration defaults`](#stackkit-reach-registration-defaults)、[`stackkit reach registration domain`](#stackkit-reach-registration-domain)、[`stackkit reach registration enroll`](#stackkit-reach-registration-enroll)、[`stackkit reach registration remove`](#stackkit-reach-registration-remove)、[`stackkit reach registration set`](#stackkit-reach-registration-set)
+
+### stackkit reach registration defaults
+
+打印编译内置的托管地址父域、登录父域和 Me API 基址。
+
+```bash
+stackkit reach registration defaults [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--field` | string | `address-parent` | 要打印的字段：address-parent、sign-in-parent 或 me-api |
+| `--json` | bool | — | 输出 JSON |
+
+### stackkit reach registration domain
+
+打印已验证的注册域名；如果尚未注册，则不输出任何内容。
+
+```bash
+stackkit reach registration domain [flags]
+```
+
+### stackkit reach registration enroll
+
+在 kombify Me 上注册此 homelab、等待邮件验证并分配 &lt;base&gt;.kombify.me。
+
+使用 Ed25519 持有证明和所有者邮箱启动或恢复自托管 kombify Me 注册（无需 kombify 账户），注册成功后以 0600 权限将 Ed25519 注册密钥和 kbi_ 密钥保存到 Owner 托管中，轮询直至邮件中的验证链接激活注册，分配 &lt;base&gt;.kombify.me，并打印已验证的安装域名。
+
+```bash
+stackkit reach registration enroll [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--api` | string | `https://kombify.me/_kombify/api/v1` | kombify Me API 根地址 |
+| `--email` | string | — | 用于 kombify Me 验证的所有者电子邮箱 |
+| `--json` | bool | — | 输出 JSON |
+| `--name` | string | — | 用于分配 &lt;base&gt;.kombify.me 的 homelab 标签 |
+| `--non-interactive` | bool | — | 如果尚未准备好已验证的注册，则直接安全失败 |
+| `--timeout` | duration | `10m0s` | 等待邮件验证的最长时间 |
+| `--wait` | bool | `true` | 等待邮件验证并在验证通过后自动继续 |
+
+### stackkit reach registration remove
+
+在 kombify Me 吊销 Me 注册，并从 Owner 托管中删除注册信息与 Ed25519 密钥。
+
+```bash
+stackkit reach registration remove [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--local-only` | bool | — | 仅删除本地托管文件，不在 kombify Me 上吊销注册 |
+
+### stackkit reach registration set
+
+将此 homelab base 的 Me 注册密钥保存到 Owner 托管中。
+
+从文件（绝非命令行参数）读取 Me 仅返回一次的 kbi_ 注册密钥，并以 0600 权限保存在 Owner 托管中。base 即此 homelab 名称 &lt;base&gt;.kombify.me 的标签部分。
+
+```bash
+stackkit reach registration set [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--api` | string | `https://kombify.me/_kombify/api/v1` | kombify Me API 根地址 |
+| `--base` | string | — | **必填。** &lt;base&gt;.kombify.me 的 base 标签 |
+| `--key-file` | string | — | **必填。** 包含 kbi_ 注册密钥的文件 |
+
+## stackkit reach status
+
+显示远程可达连接器状态；在 kombify.me 隧道模式下，同时显示 Me 的 Cloudflare 回读状态。
+
+```bash
+stackkit reach status [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 输出 JSON |

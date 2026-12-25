@@ -1,0 +1,117 @@
+---
+title: "homelab api ril"
+description: "homelab api ril 命令的生成参考"
+sidebarTitle: "ril"
+release: "v0.64.2"
+---
+<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+
+## homelab api ril action-cards create
+
+为一台自有服务器创建受治理的操作卡。
+
+为已认证所有者存储一张卡片，描述一项经批准的操作原语、其目标及证据接收端。卡片初始状态为 `awaiting_grant`（未提供 `grant`）或 `awaiting_approval`，在获得批准并执行前不会运行任何操作。绑定执行器的原语（`check-backup`、`run-backup`、`start-service`、`stop-service`、`restart-service`、`update-service`、`verify-stackkit-state`）从栈固定的 StackKits 发布版本中获取契约哈希。调用方仅指定目标范围以及选择目标的输入（启动、停止、重启或更新对应的 `runtime-instance-ref` 服务键）；Homelab 会从最新清单推导所有目标引用（服务器、StackKits 节点、当前 worker）及派生输入（已纳管应用的精确容器 `application-ref`、更新的目标发布版本、备份契约），并拒绝任何不一致的传入引用。它需要卡片的连接器绑定，且该绑定在执行时必须携带该原语的授权范围；它自身不携带授权，会在 `awaiting_approval` 状态等待，且不能由人工批准：其唯一的一次 Gateway Decision 会在执行时由执行智能体的配置设备响应。请求正文严格解码，且必须小于 64 KiB。
+
+```bash
+homelab api ril action-cards create [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /v1/ril/action-cards` |
+| 更改状态 | 是 |
+| MCP 工具 | `create_action_card` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--action` | object | **必填。** |
+| `--id` | string | 可选的卡片 ID；省略时自动生成。 |
+| `--server-id` | string | **必填。** |
+| `--severity` | string | 默认 `"info"`。 |
+| `--title` | string | **必填。** |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api ril action-cards execute
+
+在对应服务器上运行一张已批准的受治理操作卡。
+
+在校验调用方有权操作卡片对应的服务器后，为一张已获所有者批准且持有有效授权的卡片启动持久化工作流。绑定执行器的卡片会先提交其唯一的一次 Gateway Decision，由执行智能体的配置设备立即响应（所有者的 Deny 或常驻排除规则会将其拒绝），并对照最新清单及服务器的生命周期权威（其 VM 租约，或所有者自身已准入的服务器）进行准入检查。`execution_id`、`trace_id` 和 `idempotency_key` 共同绑定一次执行；重复提交会返回已保存的结果。操作类别为 `drift-correction` 的卡片还需要 `compensation_card_id`，其他任何卡片都不得发送该字段。缺少批准或授权、授权已过期以及连接器绑定不匹配均会返回 403 或 409 并附带稳定的 `reason_code`。
+
+```bash
+homelab api ril action-cards execute <card-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /v1/ril/action-cards/{cardId}/execute` |
+| 更改状态 | 是 |
+| MCP 工具 | `execute_action_card` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<card-id>` | string | **必填。** |
+| `--compensation-card-id` | string | drift-correction 卡片必填；其他卡片禁止传入。 |
+| `--execution-id` | string | **必填。** |
+| `--execution-idempotency-key` | string | **必填。** |
+| `--trace-id` | string | **必填。** |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api ril action-cards get
+
+获取已认证所有者的一张受治理操作卡。
+
+返回该卡片及其状态、批准回执、执行标识和可公开证据。这是通过 `execute_action_card` 或受管 `start`、`stop`、`restart`、`update`、`backup`（`run_managed_service_action` 会将其 ID 作为 `action_card_id` 返回）启动的卡片的轮询界面。失败的 `check-backup` 卡片（对所有套件使用相同的检查）会携带 `user_guidance`：说明服务器上缺少什么（尚未设置备份、此服务器上没有备份源、仓库未就绪、尚无已验证快照）以及如何设置。
+
+```bash
+homelab api ril action-cards get <card-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /v1/ril/action-cards/{cardId}` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_action_card` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<card-id>` | string | **必填。** |
+
+## homelab api ril action-cards receipt
+
+读取一张受治理操作卡的持久化步骤回执。
+
+返回已认证所有者的终止卡片回执：来自仅追加状态转换审计的执行和完成计数、验证回读、封装后的可公开证据，以及批准回执哈希和 Gateway Decision ID。不属于当前用户的卡片 ID 会按未知卡片处理。非终止卡片或没有持久化证据或批准的卡片返回 409；旧卡片不会回填。查询参数会被拒绝。该响应为私有内容，不得缓存。
+
+```bash
+homelab api ril action-cards receipt <card-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /v1/ril/action-cards/{cardId}/receipt` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_action_step_receipt` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<card-id>` | string | **必填。** |
+
+## homelab api ril workflow-runs get
+
+读取一次自有工作流运行的脱敏审计和可选操作回执。
+
+返回已认证所有者的运行记录、步骤以及最多 500 条生命周期审计事件。输入、输出、上下文、原始错误和连接器材料均会被排除。仅当该运行对应的卡片处于终止状态且具备持久化证据与批准时，才会包含可选回执。缺少卡片或卡片没有回执时会省略它；其他回执读取失败返回 503。不属于当前用户的运行 ID 会按未知运行处理。查询参数会被拒绝。该响应为私有内容，不得缓存。
+
+```bash
+homelab api ril workflow-runs get <run-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /v1/ril/workflow-runs/{runId}` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_ril_workflow_run` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<run-id>` | string | **必填。** |

@@ -1,12 +1,32 @@
 ---
 title: "Acceso MCP para clientes"
-description: "El endpoint para clientes y sus requisitos de inicio de sesión alojado."
+description: "La dirección MCP para clientes de kombify, api.kombify.io/mcp, y el inicio de sesión alojado y permisos de cuenta que requiere"
 sidebarTitle: "MCP para clientes"
 icon: "network-wired"
 ---
 
 La dirección MCP para clientes es `https://api.kombify.io/mcp`. El acceso
 requiere el inicio de sesión alojado y los permisos habilitados para tu cuenta.
+Esta página cubre únicamente el conector alojado; el [conector MCP local de
+StackKits](/es/stackkits/reference/mcp-connector) se configura por separado.
+
+El nombre del servidor del conector es `kombify-mcp` (nombre visible Kombify).
+Habla Streamable HTTP, el transporte MCP remoto.
+
+## Clase de ruta: Preview
+
+La ruta `/mcp` está **activa y es pública** —responde a solicitudes y devuelve
+un desafío de inicio de sesión 401, como se describe en [Acceso y
+errores](#acceso-y-errores)—, pero su clase de ruta es **Preview**: el catálogo
+que hay detrás aún no está comprometido ni anunciado como disponibilidad general,
+y el inicio de sesión utiliza registros de clientes aprobados en lugar de
+cualquier aplicación MCP. Una ruta Preview puede cambiar o eliminarse con una
+entrada en las notas de la versión y no tiene periodo de obsolescencia; consulta
+[Estabilidad y obsolescencia de la API](/es/trust/api-stability). La clase pasa
+a ser Protocol cuando el conector alcanza la disponibilidad general.
+
+Usa la dirección canónica anterior. Las direcciones anteriores de este conector
+son alias obsoletos y no se anuncian para nuevas conexiones.
 
 ## Información de conexión
 
@@ -32,18 +52,160 @@ recibe tras la autorización para comprobar sus herramientas y permisos
 disponibles.
 </Note>
 
+## En qué inicias sesión
+
+Iniciar sesión conecta la aplicación con tu cuenta de kombify en el servicio de
+inicio de sesión `https://login.kombify.io/`. El único ámbito OAuth que solicita
+el conector alojado es `mcp:connect`; la pantalla de consentimiento muestra
+exactamente qué pide la aplicación. Ese ámbito abre el conector, pero no concede
+por sí mismo ninguna herramienta individual. Cada herramienta sigue
+comprobándose según tu plan, tus permisos y las restricciones que configures
+(consulta [Qué puede usar tu asistente](#qué-puede-usar-tu-asistente)).
+
+Usa el flujo de inicio de sesión propio de la aplicación. No pegues contraseñas
+ni tokens de acceso en mensajes de chat, archivos de configuración o encabezados
+de solicitud para este conector.
+
+## Conecta una aplicación
+
+El conector alojado cuenta con registros aprobados para estos clientes: Claude,
+Claude Code, ChatGPT, Codex, Cursor y VS Code. En cada caso añades la misma
+dirección —`https://api.kombify.io/mcp`— como servidor MCP remoto o conector
+personalizado, y luego completas el inicio de sesión de kombify que abre tu
+aplicación. Pueden aplicarse las políticas de cuenta y espacio de trabajo de la
+propia aplicación; en un plan de equipo, puede que un administrador o propietario
+tenga que añadir el conector.
+
+### Claude Code
+
+```bash
+claude mcp add --transport http kombify https://api.kombify.io/mcp
+claude mcp list
+```
+
+Dentro de Claude Code, `/mcp` muestra el estado del servidor. Si indica que es
+necesario iniciar sesión, autentícate allí y vuelve a comprobarlo. Fuente:
+[Documentación MCP de Claude Code](https://code.claude.com/docs/en/mcp).
+
+### Codex
+
+```bash
+codex mcp add kombify --url https://api.kombify.io/mcp
+codex mcp login kombify
+codex mcp list
+```
+
+`codex mcp login` inicia el inicio de sesión OAuth. También puedes añadir el
+mismo servidor en `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.kombify]
+url = "https://api.kombify.io/mcp"
+```
+
+Fuente: [Documentación MCP de Codex](https://learn.chatgpt.com/docs/extend/mcp).
+
+### Claude (claude.ai)
+
+1. Abre el [directorio de conectores](https://claude.ai/customize/connectors) y
+   selecciona **Add**, luego **Add custom connector**.
+2. Introduce `https://api.kombify.io/mcp` como URL del servidor y continúa.
+3. Conserva la configuración de inicio de sesión detectada por Claude (OAuth) y
+   selecciona **Add**.
+4. Si el conector muestra **Connect**, selecciónalo e inicia sesión en kombify.
+
+En los planes Team y Enterprise, un Owner añade el conector para la organización;
+después, los miembros lo conectan con su propia cuenta de kombify. Fuente: [Add
+a connector that isn't in the
+directory](https://claude.com/docs/connectors/custom/add-unlisted).
+
+### ChatGPT
+
+1. Ve a [ChatGPT Plugins](https://chatgpt.com/plugins) y selecciona el botón más
+   y luego **Add custom MCP server**.
+2. Introduce un nombre y una descripción y, en **Connection**, elige la opción
+   de endpoint público con la URL `https://api.kombify.io/mcp`.
+3. Configura la autenticación, revisa el aviso de riesgo y selecciona **I
+   understand and want to continue**, y después **Create as a plugin**.
+4. Revisa las herramientas descubiertas en el servidor, instala el complemento y
+   completa el inicio de sesión de kombify que solicita.
+
+Al añadir servidores MCP personalizados se aplican las políticas de cuenta y
+espacio de trabajo. Fuente: [Connect and test your
+plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt).
+
+### Cursor
+
+Añade este servidor remoto a `.cursor/mcp.json` en el proyecto, o a
+`~/.cursor/mcp.json` para todos los proyectos:
+
+```json
+{
+  "mcpServers": {
+    "kombify": {
+      "url": "https://api.kombify.io/mcp"
+    }
+  }
+}
+```
+
+Luego recarga Cursor y completa el inicio de sesión que ofrece para el servidor.
+Si el servidor no arranca, abre el panel Output y elige MCP Logs. Fuente:
+[Documentación MCP de Cursor](https://cursor.com/docs/context/mcp).
+
+### VS Code
+
+Con Copilot seleccionado como destino de sesión, ejecuta **Chat: Open
+Customizations**, selecciona **MCP Servers** y elige **Add Server**. Selecciona
+**HTTP**, introduce `https://api.kombify.io/mcp`, asígnale un ID de servidor
+único como `kombify` y confirma el destino (para uso personal, la configuración
+de usuario). Después completa el inicio de sesión que ofrece VS Code para el
+servidor. Fuente: [Add and use MCP servers in VS
+Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers).
+
+### Comprueba la conexión
+
+Tras iniciar sesión, tu aplicación descubre las herramientas disponibles para tu
+cuenta. Comprueba esa lista en la aplicación —por ejemplo, el panel `/mcp` en
+Claude Code o Codex, la lista de herramientas del conector en Claude o ChatGPT,
+o las herramientas del servidor en Cursor o VS Code— y pide una tarea de solo
+lectura y bajo impacto. Una respuesta plausible sin llamada a una herramienta no
+demuestra que la conexión funcione.
+
 ## Acceso y errores
 
 Una solicitud sin autorización recibe HTTP 401 y un desafío que apunta a los
-metadatos del recurso protegido. Para conectarse hace falta una cuenta de kombify
-con sesión iniciada; las indicaciones de acceso nombran `mcp.customer.connect`
-como la función obligatoria. Una cuenta con sesión iniciada sigue sujeta a las
+metadatos del recurso protegido. Abrir la dirección en un navegador muestra por
+tanto un desafío de inicio de sesión en lugar de una página: es lo esperado, no
+una interrupción. Para conectarse hace falta una cuenta de kombify con sesión
+iniciada; las indicaciones de acceso nombran `mcp.customer.connect` como la
+función obligatoria. Una cuenta con sesión iniciada sigue sujeta a las
 comprobaciones de permisos y de habilitación para cada herramienta.
+
+- **El inicio de sesión pide una cuenta distinta a la que querías.** Iniciar
+  sesión en la cuenta del proveedor de la aplicación no es iniciar sesión en
+  kombify. Completa el flujo en `https://login.kombify.io/` con la cuenta de
+  kombify que debe conectarse y comprueba que la pantalla de consentimiento
+  nombra el ámbito `mcp:connect` para `https://api.kombify.io/mcp`.
+- **El servidor responde 403 con `insufficient_scope`.** Tu token no lleva el
+  ámbito `mcp:connect` que indica el desafío. Elimina el conector en tu
+  aplicación y añádelo de nuevo para iniciar una sesión nueva; cambiar permisos
+  no modifica un token ya emitido.
+- **El conector se conecta pero no muestra herramientas.** Comprueba primero que
+  el inicio de sesión realmente terminó: en Claude, por ejemplo, un conector que
+  todavía muestra **Connect** o **Reconnect** no ha iniciado sesión. Después
+  comprueba que tu cuenta tenga la función de conexión y que los agentes
+  externos no estén pausados o restringidos para las herramientas esperadas
+  (consulta [Qué puede usar tu asistente](#qué-puede-usar-tu-asistente)). Un
+  catálogo vacío por sí solo no identifica la causa.
+- **Una llamada espera tu decisión.** Algunas acciones de alto riesgo esperan tu
+  decisión en la bandeja del Companion antes de ejecutarse. Aprueba o rechaza
+  allí; después la aplicación continúa con esa decisión.
 
 Si la autorización falla o tu cliente no tiene herramientas utilizables,
 conserva el código de error devuelto y escribe a
-[support@kombify.io](mailto:support@kombify.io). Un catálogo vacío por sí solo no
-identifica la causa. No envíes contraseñas ni tokens al soporte.
+[support@kombify.io](mailto:support@kombify.io). No envíes contraseñas ni tokens
+al soporte.
 
 ## Límites de permisos
 
@@ -55,7 +217,7 @@ solicitar.
 
 ## Qué puede usar tu asistente
 
-Cada app que conectas actúa como un agente externo tuyo y ve las mismas
+Cada aplicación que conectas actúa como un agente externo tuyo y ve las mismas
 herramientas: las que kombify libera a los agentes externos, acotadas por tu
 plan, tus permisos y las restricciones que establezcas. El catálogo abarca
 lecturas y cambios ordinarios en Homelab, tu cuenta, tus servicios conectados y
@@ -80,18 +242,94 @@ del Companion antes de ejecutarse: gastar por encima del límite que fijaste,
 eliminar un servidor, stack, homelab o cuenta completos, activar un producto de
 pago y hacer algo público o invitar a personas ajenas.
 
-En la app de kombify, en Flota > Agentes externos, puedes pausar todos los
+En Companion Studio, en Fleet Studio > Agentes externos, puedes pausar todos los
 agentes externos o desactivar capacidades individuales, como un proveedor de
 búsqueda conectado.
 
+## El conjunto fijo de herramientas para Claude y ChatGPT
+
+`https://api.kombify.io/mcp/directory` es una segunda dirección del mismo
+conector, pensada para los directorios de aplicaciones de Claude y ChatGPT.
+Muestra siempre las mismas 45 herramientas, independientemente de lo que incluya
+tu cuenta. Usa una de las dos direcciones en una aplicación, no ambas.
+
+| | `/mcp/directory` | `/mcp` |
+| --- | --- | --- |
+| Herramientas | 45 herramientas fijas con nombres cortos como `list_servers` | todo lo que kombify libera para tu cuenta |
+| Tus propios servicios conectados | no | sí |
+| Aplicaciones | Claude, Claude Code, ChatGPT, Codex | las aplicaciones listadas en [Conecta una aplicación](#conecta-una-aplicación) |
+
+Necesitas una cuenta de kombify. Las herramientas de servidor requieren un
+servidor conectado a kombify, y las de correo un buzón que hayas conectado.
+
+### Qué puede hacer
+
+- **Servidores y servicios:** comprobar estado, actualizaciones, copias de
+  seguridad, hallazgos de seguridad y registros; iniciar, detener, reiniciar,
+  actualizar o hacer copia de seguridad de un servicio, o deshacer su última
+  actualización.
+- **Documentos y notas:** buscarlos y leerlos, y guardar nuevos.
+- **Correo:** buscarlo y leerlo, y guardar un borrador. Ninguna herramienta
+  envía correo.
+- **Calendario, tareas y listas:** leerlos, buscar huecos libres, añadir una
+  tarea o un elemento de lista, completar una tarea, proponer un evento. Un
+  evento queda como propuesta hasta que lo confirmes en kombify, y no invita a
+  nadie.
+- **Ayuda:** buscar en esta documentación.
+
+Ninguna herramienta elimina un documento, un correo, una nota o una tarea,
+realiza un pago ni muestra una contraseña guardada.
+
+### Ejemplos
+
+- *¿Cuáles de mis servidores y servicios necesitan atención?*
+- *¿Cuándo puedo cancelar mi contrato de electricidad?* La respuesta indica el
+  documento del que procede.
+- *Redacta un borrador de respuesta diciendo que la cita me viene bien.*
+  Encontrarás el borrador en kombify y lo enviarás tú mismo.
+- *Reinicia el servicio de fotos y dime si ha funcionado.* Tu aplicación puede
+  preguntarte primero. El reinicio se ejecuta en segundo plano y el asistente
+  lee su resultado.
+
+Deshacer una actualización también devuelve los datos al estado anterior a esa
+actualización. Lo que se haya escrito desde entonces se pierde.
+
+### Cuando una herramienta rechaza una llamada
+
+La respuesta incluye uno de estos códigos y una frase que lo explica.
+
+| Código | Qué significa | Qué ayuda |
+| --- | --- | --- |
+| `invalid_arguments` | Falta un campo, es desconocido o tiene un formato incorrecto. No se ejecutó nada. | El asistente corrige el campo indicado. |
+| `not_found` | La entrada no existe o tu cuenta no puede verla. No se ejecutó nada. | El asistente vuelve a buscarla con la lista o búsqueda correspondiente. |
+| `not_possible_now` | La entrada está en un estado que no permite esto, o cambió mientras tanto. No se cambió nada. | El asistente lee el estado actual y vuelve a intentarlo si sigue encajando. |
+| `not_included` | Tu cuenta no incluye esta función. | Las demás herramientas siguen funcionando. |
+| `not_activated` | El producto todavía no está activado para tu cuenta. | Actívalo en kombify. |
+| `not_allowed` | Tus permisos no lo cubren, o la capacidad está desactivada para asistentes. | Comprueba Companion Studio en Fleet Studio > Agentes externos. |
+| `paused_by_owner` | Pausaste los agentes externos. | Vuelve a activarlos en el mismo sitio. |
+| `sign_in_again` | El inicio de sesión ya no es válido. | Vuelve a conectar la aplicación. |
+| `try_again` | kombify no pudo responder en ese momento. | Vuelve a pedirlo un poco más tarde. |
+| `check_outcome_first` | Es posible que el cambio se haya ejecutado. | Revisa el servicio o la entrada antes de repetirlo. |
+| `failed` | La llamada falló. | Escribe a [soporte](https://kombify.io/support) con la hora y la herramienta. |
+
+### Desconectar y privacidad
+
+Elimina el conector en los ajustes de tu aplicación. Para detener todos los
+agentes externos a la vez, o para desactivar capacidades concretas, abre
+**Companion Studio** en **Fleet Studio > Agentes externos**. La [política de
+privacidad](https://kombify.io/privacy) describe en la sección 4.17 qué datos
+usa una llamada. Los resultados van al proveedor de tu aplicación, que los
+procesa conforme a su propia política.
+
 ## StackKits locales
 
-El [conector MCP de StackKits](/es/stackkits/reference/mcp-connector) opera tu
-Homelab local. Se configura por separado del endpoint alojado para clientes. Tu
-identidad de propietario local sigue siendo la autoridad del stack local.
+El [conector MCP local de StackKits](/es/stackkits/reference/mcp-connector) opera
+tu homelab local. Se configura por separado del endpoint alojado para clientes.
+Tu identidad de propietario local sigue siendo la autoridad del stack local.
 
 ## Páginas relacionadas
 
 - [Identidad y acceso](/es/identity/overview)
 - [AI Guide y Workbench](/es/apps/ai/overview)
+- [Estabilidad y obsolescencia de la API](/es/trust/api-stability)
 - [Seguridad y privacidad](/es/apps/security-and-privacy)

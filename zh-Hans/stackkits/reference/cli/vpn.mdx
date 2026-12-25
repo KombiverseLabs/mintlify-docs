@@ -1,0 +1,70 @@
+---
+title: "stackkit vpn"
+description: "可选的 VPN 附加组件：用 WireGuard、Headscale、Tailscale 或 Pangolin 启用，列出其对等节点，或将其关闭。"
+sidebarTitle: "vpn"
+---
+可选的 VPN 附加组件：用 WireGuard、Headscale、Tailscale 或 Pangolin 启用，列出其对等节点，或将其关闭。
+
+VPN 附加组件在任何模式或套件下都绝非默认开启：由 Owner 在标准可达路径之外于 Authority 上使用四种工具之一主动启用。之后，每台已注册且未被吊销的设备都会在同一注册体系内凭其设备凭据从节点站点地址（9444 端口）上的对等服务获取自己的对等配置；吊销设备或移除所属成员会立即移除其对等节点，协调器会在数秒内将其同步到运行中的接口或工具的协调服务器。对等节点仅能访问节点站点地址，且经由它发出的每个请求仍须携带该路由要求的登录凭据与设备证明。
+
+```bash
+stackkit vpn [flags]
+```
+
+子命令：[`stackkit vpn disable`](#stackkit-vpn-disable)、[`stackkit vpn enable`](#stackkit-vpn-enable)、[`stackkit vpn reconcile`](#stackkit-vpn-reconcile)、[`stackkit vpn status`](#stackkit-vpn-status)
+
+## stackkit vpn disable
+
+关闭 VPN 附加组件：移除所有对等节点、该工具的运行时以及对等服务（需要 root）。
+
+```bash
+stackkit vpn disable [flags]
+```
+
+## stackkit vpn enable
+
+使用一种工具启用 VPN 附加组件（在 Authority 上需要 root）。
+
+记录 Owner 的主动启用选择，启动所选工具（WireGuard 使用主机上的 wireguard-tools；Headscale、Tailscale 节点和 Newt 使用其固定上游镜像），将 Authority 注册为该工具中仅路由其站点地址的节点，并启动 stackkit-vpn.service（包含 9444 端口上的对等服务与协调器）。工具密钥从文件读入附加组件托管，绝不会被打印。
+
+```text
+  wireguard  --endpoint host:port (UDP, forwarded to 51820; the peer service is host:9444)
+  headscale  --endpoint host:port (TCP, forwarded to 9444: the peer service carries the control endpoint; UDP 3478 for STUN)
+  tailscale  --tailnet <name> --oauth-client-file <json with clientId, clientSecret>
+  pangolin   --pangolin-endpoint https://… --pangolin-api https://…/v1 --pangolin-org <id> --pangolin-site <n> --newt-id <id> --newt-secret-file f --api-key-file f [--ca-file pem]
+```
+
+```bash
+stackkit vpn enable [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--api-key-file` | string | — | 包含用于管理客户端和站点资源的组织 API 密钥的文件（pangolin） |
+| `--ca-file` | string | — | 使用私有证书的自托管 Pangolin 服务器的 CA PEM 文件（pangolin） |
+| `--endpoint` | string | — | 设备在外网连接时使用的公网 host:port（wireguard、headscale） |
+| `--newt-id` | string | — | 该站点的 Newt ID（pangolin） |
+| `--newt-secret-file` | string | — | 包含该站点 Newt 密钥的文件（pangolin） |
+| `--oauth-client-file` | string | — | 包含 tailnet OAuth 客户端 clientId 和 clientSecret 的 JSON 文件（tailscale） |
+| `--pangolin-api` | string | — | Pangolin Integration API 的 https URL，以 /v1 结尾（pangolin） |
+| `--pangolin-endpoint` | string | — | Owner 的 Pangolin 服务器的 https 源地址（pangolin） |
+| `--pangolin-org` | string | — | Pangolin 组织 ID（pangolin） |
+| `--pangolin-site` | int | — | 此 Authority 对应 Newt 站点的数字 ID（pangolin） |
+| `--tailnet` | string | — | Owner 的 tailnet 名称（tailscale） |
+| `--tool` | string | — | **必填。** wireguard、headscale、tailscale 或 pangolin（无默认值） |
+
+## stackkit vpn reconcile
+
+向工具应用一次设备注册表：删除已吊销、已过期和已移除设备的对等节点（需要 root）。
+
+```bash
+stackkit vpn reconcile [flags]
+```
+
+## stackkit vpn status
+
+显示所选工具、对等节点账本以及工具中活动的设备节点。
+
+```bash
+stackkit vpn status [flags]
+```
