@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Brings the generated reference pages to the newest published release of their product.
+// Brings the generated reference pages to the newest published release of their product, and the customer changelogs
+// (scripts/release-changelog.mjs) to every stable release published since the last hand-written entries.
 //
 //   node scripts/release-docs.mjs collect --out <dir>                  read published release data (network, read-only)
 //   node scripts/release-docs.mjs render --in <dir> [--export <dir>]   run the generators on that data (no network)
@@ -9,25 +10,28 @@
 // `render` needs a clean checkout with the locked Mintlify CLI (npm ci --ignore-scripts), and leaves its result staged; `--export` writes the patch and the manifest that the
 // workspace publisher (scripts/mintlify-generated-publication.mjs, producer `releases`) admits as data.
 //
-// A product that fails keeps its committed pages and is reported; the other products still move.
-// SpeechKit has no entry: since #743 its pages link `releases/latest` and carry no generated content.
+// A product that fails keeps its committed pages and is reported; the other products still move. A changelog is its own
+// entry, so release notes that must not become public text do not hold back the reference pages of the product.
+// SpeechKit has only a changelog: since #743 its pages link `releases/latest` and carry no generated content.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { addReleases, CHANGELOGS, publishedReleases } from './release-changelog.mjs'
 import { renderGatewayReference } from './render-gateway-api-reference.mjs'
 import { unexpectedStackkitsReleasePaths } from './stackkits-generated-only-paths.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const PRODUCTS = ['stackkits', 'homelab', 'gateway']
+const changelogOf = (product) => `${product}-changelog`
+const PRODUCTS = ['stackkits', 'homelab', 'gateway', ...Object.keys(CHANGELOGS).map(changelogOf)]
 const RELEASE_TAG = /^v\d+\.\d+\.\d+$/
 const SHA = /^[0-9a-f]{40}$/
 const MIRROR = 'https://assets.kombify.io/stackkits/releases/'
 const GATEWAY_HEALTH = 'https://api.kombify.io/gateway/health'
 const HOMELAB_PAGE = 'homelab/reference/api/openapi.yaml'
 const GATEWAY_PAGE = 'identity/reference/api/openapi.yaml'
-const GENERATED = ['data/stackkits', 'stackkits', 'ar', 'de', 'es', 'hi', 'zh-Hans', 'homelab/reference', 'identity/reference', 'docs.json']
+const GENERATED = ['data/stackkits', 'stackkits', 'ar', 'de', 'es', 'hi', 'zh-Hans', 'homelab/reference', 'identity/reference', 'changelog', 'docs.json']
 
 function requireValue(condition, message) {
   if (!condition) throw new Error(message)
@@ -122,9 +126,18 @@ async function collectGateway(directory) {
   return { tag: `live ${sourceSha.slice(0, 12)}`, sourceSha }
 }
 
+async function collectChangelog(product, directory) {
+  const { repo } = CHANGELOGS[product]
+  const releases = publishedReleases(await api(`repos/${repo}/releases?per_page=100`))
+  requireValue(releases.length, `${repo} answered without a published stable release`)
+  save(directory, 'releases.json', `${JSON.stringify(releases, null, 2)}\n`)
+  return { tag: releases[0].tag }
+}
+
 async function collect(out) {
   requireValue(!existsSync(out), `${out} exists; collect writes a new directory`)
   const collectors = { stackkits: collectStackkits, homelab: collectHomelab, gateway: collectGateway }
+  for (const product of Object.keys(CHANGELOGS)) collectors[changelogOf(product)] = (directory) => collectChangelog(product, directory)
   const products = {}
   for (const product of PRODUCTS) {
     try { products[product] = await collectors[product](path.join(out, product)) }
@@ -194,6 +207,16 @@ const RENDERERS = {
   },
 }
 
+for (const product of Object.keys(CHANGELOGS)) {
+  RENDERERS[changelogOf(product)] = (directory) => {
+    const file = path.join(root, 'changelog', `${product}.mdx`)
+    const { page, skipped } = addReleases(readFileSync(file, 'utf8'), product, JSON.parse(readFileSync(path.join(directory, 'releases.json'), 'utf8')))
+    writeFileSync(file, page)
+    generator('assert-public-safety.mjs', [])
+    if (skipped.length) return `no customer text, no entry: ${skipped.join(', ')}`
+  }
+}
+
 function render(input, exportTo) {
   requireValue(!git(['status', '--porcelain']).trim(), 'render needs a clean checkout')
   requireValue(existsSync(path.join(root, 'node_modules/mint')), 'render needs the locked Mintlify CLI: npm ci --ignore-scripts')
@@ -206,10 +229,10 @@ function render(input, exportTo) {
     let result
     try {
       requireValue(!release.error, release.error)
-      RENDERERS[product](path.join(input, product), release)
+      const note = RENDERERS[product](path.join(input, product), release)
       git(['add', '--all'])
       const stat = git(['diff', '--cached', '--shortstat', before]).trim()
-      result = stat || 'already current'
+      result = [stat || 'already current', note].filter(Boolean).join('; ')
     } catch (error) {
       // Back to the state the previous product left; the checkout was clean, so every untracked file here is ours.
       git(['reset', '--quiet'])
@@ -221,7 +244,8 @@ function render(input, exportTo) {
     }
     lines.push(`| ${product} | ${release.tag ?? '-'} | ${result.replaceAll('|', '/')} |`)
   }
-  lines.push('| speechkit | - | left out: its pages link `releases/latest` and carry no generated content (#743) |', '')
+  lines.push('| speechkit | - | left out: its pages link `releases/latest` and carry no generated content (#743) |',
+    '| cloud-changelog | - | left out: the releases are private and no identity here reads them |', '')
   console.log(lines.join('\n'))
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`)
   const patch = git(['diff', '--cached', '--no-ext-diff', '--no-textconv', '--binary', 'HEAD'], { encoding: 'buffer' })
