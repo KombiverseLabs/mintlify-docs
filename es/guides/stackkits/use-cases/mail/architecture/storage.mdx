@@ -1,0 +1,39 @@
+---
+title: "Almacenamiento"
+description: "Comprueba qué volúmenes respalda Kopia para Roundcube y Stalwart, qué permanece en proveedores externos y cómo probar la recuperación con seguridad."
+sidebarTitle: "Almacenamiento"
+icon: database
+---
+
+## Componentes
+
+La responsabilidad del almacenamiento difiere mucho según si tu kit ejecuta solo el cliente de correo web o también aloja los buzones de tu dominio:
+
+| Carga de trabajo | Volumen y ruta en contenedor | Respaldado por Kopia | Qué contiene | Qué se perdería si el host desapareciera |
+| --- | --- | --- | --- | --- |
+| `mail` (Roundcube) | `roundcube-database` (`/var/roundcube/db`) | **Sí** (`quiesce-stop`) | Base de datos SQLite local: preferencias de usuario, identidades de remitente y libreta de direcciones de Roundcube | Preferencias locales, identidades y contactos solo de Roundcube (los correos del buzón externo siguen en tu proveedor) |
+| `mail` (Roundcube) | `roundcube-mailbox` (`/var/roundcube/mailbox`) | **Sí** (`quiesce-stop`) | Servidores IMAP y SMTP guardados por el propietario (sin contraseñas) | Archivo de servidores guardado (fácil de recrear mediante la configuración del propietario) |
+| `mail` (Roundcube) | `roundcube-config` (`/var/roundcube/config`) y `roundcube-temp` (`/tmp/roundcube-temp`) | **No** | Archivos estáticos gestionados y subidas/caché temporales | Se recrea automáticamente al volver a aplicar |
+| `mail-server` (Stalwart) | `stalwart-data` (`/var/lib/stalwart`) | **Sí** (`quiesce-stop`) | Almacén RocksDB autoritativo: **todos los buzones alojados, cuentas de usuario, claves DKIM Ed25519/RSA y ajustes del servidor** | **Todos los correos alojados, cuentas y claves DKIM** salvo que exista una copia verificada de Kopia fuera del host |
+| `mail-server` (Stalwart) | `stalwart-config` (`/etc/stalwart`) | **No** | Puntero ligero del almacén de datos escrito al arrancar el contenedor | Se recrea automáticamente al arrancar |
+
+### Qué queda fuera de los volúmenes del contenedor
+
+- **Buzones en proveedores externos (Roundcube):** Una instantánea de Kopia de Roundcube nunca respalda los correos guardados por tu proveedor externo de correo. Verifica por separado la exportación o cobertura de copia de seguridad en el proveedor.
+- **Secretos bajo custodia del propietario:** La `session-key` de Roundcube y la `admin-password` de recuperación de Stalwart viven bajo custodia local de secretos del propietario y no dentro de los paquetes de carga de trabajo.
+- **DNS externo y DNS inverso:** Tus registros `A`, `MX`, `SPF`, `DKIM`, `DMARC` y `PTR` viven en tus proveedores de DNS y servidor y StackKits nunca los respalda ni modifica.
+
+## Comprobación
+
+Tanto `mail` como `mail-server` declaran soporte de copias de seguridad con Kopia (gancho `quiesce-stop`), pero **ninguna ejecución automatizada de ciclo de vida cubre todavía la restauración para ninguna de las dos cargas**. Mantén separados cuatro niveles de prueba:
+
+1. **Comprobación de política:** Confirma que `roundcube-database` y `roundcube-mailbox` (o `stalwart-data`) aparecen en tu política de copias de seguridad.
+2. **Instantánea completada fuera del host:** Verifica que una instantánea terminó en almacenamiento fuera del host que sobreviva a la pérdida del servidor.
+3. **Extracción preparada:** Extrae una instantánea de prueba de forma aislada antes de confiar en ella para un dominio activo.
+4. **Aplicación restaurada en funcionamiento:** Concilia credenciales y correo en cola de forma aislada antes de reconectar la entrega externa para que una instantánea antigua nunca reenvíe un borrador antiguo ni reactive una cuenta revocada.
+
+Sigue [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore) para ejecutar y verificar instantáneas en tu instalación.
+
+[Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore) · [Mantenimiento](/es/guides/stackkits/use-cases/mail/architecture/maintenance)
+
+[Tecnología](/es/guides/stackkits/use-cases/mail/architecture) · [Correo](/es/guides/stackkits/use-cases/mail)

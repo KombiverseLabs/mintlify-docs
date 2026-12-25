@@ -1,0 +1,35 @@
+---
+title: "Mantenimiento"
+description: "Distingue la disponibilidad beta del catálogo de la verificación de ciclo de vida, acota problemas de entrega de correo y planifica actualizaciones o transiciones seguras."
+sidebarTitle: "Mantenimiento"
+icon: wrench
+---
+
+## Componentes
+
+Tanto `mail` (Roundcube) como `mail-server` (Stalwart) se publican en el catálogo como `beta` y listos para aplicar en Standalone Compose, con **las pruebas automatizadas de ciclo de vida aún en `not tested`** en [compatibilidad de entrega de aplicaciones](/es/stackkits/reference/application-delivery-compatibility). Trata las actualizaciones y transiciones de dominio con cuidado y guarda una copia de seguridad independiente antes de cada cambio.
+
+### Aislar fallos por capa
+
+| Síntoma | Primera capa a comprobar | Respuesta segura |
+| --- | --- | --- |
+| Roundcube rechaza todos los accesos con un aviso de configuración | Configuración de buzón del propietario (`roundcube-mailbox`) | Completa la configuración de servidores de buzón del propietario; no edites archivos del contenedor a mano |
+| Roundcube lee bien la bandeja, pero enviar falla después | Host SMTP del proveedor externo, puerto (`587`/`465`), modo TLS o contraseña de aplicación | Revisa por separado el servidor SMTP guardado; deja intactos IMAP y DNS |
+| La admin web de Stalwart funciona, pero las apps de correo muestran avisos TLS | Pedido **TLS-ALPN-01** de Let’s Encrypt en el puerto `443` | Confirma que el registro A de `mail-server.<domain>` apunta al nodo Cloud y espera a que termine el pedido pendiente |
+| Stalwart recibe correo, pero los mensajes salientes quedan en cola | Bloqueo del puerto TCP `25` saliente en el proveedor Cloud/VPS | Pide al proveedor desbloquear el puerto `25` o configura un repetidor saliente TLS verificado (`587`/`465`) y actualiza SPF |
+| Los proveedores receptores rechazan o envían a spam el correo de Stalwart | DNS inverso (`PTR`), `SPF`, selectores `DKIM` y alineación `DMARC` | Verifica que el `PTR` IPv4 coincide con `mail-server.<domain>` y contrasta cada registro TXT impreso en tu proveedor DNS |
+| La URL de configuración de dispositivos en Roundcube devuelve `404` | Estado de configuración de buzón del propietario | Ejecuta la configuración de buzón del propietario para que exista `mailbox.php` en el volumen persistente |
+
+### Actualizaciones y cambio de proveedor
+
+- **Antes de actualizar:** Verifica que existe una instantánea reciente de Kopia fuera del host (`roundcube-database` + `roundcube-mailbox` para Roundcube; `stalwart-data` para Stalwart) y revisa tu flujo de actualización en [Operaciones de día dos](/es/stackkits/reference/day-2-operations).
+- **Cambiar de guía nunca migra el correo:** Activar o desactivar `mail` nunca mueve mensajes desde un proveedor externo, y activar `mail-server` nunca importa buzones existentes de forma automática. Mantén activa tu ruta de entrega anterior hasta que pasen las comprobaciones de entrada y salida en un buzón de prueba.
+- **Sustituir servidores de forma segura:** Reejecutar la configuración de Roundcube cambia los servidores IMAP/SMTP almacenados y revierte automáticamente si falla la verificación de acceso. Reejecutar la configuración de Stalwart actualiza un repetidor saliente sin reiniciar el servidor y nunca sobrescribe la contraseña de un buzón existente.
+
+## Comprobación
+
+Tras cualquier actualización o reinicio, comprueba cada capa en orden: primero verifica la salud de la ruta web (`mail.<domain>` o `/healthz/ready` en `mail-server.<domain>`), después verifica el inicio de sesión IMAP y la visibilidad de carpetas y, en Stalwart, confirma la salud de la cola y el TLS de correo de confianza antes de reanudar el tráfico habitual del dominio. Consulta [compatibilidad de entrega de aplicaciones](/es/stackkits/reference/application-delivery-compatibility) siempre que actualices StackKits.
+
+[Operaciones de día dos](/es/stackkits/reference/day-2-operations) · [Solución de problemas](/es/guides/stackkits/troubleshooting) · [Almacenamiento](/es/guides/stackkits/use-cases/mail/architecture/storage)
+
+[Tecnología](/es/guides/stackkits/use-cases/mail/architecture) · [Correo](/es/guides/stackkits/use-cases/mail)

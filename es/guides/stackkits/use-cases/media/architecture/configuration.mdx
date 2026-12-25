@@ -1,0 +1,44 @@
+---
+title: "Configuración"
+description: "Selecciona Multimedia y los complementos opcionales de música o audiolibros en tu StackSpec, vincula un directorio multimedia existente y completa la configuración del propietario."
+sidebarTitle: "Configuración"
+icon: sliders
+---
+
+## Componentes
+
+Esta disposición usa **Standalone Compose** en un [Basement Kit](/es/stackkits/kits/basement-kit) (o [Cloud Kit](/es/stackkits/kits/cloud-kit)) verificado con un perfil de cómputo **Standard** o **High**. Ninguno de los cuatro módulos de Multimedia requiere contraseñas personalizadas en texto claro dentro de `stack-spec.yaml`; la configuración del propietario emplea archivos privados de credenciales relativos al espacio de trabajo o custodia local del propietario.
+
+| Etapa | Qué prepara StackKits | Qué deberías ver |
+| --- | --- | --- |
+| **1 · Seleccionar** | Registra `media` (predeterminado `jellyfin` o alternativa `emby`) y los opcionales `media-music` / `media-audiobooks` en `stack-spec.yaml` | La(s) carga(s) de trabajo elegida(s) y el adaptador `standalone-compose`; sin contraseñas multimedia en la especificación |
+| **2 · Ruta multimedia** | Lee la opción `storage.mediaRoot` (un directorio absoluto existente en el host de destino) o mantiene un volumen de biblioteca con nombre gestionado por el plan | Montaje de solo lectura en `/media`, `/music` o `/audiobooks`; falla de forma cerrada si falta una ruta de host declarada |
+| **3 · Generar y planificar** | Resuelve contenedores, rutas HTTPS, clientes de Pocket ID (para Jellyfin y Audiobookshelf) y volúmenes persistentes | Solo los cambios esperados; las cargas de trabajo no relacionadas y los montajes de almacenamiento quedan intactos |
+| **4 · Aplicar y verificar** | Despliega los contenedores, comprueba la legibilidad del origen multimedia del host y ejecuta comprobaciones de salud HTTP | Multimedia (y opcionalmente Música / Audiolibros) aparecen en [Node Hub](/es/guides/stackkits/node-hub) |
+| **5 · Configuración del propietario** | Prepara o verifica el administrador de la aplicación y, donde esté soportado, OIDC y el escaneo inicial de la biblioteca | Inicio de sesión de propietario verificado; cuentas de espectadores del hogar y reproducción en clientes probadas después |
+
+### Seleccionar y desplegar Multimedia
+
+1. **Parte de una línea base de kit verificada.** En un host limpio, sigue [Antes de empezar](/es/guides/stackkits/before-you-start) y [comprueba los requisitos previos del host](/es/stackkits/reference/cli/prepare).
+2. **Añade la(s) carga(s) de trabajo.** En un espacio de trabajo existente, usa [Añadir un caso de uso](/es/stackkits/reference/cli/use-cases#stackkit-use-cases-add) con `media` —y añade por separado `media-music` (Navidrome) o `media-audiobooks` (Audiobookshelf) si deseas esos complementos. Para elegir Emby en lugar de Jellyfin, configura `emby` como alternativa de `media` en [tu StackSpec](/es/guides/stackkits/configure-stack-spec).
+3. **Decide dónde viven los archivos multimedia.**
+   - Para servir un directorio existente del host, créalo y llénalo primero en el **host Docker de destino**, confirma que es legible y establece `storage.mediaRoot` a su ruta absoluta en [tu StackSpec](/es/guides/stackkits/configure-stack-spec). StackKits lo monta en solo lectura y nunca crea directorios ausentes ni altera permisos; un directorio ausente hace fallar la entrega deliberadamente.
+   - Deja `storage.mediaRoot` sin definir para conservar en su lugar un volumen de biblioteca con nombre gestionado por el plan.
+   - Recuerda que `storage.mediaRoot` nombra una ruta en el host de ejecución, nunca en un portátil remoto ni en un dispositivo reproductor.
+4. **Valida, revisa el plan y aplica.** Sigue [Revisar el plan y aplicar](/es/guides/stackkits/review-plan-and-apply) (y [configuración local de secretos](/es/stackkits/reference/cli/secrets) si tus ediciones añadieron referencias de secretos). Detente si falla la validación, una ruta multimedia es errónea o una carga de trabajo no relacionada cambiaría inesperadamente.
+5. **Completa la configuración del propietario para cada app activada:**
+   - **Jellyfin:** comprueba el resultado de `media` tras Aplicar. Con `tailored` o `identity`, StackKits intenta completar el asistente y configurar Pocket ID. Para `clean` o una configuración inacabada, sigue la [guía de configuración del propietario](/es/stackkits/apps/jellyfin#configurar-la-cuenta-del-propietario). Tras la puesta en marcha inicial, puedes [importar un archivo de prueba](/es/stackkits/reference/cli/setup) en `/media/Imports` únicamente en un volumen local `jellyfin-library` bajo `/var/lib/docker/volumes`. Para un directorio del host, añade los archivos directamente en el host.
+   - **Emby:** abre `https://media.<domain>` desde Node Hub y completa el asistente web inicial integrado en Emby.
+   - **Navidrome y Audiobookshelf:** Aplicar ejecuta la configuración automática del propietario con custodia local del propietario; para verificar un administrador existente o volver a ejecutar la configuración (incluido el escaneo de `/audiobooks` y la configuración OIDC de Pocket ID en Audiobookshelf), sigue la [referencia de configuración de la CLI](/es/stackkits/reference/cli/setup) con un archivo privado de credenciales relativo al espacio de trabajo.
+
+No edites los archivos Compose generados en el host: realiza todos los cambios de configuración mediante `stack-spec.yaml` y el flujo estándar de StackKits.
+
+## Comprobación
+
+Cuando pase la verificación, abre cada servicio activado desde [Node Hub](/es/guides/stackkits/node-hub), inicia sesión, añade o verifica tu biblioteca bajo el montaje de solo lectura, crea una cuenta doméstica no administradora y prueba la reproducción de un archivo propio en un cliente real.
+
+**Alcance de verificación:** consulta [Compatibilidad de entrega de aplicaciones](/es/stackkits/reference/application-delivery-compatibility) y [Compatibilidad de sistemas operativos](/es/stackkits/reference/os-compatibility) para ver el estado actual del lanzamiento. Multimedia independiente figura actualmente como `unverified` a la espera de un nuevo recibo de ciclo de vida; Coolify lista `media` sin copia de seguridad ni restauración, y las ejecuciones automatizadas de ciclo de vida no verifican Emby, Navidrome, Audiobookshelf, reproducción en TV/teléfono ni calidad de transcodificación.
+
+[Referencia de operador de Jellyfin](/es/stackkits/apps/jellyfin) · [Referencia de configuración de la CLI](/es/stackkits/reference/cli/setup) · [Red](/es/guides/stackkits/use-cases/media/architecture/network)
+
+[Tecnología](/es/guides/stackkits/use-cases/media/architecture) · [Multimedia](/es/guides/stackkits/use-cases/media)

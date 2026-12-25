@@ -1,0 +1,32 @@
+---
+title: "Ejecución"
+description: "Topología de contenedores, sondas de salud, límites de memoria y requisitos de perfil de cómputo para las cargas de trabajo de Multimedia."
+sidebarTitle: "Ejecución"
+icon: server
+---
+
+## Componentes
+
+En **Standalone Compose**, cada aplicación de Multimedia se ejecuta como un único contenedor demonio en su propia red Docker interna aislada más la red compartida `stackkit-routing` para que Traefik pueda alcanzar su puerto HTTP interno. Ninguno de los cuatro módulos de Multimedia despliega una base de datos SQL externa ni un contenedor de caché; cada uno guarda su propia base de datos integrada dentro de su volumen persistente de aplicación.
+
+| Servicio | Contenedor y red | Sonda de salud HTTP interna | Reserva / límite de memoria | Notas de arranque y ejecución |
+| --- | --- | --- | --- | --- |
+| **Jellyfin** | `jellyfin` en `jellyfin-internal` | `GET /health` en el puerto `8096` | `512m` / `2g` | La biblioteca en reposo usa poca CPU; la reproducción, los escaneos de biblioteca y la transcodificación por software provocan picos de CPU y memoria. |
+| **Emby** | `emby` en `emby-internal` | `GET /emby/System/Ping` en el puerto `8096` | `512m` / `2g` | Ocupa el mismo puesto principal `media` que Jellyfin. StackKits verifica la salud mediante su sonda HTTP contra `/emby/System/Ping`. |
+| **Navidrome** | `navidrome` en `navidrome-internal` | `GET /ping` en el puerto `4533` | `128m` / `512m` | Servidor residente ligero; escanea etiquetas de audio incrustadas desde `/music`. |
+| **Audiobookshelf** | `audiobookshelf` en `audiobookshelf-internal` | `GET /healthcheck` en el puerto `80` | `128m` / `1g` | Confía en el paquete de CA doméstica mediante `NODE_EXTRA_CA_CERTS` para el descubrimiento OIDC de Pocket ID. |
+
+### Perfiles de cómputo y límites de hardware
+
+- **Perfil Standard o High obligatorio:** los cuatro módulos de Multimedia declaran únicamente los perfiles de cómputo `standard` y `high`. El perfil `low` omite Multimedia porque la indexación de bibliotecas de vídeo y los picos de transcodificación superan el presupuesto del nivel bajo.
+- **Reproducción directa frente a transcodificación:** la memoria medida en reposo de Jellyfin es modesta (~210–230 MiB en un host de 4 núcleos/8 GB), pero las reproducciones simultáneas o la transcodificación de vídeo por software elevan rápidamente la carga de CPU y llenan el volumen `/cache` de Jellyfin.
+- **Sin configuración automática de GPU:** la configuración de propietario de StackKits no detecta GPU del host ni configura la transcodificación por hardware. Prueba primero **Direct Play** en tus clientes; configura la aceleración por hardware por separado solo si tu host y la app elegida la admiten.
+- **Adecuación de host dedicado:** el almacenamiento multimedia y la transcodificación requieren un servidor bajo tu control (Basement Kit o Cloud Kit con almacenamiento adjunto); Multimedia no es apto para alojamiento serverless gestionado.
+
+## Comprobación
+
+Comprueba la salud de los contenedores en ejecución y las rutas HTTP con el [comando de estado de servicios](/es/stackkits/reference/cli/status). Tras reiniciar el host o el contenedor, reproduce un vídeo o una pista de audio en un cliente real y confirma que se conserva tu posición de reanudación. Si el contenedor está sano pero un archivo va a tirones, revisa la CPU del host, el espacio libre en `/cache` y si el cliente está transcodificando en lugar de usar Direct Play.
+
+[Estado de los servicios](/es/stackkits/reference/cli/status) · [Referencia de Jellyfin](/es/stackkits/apps/jellyfin)
+
+[Tecnología](/es/guides/stackkits/use-cases/media/architecture) · [Multimedia](/es/guides/stackkits/use-cases/media)

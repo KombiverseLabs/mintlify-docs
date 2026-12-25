@@ -1,0 +1,53 @@
+---
+title: "Requisitos de DNS y servidor"
+description: "Decide si conservar tu proveedor de correo actual o asumir un nodo Cloud dedicado, registros DNS, DNS inverso y repetidor saliente para Stalwart."
+sidebarTitle: "DNS"
+icon: globe
+keywords: ["DNS", "MX", "SPF", "DKIM", "DMARC", "PTR", "DNS inverso", "puerto 25", "smarthost", "repetidor", "nodo Cloud"]
+---
+
+Mantener tu proveedor de correo existente con [Roundcube](/es/guides/stackkits/use-cases/mail/roundcube) **no requiere cambios de DNS, ni IPv4 pública fija, ni puertos de correo abiertos**. Todo lo que sigue se aplica únicamente si eliges por separado la carga opcional `mail-server` con [Stalwart](/es/guides/stackkits/use-cases/mail/stalwart).
+
+## Compara las dos decisiones
+
+| Pregunta | Conservar proveedor actual (`mail` / Roundcube) | Operar servidor propio (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| ¿Dónde se ejecuta? | Basement Kit en casa o nodo Cloud | Solo nodo Cloud dedicado; los nodos domésticos son rechazados |
+| ¿Compartido con otras apps? | Sí, junto con otras cargas del kit | No; `mail-server` requiere un nodo exclusivo (los servicios de plataforma permanecen) |
+| ¿Hacen falta cambios DNS o MX? | Ninguno; StackKits no toca nada en DNS | Tú publicas A, MX, SPF, DKIM, DMARC y SRV opcional en tu proveedor DNS |
+| Requisitos del proveedor del servidor | Acceso saliente normal a internet para IMAP/SMTP | IPv4 pública fija (sin solo IPv6), registro PTR coincidente, TCP 25, 465, 587, 993, 4190, 443 abiertos |
+| Reputación de entrega saliente | Gestionada por tu proveedor externo de correo | SMTP directo en el puerto 25 (si está abierto) o tu propio repetidor TLS verificado |
+| ¿Quién guarda el correo autoritativo? | Tu proveedor externo | El volumen RocksDB `stalwart-data` de Stalwart en el nodo dedicado |
+
+## Requisitos de proveedor para Stalwart
+
+Antes de activar `mail-server`, confirma estos cuatro datos con el proveedor del servidor:
+
+1. **Nodo Cloud dedicado, nunca un kit doméstico.** Los kits domésticos publican rutas salientes a través de una malla de acceso externa, por lo que un servidor en casa no puede actuar como host MX entrante directo en su propia IPv4 pública fija y carece de paso TLS-ALPN-01 en el router.
+2. **Dirección IPv4 pública fija.** La configuración rechaza un nombre de host de correo sin registro `A` IPv4 público, ya que los hosts solo IPv6 pierden mensajes de remitentes solo IPv4.
+3. **Control del DNS inverso (PTR).** Tu proveedor de VPS o nube debe permitirte apuntar el registro PTR de la IPv4 del nodo a `mail-server.<domain>`. En nodos de correo IONOS Cloud gestionados por kombify, Homelab aprovisiona automáticamente la IPv4 reservada, el registro PTR mediante la API de registros inversos de IONOS DNS y las reglas del cortafuegos de red.
+4. **Política de puerto 25 saliente.** Muchos proveedores cloud bloquean el puerto 25 saliente en nodos nuevos hasta que solicitas una excepción, y la habilitación del puerto 25 saliente en nodos gestionados IONOS Cloud sigue requiriendo confirmación en vivo. Si el puerto 25 sigue bloqueado, configura un **repetidor saliente TLS (smarthost)** en el puerto 587 (`starttls`) o 465 (`ssl`). Stalwart exige certificados TLS verificados en repetidores sin alternativa en texto plano.
+
+## Registros DNS que publicas tú mismo
+
+StackKits **nunca edita tu zona DNS**. La acción de configuración de dominio aprobada por el propietario imprime los registros exactos para tu dominio para que puedas revisarlos y publicarlos en orden:
+
+| Registro | Dónde lo configuras | Finalidad |
+| --- | --- | --- |
+| `A` (`mail-server.<domain>`) | Proveedor DNS (primero, antes de configurar) | Asigna el host de correo a la IPv4 pública fija del nodo para que la configuración y Let’s Encrypt TLS-ALPN-01 funcionen |
+| `PTR` (IPv4 fija del nodo) | Proveedor de servidor / VPS | Asigna la IPv4 de vuelta a `mail-server.<domain>` para que los servidores receptores acepten tu correo |
+| `MX` (`<domain>`) | Proveedor DNS (tras comprobar buzón y certificado) | Enruta el correo entrante del dominio hacia `mail-server.<domain>` |
+| `SPF` (`TXT` en dominio y host de correo) | Proveedor DNS | Lista los emisores autorizados; incluye el mecanismo SPF de tu proveedor de repetidor si envías vía smarthost |
+| `DKIM` (`TXT` por selector impreso) | Proveedor DNS | Publica las claves de firma Ed25519 y RSA generadas por Stalwart |
+| `DMARC` (`TXT` en `_dmarc.<domain>`) | Proveedor DNS | Indica a los receptores cómo verificar la alineación y tratar el correo fallido |
+| `SRV` (IMAPS, submission, submissions) | Proveedor DNS (opcional) | Ayuda a las apps de correo a descubrir automáticamente los puertos cifrados |
+
+## Orden seguro de transición
+
+No apuntes el registro `MX` de un dominio activo hacia Stalwart hasta que:
+
+1. El registro `A`, el DNS inverso (`PTR`), `SPF`, `DKIM` y `DMARC` estén activos.
+2. Stalwart informe de un certificado Let’s Encrypt de confianza en `mail-server.<domain>`.
+3. Hayas probado una [copia de seguridad de Kopia](/es/guides/stackkits/use-cases/mail/architecture/storage) de `stalwart-data` y verificado un mensaje manual de prueba en ambos sentidos primero en un dominio desechable o de pruebas.
+
+[Guía de Stalwart](/es/guides/stackkits/use-cases/mail/stalwart#st-dns) · [Detalles de red](/es/guides/stackkits/use-cases/mail/architecture/network) · [Resumen de Correo](/es/guides/stackkits/use-cases/mail)

@@ -1,0 +1,51 @@
+---
+title: "Aplicaciones"
+description: "Compara Open WebUI, AnythingLLM, Ollama y los complementos opcionales de host declarados para IA personal en StackKits."
+sidebarTitle: "Aplicaciones"
+icon: cubes
+---
+
+<div className="uc not-prose">
+<div className="pt-choices">
+<a href="/es/guides/stackkits/use-cases/personal-ai/open-webui"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg><span><strong>Open WebUI</strong><small>Chat predeterminado (<code>private-ai</code>)</small></span></a>
+<a href="/es/guides/stackkits/use-cases/personal-ai/anythingllm"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20 M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></svg><span><strong>AnythingLLM</strong><small>Alternativa (<code>anythingllm</code>)</small></span></a>
+<a href="/es/guides/stackkits/use-cases/personal-ai/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>Ollama</strong><small>Motor local compartido de modelos</small></span></a>
+</div>
+</div>
+
+## Componentes
+
+Activar la carga de trabajo `ai` selecciona **`private-ai` (Open WebUI + Ollama)** de forma predeterminada. Puedes elegir en su lugar **`anythingllm` (AnythingLLM + Ollama)** en la misma ruta `ai.<domain>`. Ambas alternativas figuran como `available, not yet lifecycle-verified` en Standalone Compose ([tabla de compatibilidad](/es/stackkits/reference/application-delivery-compatibility)).
+
+| Aplicación | Selección y módulo | Volumen de datos | Puntos fuertes y límites clave |
+| --- | --- | --- | --- |
+| **Open WebUI** (`v0.11.3`) | Predeterminado `ai=private-ai` (`stackkits-private-ai-runtime`) | `open-webui-data` (`/app/backend/data`) | Interfaz de chat pensada para el navegador; registro público desactivado; modo sin conexión activado; admite el `kombify-ai-connector` saliente opcional y los complementos `ai-documents` (Tika/Docling). |
+| **AnythingLLM** (`1.16.2`) | Alternativa `ai=anythingllm` (`stackkits-anythingllm-runtime`) | `anythingllm-storage` (`/app/server/storage`) | Chat basado en espacios de trabajo con análisis integrado de documentos y RAG en LanceDB; modo de contraseña de usuario único; telemetría desactivada; no usa `ai-documents` ni `ai-connect`. |
+| **Ollama** (`0.34.0`) | Motor de inferencia compartido dentro de ambas alternativas de `ai` | `ollama-models` (`/root/.ollama`, excluido de copias) | Ejecuta modelos localmente en CPU o GPU NVIDIA/AMD experimentales; solo puerto interno `11434`; salida de red para descargas explícitas de modelos. |
+
+### Complementos opcionales de host
+
+Cada complemento siguiente se ejecuta en tu propio host solo tras seleccionarlo explícitamente. Ninguno expone servicios internos de IA de kombify ni concede acceso a proveedores alojados. Revisa credenciales, hardware y permisos en el [catálogo de aplicaciones publicado](/es/stackkits/reference/application-catalog#ia-privada) antes de activar cualquier complemento.
+
+| Complemento | Elección y módulo | Función y alcance | Ruta y límites |
+| --- | --- | --- | --- |
+| `ai-search` | **SearXNG** (`stackkits-searxng-runtime`) | Metabuscador privado para Open WebUI / AnythingLLM | Interno por defecto (sin ruta inicial, `:8080`); envía consultas de búsqueda al exterior cuando se invoca. |
+| `ai-documents` | **Apache Tika** (`stackkits-tika-runtime`, predeterminado) o **Docling** (`stackkits-docling-runtime`) | Extracción de texto de documentos (Tika, sin OCR) o conversión de diseño/tablas/OCR (Docling, hasta 6 GiB de RAM) | Interno por defecto (sin ruta inicial); se combina solo con Open WebUI (AnythingLLM analiza documentos por sí mismo). |
+| `ai-vectors` | **Qdrant** (`stackkits-qdrant-runtime`) | Almacén vectorial externo persistente (`qdrant-storage`, con copia de seguridad) para Open WebUI o AnythingLLM | Interno por defecto (sin ruta inicial, `:6333`), protegido por `api-key` bajo custodia; sin salida al exterior. |
+| `ai-gateway` | **LiteLLM** (`stackkits-litellm-runtime`) | Enrutador compatible con OpenAI para modelos locales de Ollama, protegido por clave maestra bajo custodia | Enrutado (`:4000`, solo local/remote-private); sin BD, interfaz de admin desactivada, sin salida al exterior. |
+| `ai-image-video` | **ComfyUI** (`stackkits-comfyui-runtime`) | Ejecuta flujos en CPU, GPU NVIDIA o proveedor externo opcional. El límite de memoria del contenedor es de 28 GiB. | Enrutado (`:8188`); nodos personalizados y nodos de API externa desactivados por defecto; los nodos de API externa requieren activación explícita y cuenta propia en Comfy.org. |
+| `ai-assistant` | **Hermes Agent** (`stackkits-hermes-runtime`) | Asistente personal en Ollama local con memoria persistente y habilidades otorgadas por el propietario | Enrutado (`:9119`, panel privado tras el inicio de sesión del kit); revisa explícitamente los permisos de herramientas. |
+| `ai-harness` | **OpenHands** (`stackkits-openhands-runtime`) | Agente de programación/tareas sobre Ollama local en un contenedor aislado con gVisor | Enrutado (`:8000`); sin socket Docker del host; hasta 6 GiB de RAM. |
+| `ai-control-plane` | **Paperclip** (`stackkits-paperclip-runtime`) | Plano de control de agentes (tareas, aprobaciones, presupuestos) con PostgreSQL 17 bajo gVisor | Enrutado (`:3100`); sin socket Docker del host, sin salida al exterior, inicio de sesión independiente. |
+
+### Excluido de las opciones de servidor disponibles
+
+La entrada opcional de servidor **`ai-speech` (kombify SpeechKit)** (`stackkits-speechkit-runtime`) está respaldada por una imagen provisional no publicada (`v0.0.0-placeholder`) y queda excluida de las opciones de servidor disponibles aunque exista su contrato de módulo. Los [clientes de SpeechKit](/es/speechkit/overview) publicados por separado no se ven afectados.
+
+## Comprobación
+
+Antes de cambiar entre `private-ai` y `anythingllm`, exporta cualquier chat o documento que quieras conservar. Cambiar la alternativa de chat mantiene intacto `ollama-models`, pero nunca migra conversaciones ni espacios de trabajo entre Open WebUI y AnythingLLM.
+
+[Catálogo de casos de uso](/es/stackkits/reference/use-case-catalog) · [Catálogo de aplicaciones](/es/stackkits/reference/application-catalog#ia-privada) · [Compatibilidad de aplicaciones](/es/stackkits/reference/application-delivery-compatibility)
+
+[Tecnología](/es/guides/stackkits/use-cases/personal-ai/architecture) · [IA personal](/es/guides/stackkits/use-cases/personal-ai)

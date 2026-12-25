@@ -1,0 +1,51 @@
+---
+title: "Almacenamiento"
+description: "Consulta qué volúmenes de Desarrollo cubren las instantáneas de Kopia y cómo practicar la restauración de un repositorio."
+sidebarTitle: "Almacenamiento"
+icon: database
+---
+
+
+## Componentes
+
+Un clon Git en tu portátil conserva el historial de commits, pero deja fuera incidencias, pull requests, cuentas de usuario, ajustes del repositorio y objetos Git LFS no descargados. En **Standalone Compose**, StackKits detiene el único escritor SQLite (`quiesce-stop`) antes de crear una instantánea de Kopia para que los metadatos de la base de datos y los archivos del repositorio sean coherentes.
+
+### Cobertura y exclusiones de volúmenes
+
+| Carga de trabajo / complemento | Volumen (montaje en contenedor) | Clase de copia | Cobertura | Notas |
+| --- | --- | --- | --- | --- |
+| **Gitea** (`dev`) | `gitea/data` (`/var/lib/gitea`) | `user-content` | **Incluido** (quiesce-stop) | Base de datos SQLite, repositorios Git, objetos LFS y adjuntos. |
+| **Gitea** (`dev`) | `gitea/config` (`/etc/gitea`) | `config` | **Incluido** (quiesce-stop) | `app.ini` y claves/configuración persistentes de la aplicación. Debe capturarse y restaurarse junto con `gitea/data`. |
+| **Forgejo** (`dev`) | `forgejo/data` (`/var/lib/gitea`) | `user-content` | **Incluido** (quiesce-stop) | Base de datos SQLite, repositorios Git, objetos LFS y `app.ini` (`custom/conf`) en un único volumen. |
+| **Workbench host** (`dev-workbench`) | `state` (`/var/lib/workbench-host`) | Persistente | **Incluido** (quiesce-stop) | Espacio de trabajo y estado de ejecución del complemento experimental opcional. |
+| **Workbench host** (`dev-workbench`) | `archive-cache` (`/var/cache/workbench-host`) | Caché | **Excluido** | Solo caché desechable. |
+
+### Reglas clave de almacenamiento
+
+- **Captura juntos los dos volúmenes de Gitea:** Una copia en vivo del archivo SQLite por sí sola no es un punto de recuperación válido. Tanto `gitea/data` como `gitea/config` deben capturarse y activarse juntos con las escrituras detenidas.
+- **Sin mezclar disposiciones distintas:** Las estructuras de Gitea sin root y con root difieren, y los volúmenes de Gitea y Forgejo no son intercambiables cambiando la imagen del contenedor.
+- **Retirar una carga de trabajo conserva los volúmenes de forma predeterminada:** Eliminar `dev` deja en disco los volúmenes persistentes de datos salvo que los borres explícitamente.
+
+## Comprobación
+
+Comprueba la disponibilidad del repositorio y los volúmenes cubiertos mediante la [referencia de estado de copias de seguridad](/es/stackkits/reference/cli/backup#stackkit-backup-status). Si Kopia aún no está configurado, empieza por [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore).
+
+- Confirma que `data.ready` es `true` y resuelve cualquier aviso antes de confiar en una programación.
+- En `data.coverage`, verifica que aparecen **ambos** `gitea/data` y `gitea/config` para Gitea —o `forgejo/data` para Forgejo— y que tu repositorio de Kopia vive **fuera** del host que guarda los datos primarios.
+
+<span id="recovery"></span>
+
+## Recuperación
+
+Practica la recuperación en un **kit de pruebas independiente** con datos desechables, nunca en tu servidor activo. Sigue [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore):
+
+1. En el kit de pruebas, crea un repositorio privado desechable llamado `restore-test`, sube un commit y abre una incidencia de prueba (para probar tanto blobs de Git como metadatos SQLite). Guarda un clon espejo independiente fuera del kit.
+2. Toma una instantánea nueva de Kopia, cierra después la incidencia de prueba y sube un segundo commit ficticio. Confirma que esos cambios nuevos aparecen en vivo.
+3. **Prepara** primero la restauración para verificar la extracción: el segundo commit y la incidencia cerrada deben seguir viéndose en vivo mientras esté en preparación.
+4. **Activa** la restauración preparada solo en el kit de pruebas (la activación sustituye todos los volúmenes cubiertos en ese kit, incluidas otras aplicaciones). Tras la activación, vuelve a iniciar sesión, confirma que la incidencia de prueba vuelve a estar abierta, clona `restore-test` de nuevo por HTTPS y compara el commit y el contenido de los archivos con tu copia independiente.
+
+**Alcance de la verificación:** Las ejecuciones automatizadas de ciclo de vida en [Compatibilidad de entrega de aplicaciones](/es/stackkits/reference/application-delivery-compatibility) todavía no cubren la restauración de `dev` (`not tested`). Un simulacro demuestra la recuperación únicamente para el kit, la versión y la instantánea exactos que probaste.
+
+[Comprobación de copias de seguridad de Gitea](/es/guides/stackkits/use-cases/development/gitea#gt-backup) · [Comprobación de copias de seguridad de Forgejo](/es/guides/stackkits/use-cases/development/forgejo#fj-backup) · [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore)
+
+[Tecnología](/es/guides/stackkits/use-cases/development/architecture) · [Desarrollo](/es/guides/stackkits/use-cases/development)

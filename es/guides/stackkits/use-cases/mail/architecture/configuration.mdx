@@ -1,0 +1,34 @@
+---
+title: "Configuración"
+description: "Activa mail o mail-server de forma independiente en tu StackSpec, materializa secretos en custodia y ejecuta la configuración aprobada por el propietario sin guardar contraseñas."
+sidebarTitle: "Configuración"
+icon: sliders
+---
+
+## Componentes
+
+Activar Correo ocurre en dos etapas diferenciadas: primero seleccionas la carga de trabajo (`mail`, `mail-server` o ambas) en tu [StackSpec](/es/guides/stackkits/configure-stack-spec) y [revisas el plan generado](/es/guides/stackkits/review-plan-and-apply); después ejecutas la acción de configuración aprobada por el propietario para esa carga usando un archivo privado de credenciales legible solo por el propietario.
+
+| Fase | Correo privado (`mail` / Roundcube) | Servidor de correo propio (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| Carga en StackSpec | `mail` (alternativa predeterminada `roundcube`) | `mail-server` (alternativa predeterminada `stalwart`; solo Cloud Kit) |
+| Ranura de secreto en custodia | `session-key` (deriva en ejecución la clave de cifrado de sesión de 24 caracteres de Roundcube) | `admin-password` (administrador de recuperación para arranque inicial y API admin JMAP) |
+| Entrada privada de configuración del propietario | Host y puerto IMAP y SMTP, modo de seguridad `ssl` o `starttls`, usuario y contraseña del buzón | Dominio, parte local del primer buzón, contraseña del buzón (12+ caracteres), repetidor TLS opcional (host, puerto, `starttls` o `ssl`, usuario, contraseña), `requestCertificate: false` opcional |
+| Qué guarda la configuración | Solo las URI de servidores IMAP/SMTP en `roundcube-mailbox` — **nunca la contraseña** | Dominio, claves DKIM Ed25519 y RSA, primer buzón y repetidor enmascarado dentro de Stalwart; StackKits nunca registra ni guarda contraseñas |
+| Qué verifica la configuración | Inicia sesión mediante el propio formulario de acceso de Roundcube y cierra sesión; restaura los servidores anteriores si falla | Verifica localmente el inicio IMAPS en `993` y `EHLO`/`STARTTLS`/`AUTH` en `587`, imprime todos los registros DNS y solicita certificado Let’s Encrypt TLS-ALPN-01 |
+| Correos enviados durante la configuración | **Ninguno** | **Ninguno** |
+
+### Reglas importantes de configuración
+
+- **Seguridad TLS explícita en puertos no estándar:** La configuración de Roundcube asigna modo TLS predeterminado solo en puertos registrados (IMAP `993` `ssl`, `143` `starttls`; SMTP `465` `ssl`, `587` `starttls`) y exige una elección explícita `"ssl"` o `"starttls"` en cualquier otro puerto.
+- **Sin campo libre de servidor en la página de acceso:** Hasta que la configuración del propietario escribe el archivo de servidores de buzón, Roundcube rechaza todos los inicios de sesión e informa al visitante en lugar de permitir apuntar el contenedor de correo web a servidores arbitrarios.
+- **Reejecuciones seguras y cambios de repetidor:** Reejecutar la configuración de Roundcube sustituye de forma atómica los servidores IMAP/SMTP guardados. Reejecutar la configuración de Stalwart es idempotente: reutiliza y vuelve a verificar dominios y buzones existentes sin cambiar contraseñas y aplica cambios de repetidor sin reiniciar.
+- **Ajustes del catálogo frente a estado ejecutable:** El catálogo registra ajustes resumen (`hosting`, `mail-domain`) para la intención de planificación, mientras que el despliegue ejecutable se controla seleccionando las cargas `mail` y/o `mail-server` y ejecutando sus respectivas acciones de configuración documentadas en la [referencia de setup de la CLI](/es/stackkits/reference/cli/setup).
+
+## Comprobación
+
+Inspecciona el plan generado antes de aplicarlo para confirmar la carga esperada (`mail` frente a `mail-server`), el nodo de destino (nodo Cloud exclusivo para `mail-server`), las ranuras de secretos en custodia y los puertos publicados. Cuando termine la configuración aprobada por el propietario, confirma que la salida indica acceso verificado (y registros DNS impresos para Stalwart) sin enviar ningún correo real.
+
+[Configurar StackSpec](/es/guides/stackkits/configure-stack-spec) · [Revisar plan y aplicar](/es/guides/stackkits/review-plan-and-apply) · [Referencia de setup CLI](/es/stackkits/reference/cli/setup)
+
+[Tecnología](/es/guides/stackkits/use-cases/mail/architecture) · [Correo](/es/guides/stackkits/use-cases/mail)

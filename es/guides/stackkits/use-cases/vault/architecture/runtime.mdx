@@ -1,0 +1,38 @@
+---
+title: "Ejecución"
+description: "Dimensiona el host y comprende los contenedores, el orden de arranque y las comprobaciones de estado detrás de Vaultwarden y Passbolt CE."
+sidebarTitle: "Ejecución"
+icon: server
+---
+
+## Componentes
+
+En **Standalone Compose**, **Vaultwarden** se ejecuta como un único contenedor siempre activo con una base de datos SQLite integrada dentro de `/data`. **Passbolt CE** ejecuta dos contenedores: `passbolt-mariadb` arranca primero en `passbolt-internal`, y `passbolt` espera a MariaDB en el puerto `3306` antes de servir HTTP en el puerto `8080`.
+
+![Comparación de ejecución: Vaultwarden se ejecuta como un único contenedor detrás de Traefik en el puerto 80 con comprobación de estado /alive y un volumen en /data; Passbolt CE ejecuta passbolt-mariadb en el puerto 3306 antes de passbolt en el puerto 8080 con tres volúmenes persistentes.](/images/guides/vault/vault-runtime-compare.svg)
+
+- **Vaultwarden (`vaultwarden:1.37.2`):** Depende de Traefik (L2) para el enrutamiento. Escucha internamente en el puerto HTTP `80`, comprueba disponibilidad mediante `GET /alive`, reserva `64m` de RAM con un límite de `512m` y persiste todo en `vaultwarden-data` (`/data`).
+- **Passbolt CE (`passbolt:5.16.0-1-ce-non-root` + `mariadb:11.8`):** `passbolt-mariadb` se inicializa primero (comprobación `healthcheck.sh --connect --innodb_initialized`, reserva de `256m` / límite de `1g`) antes de arrancar `passbolt` (`wait-for.sh` sobre `passbolt-mariadb:3306`, comprobación HTTP `/healthcheck/status.json` en el puerto `8080`, reserva de `256m` / límite de `1g`) con tres volúmenes (`passbolt-gpg`, `passbolt-jwt`, `passbolt-mariadb-database`).
+
+| Servicio | Durante el uso normal | Qué comprobar si falla |
+| --- | --- | --- |
+| `vaultwarden` | Sirve la bóveda web, la API de clientes Bitwarden y la sincronización TOTP usando SQLite en `/data` | Comprueba el estado de `GET /alive`, los registros del contenedor, el montaje `vaultwarden-data` y el espacio libre en disco antes de reiniciar. |
+| `passbolt-mariadb` | Almacena recursos cifrados de Passbolt, usuarios y permisos | Verifica la salud de InnoDB y el espacio libre en `passbolt-mariadb-database` antes de depurar `passbolt`. |
+| `passbolt` | Sirve la aplicación web y la API de Passbolt detrás de Traefik | Confirma que `passbolt-mariadb` está sano y revisa los volúmenes `passbolt-gpg` y `passbolt-jwt`. |
+
+### Dimensionamiento y perfiles de cómputo
+
+| Selección | Host mínimo | Perfiles de cómputo | Memoria del contenedor | Notas |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | 2 núcleos, 2 GB de RAM, 10 GB de disco | `low`, `standard`, `high` | 64 MiB reservados, límite de 512 MiB | Mismas funciones de bóveda en los tres perfiles; la memoria medida en reposo en ejecuciones estándar es inferior a 30 MiB. |
+| **Passbolt CE** | 2 núcleos, 4 GB de RAM, 20 GB de disco | `standard`, `high` | 256 MiB–1 GiB por contenedor (2 contenedores) | Requiere MariaDB junto al servicio web; no se ofrece en el perfil `low`. |
+
+Los mínimos de disco cubren la base de la plataforma. Presupuesta aparte el espacio para archivos adjuntos (si los miembros del hogar adjuntan documentos a entradas de la bóveda) y la retención de copias de seguridad de Kopia.
+
+## Comprobación
+
+Ejecuta `stackkit status --json` en el espacio de trabajo del kit y confirma que el servicio Vault informa estado saludable. Tras un reinicio del host o del contenedor, inicia sesión en la bóveda web, desbloquéala con tu contraseña maestra y abre una entrada de prueba existente. Una respuesta verde en `/alive` demuestra que el proceso del servidor está activo, no que el descifrado ni la sincronización del cliente hayan funcionado.
+
+[Estado de servicios](/es/stackkits/reference/cli/status) · [Referencia de Vaultwarden](/es/stackkits/apps/vaultwarden)
+
+[Tecnología](/es/guides/stackkits/use-cases/vault/architecture) · [Bóveda](/es/guides/stackkits/use-cases/vault)

@@ -1,0 +1,34 @@
+---
+title: "Almacenamiento"
+description: "Consulta qué volúmenes de IA personal guardan chats y espacios de trabajo, por qué los pesos de modelos de Ollama quedan excluidos de las copias y qué recuperación sigue sin verificar."
+sidebarTitle: "Almacenamiento"
+icon: database
+---
+
+## Componentes
+
+IA personal separa el estado creado por el usuario de los pesos descargables de modelos, que son voluminosos, para que las instantáneas de copia de seguridad sean compactas y cambiar de app de chat conserve los modelos descargados.
+
+| Volumen | Ruta de montaje | Contiene | Política de copias de seguridad |
+| --- | --- | --- | --- |
+| `open-webui-data` (`private-ai`) | `/app/backend/data` | Base de datos SQLite de Open WebUI (`webui.db` + WAL), `uploads/`, `vector_db/` y `cache/` | **Fuente declarada de copia de seguridad** (la restauración completa de IA sigue sin verificar) |
+| `anythingllm-storage` (`anythingllm`) | `/app/server/storage` | Espacios de trabajo de AnythingLLM, documentos subidos, vectores LanceDB y ajustes `.env` vinculados | **Fuente declarada de copia de seguridad** (la restauración completa de IA sigue sin verificar) |
+| `ollama-models` (compartido) | `/root/.ollama` | Pesos y manifiestos descargados de modelos Ollama | **Excluido de copias de seguridad**; sobrevive al reemplazo de contenedores y a la restauración del volumen de chat |
+| `qdrant-storage` (solo si se añade `ai-vectors`) | `/qdrant/storage` | Colecciones vectoriales de Qdrant | **Fuente declarada de copia de seguridad** (solo cuando el complemento Qdrant está activado) |
+
+### Límites de recuperación
+
+- **La persistencia del contenedor no equivale a recuperación de copia de seguridad.** Los chats y modelos sobreviven a la recreación normal de contenedores, pero un fallo del disco del host o un borrado accidental del volumen destruye los datos sin respaldo.
+- **El estado automatizado de ciclo de vida está pendiente.** En la versión actual, IA personal figura como `available, not yet lifecycle-verified` ([tabla de compatibilidad](/es/stackkits/reference/application-delivery-compatibility)). Ninguna ejecución automatizada certifica aún la copia de seguridad y restauración de principio a fin.
+- **Cómo gestionan SQLite las instantáneas y las exportaciones de emergencia:** Las instantáneas coordinadas detienen la app de chat y Ollama mientras capturan el volumen de chat, y la activación de restauración sustituye únicamente el volumen de chat sin tocar `ollama-models`. Para exportaciones manuales de emergencia, detén primero la carga `ai` para que la base de datos SQLite y su WAL se copien en reposo (el subárbol regenerable `cache/` se omite en la exportación de emergencia).
+- **Prevé volver a descargar los modelos.** Guarda anotados aparte la etiqueta y el resumen (digest) exactos del modelo. Si se pierde el disco del host, deberás volver a descargar los pesos desde el origen, y su disponibilidad depende del registro externo.
+
+## Comprobación
+
+1. Conserva una copia de cualquier indicación, borrador o documento subido importante fuera de tu contenedor de IA hasta haber verificado una copia de seguridad y restauración fuera del host en una instalación de pruebas.
+2. Comprueba tu configuración de copias de seguridad y el estado del repositorio fuera del host con [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore) y la [referencia CLI de copias](/es/stackkits/reference/cli/backup).
+3. Anota la etiqueta y el resumen de cada modelo de Ollama del que dependas.
+
+[Qué persiste y dónde](/es/guides/stackkits/use-cases/personal-ai#qué-persiste-y-dónde) · [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore) · [Mantenimiento](/es/guides/stackkits/use-cases/personal-ai/architecture/maintenance)
+
+[Tecnología](/es/guides/stackkits/use-cases/personal-ai/architecture) · [IA personal](/es/guides/stackkits/use-cases/personal-ai)

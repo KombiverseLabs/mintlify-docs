@@ -1,0 +1,58 @@
+---
+title: "Almacenamiento"
+description: "Consulta qué volúmenes de Multimedia cubren las instantáneas de Kopia, por qué los archivos multimedia originales permanecen en solo lectura y excluidos, y cómo practicar la recuperación."
+sidebarTitle: "Almacenamiento"
+icon: database
+---
+
+![Límite de custodia de almacenamiento y copias de seguridad de Multimedia: los volúmenes de estado de aplicación (/config, /data, /metadata) están cubiertos por instantáneas de Kopia, /cache de Jellyfin es desechable y queda excluido, y las bibliotecas multimedia bajo custodia del propietario (/media, /music, /audiobooks) se montan en solo lectura y quedan excluidas de las copias de seguridad de StackKits.](/images/guides/media/media-storage.svg)
+
+## Componentes
+
+Multimedia separa el **estado de la aplicación** de los **bytes multimedia**. Una instantánea de Kopia conserva tus cuentas, definiciones de bibliotecas, listas de reproducción, marcadores y progreso de reproducción, pero **nunca hace copia de seguridad de tus películas, música ni audiolibros**.
+
+### Cobertura de volúmenes y exclusiones
+
+| Aplicación | Volumen (montaje en contenedor) | Cobertura de copia | Modo de montaje | Qué contiene |
+| --- | --- | --- | --- | --- |
+| **Jellyfin** | `jellyfin-config` (`/config`) | **Incluido** (gancho quiesce-stop) | Lectura y escritura | Cuentas, metadatos de biblioteca, historial de visualización/reanudación y configuración del complemento SSO |
+| **Jellyfin** | `jellyfin-cache` (`/cache`) | **Excluido** (caché) | Lectura y escritura | Segmentos de transcodificación desechables y miniaturas temporales |
+| **Jellyfin** | `storage.mediaRoot` o `jellyfin-library` (`/media`) | **Excluido** (custodia del propietario) | **Solo lectura (`:ro`)** | Películas, series y vídeos caseros: conserva una copia independiente fuera del host |
+| **Emby** | `emby-config` (`/config`) | **Incluido** (gancho quiesce-stop) | Lectura y escritura | Cuentas, ajustes de biblioteca e historial de visualización |
+| **Emby** | `storage.mediaRoot` o `emby-library` (`/media`) | **Excluido** (custodia del propietario) | **Solo lectura (`:ro`)** | Películas, series y vídeos caseros: conserva una copia independiente fuera del host |
+| **Navidrome** | `navidrome-data` (`/data`) | **Incluido** (gancho quiesce-stop) | Lectura y escritura | Base de datos SQLite, usuarios, pistas favoritas y listas de reproducción |
+| **Navidrome** | `storage.mediaRoot` o `navidrome-library` (`/music`) | **Excluido** (custodia del propietario) | **Solo lectura (`:ro`)** | Archivos de música: conserva una copia independiente fuera del host |
+| **Audiobookshelf** | `audiobookshelf-config` (`/config`) | **Incluido** (gancho quiesce-stop) | Lectura y escritura | Usuarios, progreso de escucha, marcadores y configuración OIDC |
+| **Audiobookshelf** | `audiobookshelf-metadata` (`/metadata`) | **Incluido** (gancho quiesce-stop) | Lectura y escritura | Carátulas, cachés de capítulos y metadatos procesados de libros |
+| **Audiobookshelf** | `storage.mediaRoot` o `audiobookshelf-library` (`/audiobooks`) | **Excluido** (custodia del propietario) | **Solo lectura (`:ro`)** | Archivos de audiolibros y podcasts: conserva una copia independiente fuera del host |
+
+### Reglas clave de custodia
+
+- **Un directorio de host ausente falla de forma cerrada:** si defines `storage.mediaRoot`, ese directorio absoluto debe existir ya y ser legible en el host Docker de destino. StackKits nunca crea un directorio vacío ni modifica permisos del host.
+- **Eliminar una carga de trabajo conserva los volúmenes por defecto:** eliminar una carga de trabajo de Multimedia deja sus volúmenes persistentes en disco salvo que los borres explícitamente, y nunca toca un directorio del host montado por el propietario.
+- **Diferencias entre adaptadores:** en Coolify, [Compatibilidad de entrega de aplicaciones](/es/stackkits/reference/application-delivery-compatibility) lista `media` sin copia de seguridad ni restauración. Usa **Standalone Compose** si dependes de las copias de seguridad de módulos con Kopia de StackKits.
+
+## Comprobación
+
+Comprueba la disponibilidad del repositorio y los volúmenes cubiertos usando la [referencia de estado de copias de seguridad](/es/stackkits/reference/cli/backup#stackkit-backup-status). Si Kopia aún no está configurado, empieza por [Copias de seguridad y restauración](/es/guides/stackkits/back-up-and-restore).
+
+- Confirma que `data.ready` sea `true` y resuelve cualquier advertencia antes de confiar en una programación.
+- En `data.coverage`, confirma que aparece el volumen de estado de cada app activada (`jellyfin-config` o `emby-config`, `navidrome-data` y tanto `audiobookshelf-config` como `audiobookshelf-metadata`).
+- Confirma que tu repositorio Kopia reside **fuera** del host que aloja los datos principales, y verifica por separado que tu copia de seguridad independiente de `/media`, `/music` y `/audiobooks` está actualizada y es legible.
+
+<span id="recovery"></span>
+
+## Recuperación
+
+Practica la recuperación en un **kit de pruebas independiente** con archivos de muestra desechables —nunca en tu servidor doméstico en producción. Sigue [Copias de seguridad y restauración](/es/guides/stackkits/back-up-and-restore):
+
+1. En el kit de pruebas, añade un vídeo de prueba inofensivo (o una pista de audio), crea una lista de reproducción o un marcador de prueba y verifica la reproducción. Conserva una copia independiente del archivo multimedia fuera del kit.
+2. Toma una instantánea nueva de Kopia, luego renombra la lista de reproducción o borra el marcador de prueba en la app y confirma que el cambio aparece en vivo.
+3. **Prepara en ensayo** primero la restauración para verificar la extracción: el estado modificado debe seguir en vivo mientras está en ensayo.
+4. **Activa** la restauración en ensayo solo en el kit de pruebas (la activación sustituye todos los volúmenes cubiertos de ese kit, incluidas otras apps). Tras la activación, inicia sesión de nuevo, confirma que ha vuelto la lista de reproducción o marcador original y verifica que el archivo multimedia sigue reproduciéndose desde su montaje de solo lectura.
+
+**Alcance de verificación:** Multimedia independiente figura actualmente como `unverified` en [Compatibilidad de entrega de aplicaciones](/es/stackkits/reference/application-delivery-compatibility) a la espera de un recibo de ciclo de vida de la versión actual, y Emby, Navidrome y Audiobookshelf aún no tienen recibos automatizados de restauración. Un simulacro de restauración solo demuestra la recuperación para el kit, la instantánea y la copia multimedia exactos que hayas probado.
+
+[Comprobación de copias de Jellyfin](/es/guides/stackkits/use-cases/media/jellyfin#jf-backup) · [Tu biblioteca y copias de seguridad](/es/guides/stackkits/use-cases/media/library) · [Copias de seguridad y restauración](/es/guides/stackkits/back-up-and-restore)
+
+[Tecnología](/es/guides/stackkits/use-cases/media/architecture) · [Multimedia](/es/guides/stackkits/use-cases/media)

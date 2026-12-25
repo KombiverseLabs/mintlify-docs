@@ -1,0 +1,42 @@
+---
+title: "Ejecución"
+description: "Comprende las dependencias de Home Assistant Container, los límites de los complementos opcionales, la propiedad de dispositivos externos y el dimensionamiento del host."
+sidebarTitle: "Ejecución"
+icon: server
+---
+
+## Componentes
+
+En **Standalone Compose**, **Home Assistant Container** se ejecuta como un único contenedor siempre activo con su propio grabador SQLite integrado dentro de `/config`: no hace falta ningún contenedor separado de base de datos ni de caché. Los complementos opcionales (**Eclipse Mosquitto**, **Zigbee2MQTT** y **ESPHome**) solo se despliegan si los seleccionas explícitamente.
+
+![Home Assistant Container se ejecuta de forma independiente con su volumen persistente /config. Los complementos opcionales permanecen separados: Mosquitto se une a la red privada de Home Assistant solo con home-assistant-link activado; Zigbee2MQTT depende de un adaptador USB real en /dev/zigbee, un broker MQTT y custodia compartida de secretos; ESPHome se ejecuta de forma independiente para firmware ESP32 y ESP8266.](/images/guides/smart-home/smart-home-bridges.svg)
+
+| Servicio | Cuándo se ejecuta | Comprobación de estado y almacenamiento | Qué comprobar si falla |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | Siempre que `smart-home` use el predeterminado `home-assistant` | HTTP `/` en el puerto interno `8123`; `/config` persistente (`home-assistant-config`) | Comprueba la ruta Traefik, el montaje `/config` y el espacio libre en disco antes de reiniciar. |
+| **Eclipse Mosquitto** | Solo si `smart-home-mqtt` está seleccionado | Sonda interna HTTP systree (`:8080`) + MQTT autenticado (`:1883`); `/mosquitto/data` | Confirma la custodia de secreto del nodo para `mqtt-password` y `home-assistant-link` si HA no puede alcanzarlo. |
+| **Zigbee2MQTT** | Solo si `smart-home-zigbee` está seleccionado | HTTP `/` en el puerto interno `8080`; `/app/data` | Confirma la ruta física del adaptador USB (`/dev/zigbee`), el acceso al broker MQTT y el secreto compartido del broker. |
+| **ESPHome** | Solo si `smart-home-esphome` está seleccionado | HTTP `/` en el puerto interno `6052`; `/config` (`esphome-config`) | Compilar firmware dispara picos de RAM y CPU; revisa la memoria disponible si fallan las compilaciones. |
+| **HAOS / Existente / Importado** | Al seleccionar una alternativa externa | Comprobación de contrato (`home-assistant-instance`); invitado/host de propiedad externa | Diagnostica directamente en el dispositivo externo o en el host Proxmox; StackKits no gestiona su entorno de ejecución invitado. |
+
+### Dimensionamiento y huella de recursos
+
+Home Assistant es una carga de trabajo siempre activa y residente. Planifica margen en el host para los servicios base de tu kit más cualquier puente opcional que selecciones:
+
+| Componente | Reserva / límite declarado del contenedor | Perfiles de cómputo | Notas |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | Reserva de 512 MiB · límite de 2 GiB | `low`, `standard`, `high` | El consumo base medido en reposo ronda ~420–440 MiB de RAM en hosts ajustados de 2 CPU antes de añadir grandes historiales o integraciones. |
+| **Eclipse Mosquitto** | Reserva de 32 MiB · límite de 128 MiB | `low`, `standard`, `high` | Broker ligero; el archivo de persistencia conserva los mensajes retenidos entre reinicios limpios. |
+| **Zigbee2MQTT** | Reserva de 128 MiB · límite de 512 MiB | `standard`, `high` | Requiere un dispositivo serie USB real del host pasado a la carga de trabajo. |
+| **ESPHome** | Reserva de 256 MiB · límite de 2 GiB | `standard`, `high` | Los picos de memoria se producen durante la compilación de firmware para placas ESP32/ESP8266. |
+| **VM de Home Assistant OS** | Invitado dedicado (mínimo 2 núcleos de CPU, 4 GiB de RAM, 32 GiB de disco) | `standard` | Dimensionado y alojado por el propietario externo del aprovisionamiento (consulta [Home Assistant en kombify](/es/guides/stackkits/home-assistant-os)). |
+
+Como los hosts con perfil `low` tienen RAM limitada, mantén los puentes adicionales (`zigbee2mqtt`, `esphome`) y las integraciones pesadas en hosts `standard` o `high`.
+
+## Comprobación
+
+Comprueba el estado de contenedores y rutas con la [referencia de estado](/es/stackkits/reference/cli/status) aprobada y [Node Hub](/es/guides/stackkits/node-hub). Tras un reinicio planificado, verifica que un [ayudante virtual de interruptor](/es/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) inofensivo conserva su estado en lugar de probar hardware físico. En Mosquitto, verifica por separado la publicación/suscripción autenticada y el rechazo anónimo: una sonda HTTP por sí sola no demuestra la entrega MQTT.
+
+[Aplicaciones](/es/guides/stackkits/use-cases/smart-home/architecture/applications) · [Compatibilidad de sistemas operativos](/es/stackkits/reference/os-compatibility)
+
+[Tecnología](/es/guides/stackkits/use-cases/smart-home/architecture) · [Hogar inteligente](/es/guides/stackkits/use-cases/smart-home)

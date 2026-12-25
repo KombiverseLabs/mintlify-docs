@@ -1,0 +1,52 @@
+---
+title: "Agentes"
+description: "Separa el MCP de ciclo de vida de StackKits del servidor nativo /api/mcp de Home Assistant, la exposición explícita de entidades, las acciones bajo aprobación y los avisos opcionales."
+sidebarTitle: "Agentes"
+icon: plug
+---
+
+import { UseCaseGuide } from "/snippets/use-case-guide.jsx";
+
+## Componentes
+
+Hogar inteligente mantiene estrictamente separadas las **operaciones del kit** del **acceso a entidades de Home Assistant**. StackKits nunca inventa un segundo servidor MCP de Home Assistant; es el propio Home Assistant el dueño de su superficie MCP nativa.
+
+| Solicitud o capacidad | Superficie y punto de conexión | Autoridad y límite |
+| --- | --- | --- |
+| Comprobar si Hogar inteligente está funcionando o inspeccionar el estado del kit | **StackKits MCP** (`/mcp`, autenticado con token) | Lee el ciclo de vida del kit, el estado y la evidencia de configuración. **No** lee entidades de Home Assistant ni controla dispositivos. |
+| Hablar con Companion en dispositivos de voz, leer estados y accionar dispositivos cotidianos | **[kombify for Home Assistant](/es/apps/companion/home-assistant)** (se ejecuta dentro de Home Assistant, conexión saliente) | Confirmas un código una sola vez; ningún token de Home Assistant sale de casa. Cerraduras, alarmas, sirenas, garajes y portones permanecen como solo estado. |
+| Leer entidades expuestas, áreas o redactar un borrador de automatización con otro agente | **MCP nativo de Home Assistant** (`/api/mcp`, Streamable HTTP) | Solo lectura. Requiere que el propietario active la [integración oficial Home Assistant MCP Server](https://www.home-assistant.io/integrations/mcp_server/) y elija qué entidades exponer. |
+| Leer estado de salud, instantáneas de estado o eventos en vivo | **REST de Home Assistant** (`/api`) y **WebSocket** (`/api/websocket`) | Estado de solo lectura y eventos en vivo usando la autenticación de Home Assistant. |
+| Ejecutar una llamada de servicio auditada en una entidad expuesta | **MCP nativo de Home Assistant** (`/api/mcp`) o API acotada del producto | **Escritura controlada: requiere aprobación explícita** para el destino y la acción exactos. Tener cargada la integración MCP por sí sola no concede autoridad de escritura, edición de automatizaciones, acceso a Supervisor ni capacidad de copias de seguridad. |
+| Enviar un aviso breve de automatización al Feed de Companion | **`notify.kombify`** opcional (puente privado de host `:18741`) | Desactivado por defecto (`kombify-notify: true`). Transporta **solo el texto breve del autor** (máximo 280 caracteres, 30 avisos/hora por nodo); nunca adjunta estados de entidades, cerraduras, cámaras, presencia ni historial de sensores. |
+
+### Custodia de tokens y límites
+
+- En un despliegue nativo en Container, StackKits escribe una plantilla de conexión de cliente (`.stackkit/agent/home-assistant.mcp.json`) apuntando a `https://smart-home.<domain>/api/mcp`. Las instancias externas o HAOS usan en su lugar su propia dirección vinculada.
+- La autenticación contra `/api/mcp` utiliza OAuth/IndieAuth de Home Assistant o un token de larga duración creado por el propietario. Companion no necesita ninguno de los dos cuando Home Assistant se conecta con [kombify for Home Assistant](/es/apps/companion/home-assistant). **StackKits nunca escribe `HOMEASSISTANT_TOKEN` en archivos `.stackkit/`** y las credenciales de configuración permanecen solo bajo custodia local privada.
+- La autenticación del agente, la exposición de entidades y las acciones permitidas son **tres permisos independientes**. Informa explícitamente de las capacidades ausentes en lugar de asumir que cada servicio o paso de emparejamiento de Home Assistant está disponible por MCP.
+- Hogar inteligente sigue siendo el propietario de las automatizaciones de dispositivos; un flujo general de automatización no debe duplicar sus horarios.
+
+## Comprobación
+
+Prueba primero la visibilidad de solo lectura del kit sin conceder ningún acceso a entidades de Home Assistant:
+
+<div id="sh-agents-check" className="uc not-prose">
+<UseCaseGuide id="sh-agents-check" />
+
+<div className="uc-prompt">
+<img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="Kubi" width="40" height="40" />
+
+<div>
+<div className="uc-prompt-head"><strong>Pregunta a Companion</strong><button type="button" data-uc-copy="" data-done="Copiado" data-manual="Selecciona y copia la cita"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 8h11v13H9z M15 5V3H4v13h2" /></svg>Copiar mensaje</button><small role="status"></small></div>
+<div><p className="uc-quote">Muestra el estado de nuestra carga de trabajo Smart Home y si hay algún complemento opcional MQTT, Zigbee o ESPHome activado. No hagas cambios y no toques ningún dispositivo.</p></div>
+<div><small>Pégalo tú mismo en Companion. Desde aquí no se envía nada.</small></div>
+</div>
+</div>
+</div>
+
+Compara la respuesta con tu [Node Hub](/es/guides/stackkits/node-hub) y el [estado del kit](/es/stackkits/reference/cli/status). Esta comprobación no concede acceso a entidades de Home Assistant ni envía ninguna orden a dispositivos.
+
+[Conectar MCP](/es/stackkits/reference/mcp-connector) · [Integración MCP de Home Assistant](https://www.home-assistant.io/integrations/mcp_server/) · [Más indicaciones sobre Hogar inteligente](/es/guides/stackkits/use-cases/smart-home/companion)
+
+[Tecnología](/es/guides/stackkits/use-cases/smart-home/architecture) · [Hogar inteligente](/es/guides/stackkits/use-cases/smart-home)

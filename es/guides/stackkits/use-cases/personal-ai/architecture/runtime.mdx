@@ -1,0 +1,38 @@
+---
+title: "Ejecución"
+description: "Comprueba los mínimos del host, los límites de memoria de contenedores, el orden de arranque y los perfiles experimentales de acelerador GPU para IA personal."
+sidebarTitle: "Ejecución"
+icon: server
+---
+
+## Componentes
+
+Bajo **Standalone Compose**, **Ollama `0.34.0`** arranca primero dentro de la red privada `private-ai-internal` e informa disponibilidad mediante `ollama list` (que comprueba el demonio sin descargar ningún modelo). La aplicación de chat que elijas —**Open WebUI `v0.11.3`** o **AnythingLLM `1.16.2`**— espera a Ollama antes de servir HTTP en su puerto interno. En `private-ai`, el **conector opcional de kombify AI** (`cloudflared:2026.9.3`) también espera a Ollama y degrada la carga sin detener el chat local si el túnel no alcanza kombify.
+
+| Componente | Puerto interno y salud | Reserva / límite de memoria | Función |
+| --- | --- | --- | --- |
+| **Ollama** (`0.34.0`) | `:11434` · `ollama list` | `1 GiB` / `10 GiB` | Motor local de modelos (`OLLAMA_KEEP_ALIVE=5m`; `OLLAMA_CONTEXT_LENGTH=8192` en `private-ai`) |
+| **Open WebUI** (`v0.11.3`) | `:8080` · `GET /health` | `512 MiB` / `2 GiB` | Interfaz web de chat predeterminada (`private-ai`) |
+| **AnythingLLM** (`1.16.2`) | `:3001` · `GET /api/ping` | `512 MiB` / `2 GiB` | Chat alternativo por espacios de trabajo + LanceDB (`anythingllm`, `init: true`) |
+| **Conector kombify AI** (`cloudflared:2026.9.3`, opcional) | Sin puerto de escucha · métricas en loopback | `—` / `256 MiB` | Túnel solo saliente en `private-ai` cuando `kombify-connector` está activado |
+
+### Capacidad del host y perfiles de acelerador
+
+| Perfil / opción | Mínimo declarado | Recomendado | Notas |
+| --- | --- | --- | --- |
+| Nivel de cómputo `low` | **No admitido** | — | Excluido: la inferencia en CPU exige el mínimo de hardware `standard`. |
+| `standard` / `high` (CPU) | 4 núcleos de CPU, 12 GiB RAM, 40 GiB disco | 8 núcleos de CPU, 16 GiB RAM, 80 GiB disco | Reserva declarada de carga `1.5 GiB`; `high` usa el mismo entorno de ejecución en CPU que `standard`. |
+| Acelerador `nvidia` (opcional) | Separado del nivel de cómputo | Controlador 550+ con CDI | Declarado **experimental**; añade reserva de 1 CPU / 1 GiB RAM / 1 GiB disco. |
+| Acelerador `amd` (opcional) | Separado del nivel de cómputo | ROCm `amdgpu` (solo `amd64`) | Declarado **experimental**; usa la imagen `-rocm` de Ollama y añade reserva de 1 CPU / 1 GiB RAM / 6 GiB disco. |
+
+Deja espacio en disco para los pesos de los modelos y las imágenes de contenedores. Los pesos del modelo y el contexto activo deben caber dentro del límite de memoria de Ollama. Docling y OpenHands pueden usar cada uno hasta 6 GiB más.
+
+**ComfyUI** tiene un límite de contenedor de 28 GiB. El procesado en CPU es lento pero sirve para reescalado. Para generación de imagen desde texto en CPU, prevé 32 GB de RAM en el host. Para aceleración NVIDIA, calcula 8 GB de VRAM para imágenes o 16 GB para vídeo. El procesado externo requiere activar explícitamente los nodos de API y usar tu propia cuenta en Comfy.org. Comprueba qué datos salen del host y cuánto cobra el proveedor antes de activarlos.
+
+## Comprobación
+
+Verifica la capacidad del host antes de aplicar mediante [Elegir un StackKit](/es/guides/stackkits/choosing-a-kit) y comprueba la salud en vivo de los contenedores en [Node Hub](/es/guides/stackkits/node-hub) o en [estado del kit](/es/stackkits/reference/cli/status). Si las respuestas se detienen o Ollama se reinicia al cargar un modelo, elige un modelo cuantizado más pequeño o un contexto más corto.
+
+[Aplicaciones](/es/guides/stackkits/use-cases/personal-ai/architecture/applications) · [Configuración](/es/guides/stackkits/use-cases/personal-ai/architecture/configuration)
+
+[Tecnología](/es/guides/stackkits/use-cases/personal-ai/architecture) · [IA personal](/es/guides/stackkits/use-cases/personal-ai)

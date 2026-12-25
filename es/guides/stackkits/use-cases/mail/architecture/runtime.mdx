@@ -1,0 +1,30 @@
+---
+title: "Ejecución"
+description: "Dimensiona tu host, compara la huella de contenedores de Roundcube y Stalwart y entiende el requisito de nodo Cloud exclusivo de Stalwart."
+sidebarTitle: "Ejecución"
+icon: server
+---
+
+## Componentes
+
+Ambas cargas de trabajo ejecutables de Correo funcionan como servicios de un solo contenedor mediante Standalone Compose (`beta`, listas para aplicar, aún sin verificación de ciclo de vida) y están incluidas en los tres niveles de cómputo (`low`, `standard` y `high`). Ninguna carga cambia su reserva de contenedor entre niveles; el nivel `high` no añade automáticamente un servidor de correo.
+
+| Carga de trabajo y módulo | Entorno de contenedor y almacén | Reserva / límite de memoria | Mínimo del host (`low` / `standard` y `high`) | Regla de ubicación en nodos |
+| --- | --- | --- | --- | --- |
+| `mail` · `stackkits-roundcube-runtime` | Roundcube Apache + base de datos SQLite local | `128 MiB` / `256 MiB` | 2 núcleos, 2 GB de RAM, 10 GB de disco (`low`); 2 núcleos, 4 GB de RAM, 20 GB de disco (`standard`, `high`) | Nodo compartido Basement o Cloud |
+| `mail-server` · `stackkits-stalwart-runtime` | Binario único Stalwart en Rust + RocksDB integrado | `512 MiB` / `1 GiB` | 2 núcleos, 2 GB de RAM, 10 GB de disco (`low`); 2 núcleos, 4 GB de RAM, 20 GB de disco (`standard`, `high`) | **Nodo Cloud exclusivo**; sin otras cargas de aplicaciones; nodos domésticos rechazados |
+
+### Arranque, comprobaciones de estado y endurecimiento
+
+- **Roundcube (`roundcube` en `mail-internal`):** Arranca mediante un script de entrada controlado, monta la clave de cifrado de sesión derivada de custodia vía entorno, expone el puerto HTTP interno `80` con comprobación HTTP `/`, se ejecuta con `noNewPrivileges` y `capDrop: ALL` y permanece en reposo entre peticiones del navegador.
+- **Stalwart (`stalwart` en `mail-server-internal`):** Escribe su puntero ligero de RocksDB en `/etc/stalwart/config.json`, carga el secreto de administrador de recuperación guardado en custodia (`admin-password`), inicializa la traza por stdout y el oyente de envío TCP `587` en el primer arranque mediante su API de gestión JMAP local y sirve disponibilidad HTTP en `/healthz/ready` en el puerto interno `8080`. Se ejecuta con `noNewPrivileges` y `capDrop: ALL` y reserva `512 MiB` para cachés de RocksDB y filtrado antispam integrado.
+- **Contrato de nodo exclusivo para Stalwart:** Un nodo trabajador dedicado en un Cloud Kit multinodo —o un Cloud Kit de un solo nodo cuya única carga de aplicación sea `mail-server`— cumple la regla de nodo exclusivo. Los servicios base de la plataforma (enrutador de borde, monitorización, copia de seguridad) permanecen en el nodo, mientras que el resto de cargas de aplicaciones deben ubicarse en nodos separados.
+- **Por qué mailcow necesita mucha más memoria:** Aunque solo figura registrado (no ejecutable), la arquitectura multicontenedor de mailcow (Nginx, Postfix, Dovecot, Rspamd, SOGo, PHP-FPM, MariaDB y Redis) parte de un mínimo de 6 GB de RAM en el host, frente a la reserva de `512 MiB` de Stalwart.
+
+## Comprobación
+
+Confirma que el contenedor informa estado saludable antes de ejecutar la configuración de buzón o dominio del propietario: Roundcube debe responder HTTP `200` en su sonda interna `/` y Stalwart debe responder listo en `/healthz/ready` (puerto `8080`) en un nodo Cloud exclusivo con espacio libre en disco suficiente para el crecimiento previsto de buzones y las instantáneas de Kopia. Comprueba el estado del host con tu flujo de [Operaciones de día dos](/es/stackkits/reference/day-2-operations).
+
+[Configuración](/es/guides/stackkits/use-cases/mail/architecture/configuration) · [Red](/es/guides/stackkits/use-cases/mail/architecture/network)
+
+[Tecnología](/es/guides/stackkits/use-cases/mail/architecture) · [Correo](/es/guides/stackkits/use-cases/mail)

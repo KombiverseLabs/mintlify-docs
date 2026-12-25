@@ -1,0 +1,42 @@
+---
+title: "Red"
+description: "Compara la huella solo HTTPS de Roundcube con los puertos de correo publicados, la IPv4 fija, el DNS inverso, el paso TLS-ALPN-01 y el repetidor saliente de Stalwart."
+sidebarTitle: "Red"
+icon: network-wired
+---
+
+## Componentes
+
+La red es la línea divisoria más clara entre Correo privado y Servidor de correo propio. Roundcube solo necesita una ruta web HTTPS normal y conexiones salientes hacia tu proveedor externo; Stalwart requiere un nodo Cloud dedicado con oyentes públicos directos de correo, DNS directo e inverso coherentes y una vía SMTP saliente limpia.
+
+| Límite | Correo privado (`mail` / Roundcube) | Servidor de correo propio (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| Ruta web (HTTPS) | `https://mail.<domain>` → Traefik → HTTP `80` (`mail-internal`) | `https://mail-server.<domain>` → Traefik → HTTP `8080` (`mail-server-internal`) |
+| Puertos de correo publicados | **Ninguno** | TCP `25` (SMTP), `465` (SMTPS), `587` (Envío/STARTTLS), `993` (IMAPS), `4190` (ManageSieve) |
+| Ruta de certificados | HTTPS estándar del kit mediante Traefik | Admin web vía Traefik; TLS de correo mediante Let’s Encrypt **TLS-ALPN-01** (Traefik pasa solo `acme-tls/1` en TCP `443` hacia Stalwart) |
+| Requisito de dirección IP | Funciona detrás de NAT doméstico o IP Cloud | **IPv4 pública fija obligatoria**; solo IPv6 se rechaza para no perder remitentes solo IPv4 |
+| Elegibilidad en kit doméstico | Compatible (`local`, `remote-private`, `public`) | **Rechazado** (los kits domésticos publican hacia fuera mediante una malla de acceso y carecen de IPv4 MX directa entrante + paso TLS-ALPN-01) |
+| Tráfico saliente | IMAP (`993`/`143`) y SMTP (`465`/`587`) salientes hacia tu proveedor | SMTP saliente directo (`25`) **o** repetidor TLS verificado opcional (`587` STARTTLS / `465` SSL) |
+| Registros DNS y PTR | **Ninguno** | El propietario publica `A`, `MX`, `SPF`, `DKIM`, `DMARC`, opcional `SRV`, más `PTR` IPv4 en el proveedor del servidor |
+
+### Puntos de autoconfiguración servidos por Roundcube
+
+Cuando la configuración del propietario guarda los servidores IMAP y SMTP, `https://mail.<domain>` sirve tres puntos de configuración de dispositivos sin secretos (todos enviados con `Cache-Control: no-store` y `X-Content-Type-Options: nosniff`):
+
+- `/mail/config-v1.1.xml?emailaddress=<address>` (y `/.well-known/autoconfig/mail/config-v1.1.xml`): XML autoconfig de Mozilla como referencia para Thunderbird y FairEmail.
+- `/mail.mobileconfig?email=<address>`: perfil de configuración de Apple sin firmar para iPhone, iPad y Mac.
+- `/autodiscover/autodiscover.xml`: punto POX autodiscover de Outlook.
+
+Como las aplicaciones de correo consultan la autoconfiguración bajo el dominio de tu proveedor externo y no bajo el dominio de tu kit, el descubrimiento automático por DNS queda fuera del alcance de Correo privado; abre el enlace del perfil directamente o copia los ajustes manualmente.
+
+### Notas sobre IONOS Cloud gestionado y el puerto 25 saliente
+
+Cuando Homelab aprovisiona un nodo de correo IONOS Cloud gestionado por kombify, configura una IPv4 pública reservada, DNS inverso (`PTR`) mediante la API de registros inversos de IONOS DNS y un cortafuegos de tarjeta de red abriendo TCP `25`, `465`, `587`, `993`, `4190` y `443`. Que el puerto `25` saliente esté abierto en un proveedor cloud o nodo gestionado concreto depende de la política activa del proveedor; si el puerto `25` está bloqueado, añade un repetidor smarthost TLS verificado en la configuración e incluye al proveedor del repetidor en el registro SPF de tu dominio.
+
+## Comprobación
+
+En Roundcube, confirma que `https://mail.<domain>` carga sobre TLS y que el punto de autoconfiguración devuelve tus nombres de host IMAP y SMTP guardados sin exponer ninguna contraseña. En Stalwart, verifica que las consultas externas `A` y `PTR` coinciden ambas con `mail-server.<domain>`, confirma que TCP `25`, `465`, `587`, `993`, `4190` y `443` alcanzan el nodo Cloud y confirma que el certificado de Let’s Encrypt sustituye al certificado autofirmado inicial antes de cambiar los registros MX.
+
+[Requisitos de DNS y servidor](/es/guides/stackkits/use-cases/mail/dns) · [Clientes](/es/guides/stackkits/use-cases/mail/architecture/interfaces)
+
+[Tecnología](/es/guides/stackkits/use-cases/mail/architecture) · [Correo](/es/guides/stackkits/use-cases/mail)

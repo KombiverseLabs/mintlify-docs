@@ -1,0 +1,52 @@
+---
+title: "Almacenamiento"
+description: "Comprueba qué volúmenes persistentes guardan los datos de la bóveda, qué cubren las instantáneas de Kopia por defecto y qué debe permanecer fuera del servidor."
+sidebarTitle: "Almacenamiento"
+icon: database
+---
+
+## Componentes
+
+Recuperar una bóveda de contraseñas requiere **dos mitades independientes**: la instantánea del volumen persistente del servidor **y** el material propio de descifrado de cada persona guardado fuera del servidor. Restaurar el volumen del servidor por sí solo nunca permite abrir una bóveda sin la contraseña maestra (o el kit de recuperación OpenPGP de Passbolt).
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo uc-vw" src="/images/guides/vault/marks/vaultwarden.svg" alt="" width="40" height="40" /><div><strong>vaultwarden-data</strong><small>/data · BD SQLite, claves RSA, adjuntos</small></div><span>secret-material</span></div>
+<div><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3" /></svg><div><strong>Fuera del servidor</strong><small>Contraseña maestra, código 2FA, exportación sin conexión</small></div><span>user-held</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Instantánea de Kopia</strong><small>La cobertura content predeterminada incluye secret-material; conserva también una copia fuera del host</small></div></div>
+</div>
+</div>
+
+| Aplicación | Volúmenes persistentes | Clase de copia | ¿Incluido en cobertura predeterminada `content`? | Qué sigue viviendo fuera de las copias del servidor |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `vaultwarden-data` → `/data` (base de datos SQLite, claves RSA, adjuntos, configuración) | `secret-material` | Sí (confirma en `data.coverage`) | Contraseña maestra de cada persona, código de recuperación en dos pasos y exportación JSON cifrada sin conexión; custodia local del `admin-token` del propietario |
+| **Passbolt CE** | `passbolt-mariadb-database` (`/var/lib/mysql`), `passbolt-gpg` (`/etc/passbolt/gpg`), `passbolt-jwt` (`/etc/passbolt/jwt`) | `database` / `secret-material` | Confirma explícitamente los tres volúmenes | Kit de recuperación OpenPGP (`passbolt_private.asc`) y frase de paso de cada persona |
+
+Los ajustes de cobertura se aplican a la **próxima** instantánea tras entrar en vigor una política. Sigues necesitando un destino de copias de seguridad configurado, una instantánea completada y una copia independiente guardada fuera del host para que perder el hardware del servidor no destruya a la vez la bóveda activa y su única copia de seguridad. Eliminar la carga de trabajo conserva los volúmenes de datos de forma predeterminada salvo que se purguen explícitamente.
+
+## Comprobación
+
+`stackkit backup status --json`
+
+Si nunca se ha configurado el repositorio de Kopia en tu kit, empieza por [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore).
+
+- Confirma que `data.ready` es `true` y resuelve cualquier `data.warning` antes de continuar.
+- Inspecciona `data.coverage` (`managedVolumeNames`, `applicationVolumes` y `dataClasses`) y verifica que `vaultwarden-data` (y `secret-material`) está incluido y no figura en exclusiones. En Passbolt CE, confirma que aparecen los tres volúmenes.
+- Comprueba si `offHostRecovery` o `applicationRecovery` indican `unverified`: una instantánea local en el mismo disco no sobrevive a un fallo del host.
+
+<span id="recovery"></span>
+
+## Recuperación
+
+Usa el [ejercicio de restauración](/es/guides/stackkits/back-up-and-restore) en un **kit de pruebas independiente** con datos desechables; nunca practiques una activación destructiva en el servidor de bóveda activo de tu hogar.
+
+1. **Comprobación de política frente a instantánea:** Confirma la cobertura con `stackkit backup status --json` y luego crea una instantánea nueva con un acceso desechable **Tienda de ejemplo** guardado en la bóveda de pruebas.
+2. **Extracción preparada:** Modifica o renombra **Tienda de ejemplo** en la bóveda de pruebas y luego ejecuta una restauración preparada aislada. La preparación extrae la instantánea sin sustituir volúmenes activos: el elemento renombrado debe seguir viéndose en vivo hasta la activación.
+3. **Activación (solo kit de pruebas):** La activación sustituye todos los volúmenes cubiertos en ese kit y reinicia los servicios, lo que afecta también a otras cargas de trabajo del mismo kit.
+4. **Comprobación de la aplicación en funcionamiento:** Tras la activación, inicia sesión en la bóveda web o el cliente Bitwarden, desbloquéala con tu contraseña maestra y verifica que **Tienda de ejemplo** ha vuelto con sus valores originales y sigue siendo legible tras un ciclo de bloqueo y desbloqueo.
+
+**Límite de verificación:** Las comprobaciones de ciclo de vida publicadas cubren install, apply, setup-vault, backup y restore para Vaultwarden independiente en una máquina virtual limpia de Ubuntu 24.04 (consulta [Compatibilidad de entrega de aplicaciones](/es/stackkits/reference/application-delivery-compatibility)). Esas ejecuciones **no** prueban el registro de clientes Bitwarden, el inicio de sesión ni la sincronización de entradas cifradas tras la recuperación: completa el paso 4 tú mismo y conserva una exportación cifrada sin conexión antes de guardar secretos que no puedas recrear.
+
+[Guía doméstica de copia de seguridad](/es/guides/stackkits/use-cases/passwords) · [Referencia de copias de seguridad de Vaultwarden](/es/stackkits/apps/vaultwarden#qué-se-respalda) · [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore)
+
+[Tecnología](/es/guides/stackkits/use-cases/vault/architecture) · [Bóveda](/es/guides/stackkits/use-cases/vault)

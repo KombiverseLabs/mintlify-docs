@@ -1,0 +1,49 @@
+---
+title: "Almacenamiento"
+description: "Comprende qué volúmenes de Hogar inteligente cubre StackKits, qué omiten las instancias externas y las copias nativas y cómo probar la recuperación con seguridad."
+sidebarTitle: "Almacenamiento"
+icon: database
+---
+
+## Componentes
+
+Lo que cubre la copia de seguridad de tu kit depende de si ejecutas **Home Assistant Container** o una **alternativa externa** (`home-assistant-haos`, `home-assistant-existing` o `home-assistant-imported`), y de qué puentes opcionales hayas seleccionado.
+
+### Volúmenes declarados en Container
+
+| Carga de trabajo | Volumen persistente y ruta | Qué guarda | Política de copias de seguridad |
+| --- | --- | --- | --- |
+| **`smart-home`** (`home-assistant`) | `home-assistant-config` (`/config`) | `configuration.yaml`, base de datos SQLite del grabador, registros de entidades y dispositivos, integraciones, ayudantes y automatizaciones | Declarado en la copia de seguridad Kopia del kit (gancho `quiesce-stop`). |
+| **`smart-home-mqtt`** (`mosquitto`, opcional) | `mosquitto-data` (`/mosquitto/data`) | Archivo de persistencia del broker (mensajes retenidos) y archivo de contraseñas generado | Declarado en la copia del kit cuando el complemento está seleccionado (gancho `quiesce-stop`). |
+| **`smart-home-zigbee`** (`zigbee2mqtt`, opcional) | `zigbee2mqtt-data` (`/app/data`) | Copia del coordinador Zigbee, tabla de dispositivos emparejados y configuración del puente | Declarado en la copia del kit cuando el complemento está seleccionado (gancho `quiesce-stop`). |
+| **`smart-home-esphome`** (`esphome`, opcional) | `esphome-config` (`/config`) | Configuraciones YAML de dispositivos ESPHome y secretos | Declarado en la copia del kit cuando el complemento está seleccionado (gancho `quiesce-stop`). |
+
+### Custodia externa y omisiones frecuentes
+
+- **Instancias HAOS, existentes e importadas:** La custodia de los datos permanece en el propietario externo de la instancia (por ejemplo, tu VM de Home Assistant OS o servidor existente). StackKits no toma instantáneas de discos de VM externas ni gestiona su almacenamiento.
+- **Las copias nativas de Home Assistant tienen límites:** Una copia de seguridad creada dentro de Home Assistant puede omitir bases de datos externas, brokers MQTT independientes, datos separados de Zigbee2MQTT o el estado del coordinador de radio USB físico. Contabiliza explícitamente cada puente seleccionado.
+- **Custodia local de configuración:** Los archivos privados de arranque inicial del propietario en `.stackkit/setup/` y los tokens opcionales de `notify.kombify` viven solo en el host del espacio de trabajo con permisos exclusivos del propietario. Guarda una copia cifrada **fuera del host** y almacena su clave de recuperación por separado.
+- **La cobertura se aplica a instantáneas futuras:** Cambiar los ajustes de copia o añadir un puente solo afecta a las instantáneas tomadas después; verifica la primera instantánea nueva antes de confiar en ella. Eliminar una aplicación deja intacto su volumen persistente de forma predeterminada.
+
+## Comprobación
+
+Comprueba la disponibilidad de copias, el destino configurado fuera del host y los volúmenes cubiertos con [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore) y la [referencia CLI de copias](/es/stackkits/reference/cli/backup). Confirma que:
+
+1. Tu repositorio de copias está configurado **fuera del host** e informa estado listo sin avisos.
+2. `home-assistant-config` —además de `mosquitto-data`, `zigbee2mqtt-data` y `esphome-config` para los puentes opcionales que hayas seleccionado— aparecen en la lista de cobertura activa.
+3. Si ejecutas una instancia externa HAOS, existente o importada, has verificado su propia copia cifrada fuera del host y guardado su clave de recuperación fuera del dispositivo.
+
+<span id="recovery"></span>
+
+## Recuperación
+
+Trata la verificación de política, una instantánea completada, la extracción preparada y un Home Assistant restaurado en funcionamiento como **cuatro pasos independientes**:
+
+1. **Practica solo de forma aislada.** Ejecuta un ejercicio de restauración siguiendo [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore) en un **kit de pruebas independiente** sin ningún controlador activo compitiendo y sin radio USB activa conectada. Activar una restauración puede sustituir todos los volúmenes cubiertos en ese kit, incluidas otras aplicaciones: mantén los ejercicios fuera de tu servidor familiar activo.
+2. **Usa un marcador virtual inofensivo.** En el kit de pruebas, crea un [ayudante virtual de interruptor](/es/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) (sin hardware vinculado), toma una instantánea, renombra o borra el ayudante, prepara la restauración para comprobar la extracción y después actívala.
+3. **Verifica la aplicación restaurada.** Confirma que el ayudante virtual reaparece con su estado guardado. Recuerda que la cualificación de restauración de Hogar inteligente independiente sigue pendiente en [Compatibilidad de entrega de aplicaciones](/es/stackkits/reference/application-delivery-compatibility), por lo que una prueba solo demuestra la recuperación para el kit y la instantánea concretos probados.
+4. **Nunca ejecutes dos controladores activos a la vez.** Durante cualquier migración o transición real, detén la instancia original antes de trasladar dispositivos o radios USB y activar el destino. Restaurar una copia **no** vuelve a emparejar automáticamente dispositivos físicos ni reaplica accesos revocados: vuelve a validar cada vinculación de dispositivo y permiso activo antes de reanudar automatizaciones en vivo.
+
+[Tarea de copia de seguridad de Home Assistant](/es/guides/stackkits/use-cases/smart-home/home-assistant#ha-backup) · [Copia de seguridad y restauración](/es/guides/stackkits/back-up-and-restore)
+
+[Tecnología](/es/guides/stackkits/use-cases/smart-home/architecture) · [Hogar inteligente](/es/guides/stackkits/use-cases/smart-home)

@@ -1,0 +1,37 @@
+---
+title: "Red"
+description: "Consulta cómo enruta Traefik Hogar inteligente y los complementos opcionales por HTTPS, por qué MQTT y notify.kombify siguen siendo privados y dónde se conectan las instancias externas."
+sidebarTitle: "Red"
+icon: network-wired
+---
+
+## Componentes
+
+DNS resuelve los nombres de host de tu kit hacia tu [Basement Kit](/es/stackkits/kits/basement-kit). [Traefik](/es/stackkits/apps/traefik) termina HTTPS (`TLS 1.2+`) y reenvía el tráfico de navegador y API a puertos internos de contenedor vinculados solo a loopback. Sustituye `example.org` por el dominio que aparece en tu [Node Hub](/es/guides/stackkits/node-hub) (`<base>.kombify.me` por defecto con acceso `remote-private` en dispositivos registrados, tu propio dominio, o `lab.home` en modo explícito `--local-only`, que permanece solo en LAN sin VPN privada).
+
+![Traefik termina HTTPS en tu dominio doméstico y enruta smart-home a Home Assistant en el puerto interno 8123, el opcional smart-home-zigbee a Zigbee2MQTT en el puerto 8080 y el opcional smart-home-esphome a ESPHome en el puerto 6052 detrás de Access Gate y TinyAuth. Eclipse Mosquitto permanece en el puerto MQTT privado 1883 sin ruta HTTPS. El aviso opcional kombify notify utiliza un puente privado de pasarela de contenedores hacia el agente local del nodo en el puerto 18741. Las instancias externas HAOS, existentes e importadas conservan su propia dirección vinculada.](/images/guides/smart-home/smart-home-network.svg)
+
+| Destino o ruta | Puerto interno y protocolo | Exposición y notas |
+| --- | --- | --- |
+| `https://smart-home.example.org` | HTTP `8123` (Home Assistant Container) | Interfaz web principal, REST (`/api`), WebSocket (`/api/websocket`), MCP nativo (`/api/mcp`) y callback OIDC (`/auth/oidc/callback`). Omite `:8123` en las URL de clientes. |
+| `https://smart-home-zigbee.example.org` | HTTP `8080` (Zigbee2MQTT opcional) | Solo se genera cuando `smart-home-zigbee` está seleccionado. Protegido por Access Gate y TinyAuth. |
+| `https://smart-home-esphome.example.org` | HTTP `6052` (ESPHome opcional) | Solo se genera cuando `smart-home-esphome` está seleccionado. Protegido por Access Gate y TinyAuth. |
+| Oyente MQTT privado | TCP `1883` (Mosquitto opcional) | Privado en su red Docker interna por defecto. Activar `home-assistant-link: true` lo une a la red privada de Home Assistant sin publicar TCP `1883` en la LAN. Exponer un oyente LAN es un ajuste explícito separado. **Las rutas HTTPS no cifran el transporte MQTT.** |
+| Puente opcional `notify.kombify` | Pasarela privada del host TCP `18741` | Solo se genera cuando `kombify-notify: true` está activado. Se vincula únicamente a la dirección de pasarela de enrutamiento de contenedores (nunca comodín ni pública) con un token portador local. |
+| HAOS / existente / importado externo | Dirección propia vinculada de la instancia | No publica ningún origen de proxy inverso de StackKits y nunca reutiliza `smart-home.<domain>`. |
+
+### Descubrimiento local y límites de red
+
+- Home Assistant Container confía en las cabeceras `X-Forwarded-*` de Traefik mediante su configuración base generada y define `external_url` cuando se conoce el host de entrega.
+- El descubrimiento automático de dispositivos locales (mDNS/descubrimiento LAN) y las radios USB físicas requieren la red local del host de un [Basement Kit](/es/stackkits/kits/basement-kit); un [Cloud Kit](/es/stackkits/kits/cloud-kit) no puede alcanzar dispositivos en tu LAN doméstica.
+- Un proyecto Compose separado no puede asumir un nombre de host `mosquitto` sin un enlace de red admitido.
+
+## Comprobación
+
+1. En el Wi-Fi de casa, abre tu dirección HTTPS de Hogar inteligente en un navegador. Detente de inmediato ante cualquier aviso de certificado y verifica [DNS del dispositivo y confianza local](/es/guides/stackkits/daily-use#use-it-from-a-phone-or-another-computer).
+2. Confirma la ruta instalada y la salud HTTP usando la [referencia de estado](/es/stackkits/reference/cli/status) aprobada y compara la ruta activa con la dirección guardada en tu navegador o aplicación móvil.
+3. Confirma que abrir `smart-home.<domain>` no expone públicamente el puerto directo `8123` ni el puerto privado MQTT `1883`.
+
+[Clientes y direcciones](/es/guides/stackkits/use-cases/smart-home/architecture/interfaces) · [Límites de acceso](/es/guides/stackkits/use-cases/smart-home/architecture/access)
+
+[Tecnología](/es/guides/stackkits/use-cases/smart-home/architecture) · [Hogar inteligente](/es/guides/stackkits/use-cases/smart-home)

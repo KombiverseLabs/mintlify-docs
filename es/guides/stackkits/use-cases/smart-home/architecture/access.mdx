@@ -1,0 +1,39 @@
+---
+title: "Acceso"
+description: "Comprende cómo funcionan juntos Access Gate, TinyAuth, Pocket ID OIDC, las cuentas locales de Home Assistant y los permisos de panel del hogar."
+sidebarTitle: "Acceso"
+icon: lock
+---
+
+## Componentes
+
+Hogar inteligente separa **llegar a la ruta**, **iniciar sesión en Home Assistant**, **usar paneles de puentes opcionales** y **ver paneles domésticos en kombify**. Comprueba cada límite por separado.
+
+| Límite | Qué controla | Reglas y límites importantes |
+| --- | --- | --- |
+| **Puerta de ruta (L2)** | Access Gate y [TinyAuth](/es/stackkits/apps/tinyauth) aplican `remote-private` por defecto en todos los kits (TLS, Pocket ID, passkey y prueba de dispositivo registrado, sin app VPN) en las rutas de navegador protegidas (`smart-home`, opcionales `zigbee` y `esphome`); `local-only` es opcional y `public` sin autenticar exige activación explícita. | Las interfaces opcionales de Zigbee2MQTT y ESPHome no tienen almacén propio de usuarios, por lo que TinyAuth las protege. |
+| **Pocket ID OIDC (`auth_oidc`)** | Cliente público PKCE incluido (`stackkit-smart-home`, callback `/auth/oidc/callback`, sin secreto de cliente) restringido a los grupos `owners`, `admins` y `household` de Pocket ID. | `admins` se asigna a administradores de Home Assistant; `household` se asigna a usuarios ordinarios. OIDC no puede crear cuentas antes de que exista una vinculación verificada del propietario, y la vinculación automática por nombre de usuario está desactivada. |
+| **Inicio de sesión local de Home Assistant** | Cuentas locales propias de Home Assistant y marca de propietario (`is_owner`). | Se conserva siempre junto a OIDC: la pantalla de bienvenida nunca fuerza una redirección OIDC. Las cuentas locales existentes y los archivos `configuration.yaml` nunca se sobrescriben ni se fusionan por nombre de usuario. |
+| **Permiso doméstico en Cloud** | Capacidad activa del hogar `homelab.app.smart-home` en kombify Cloud. | Controla quién ve el estado conectado de Hogar inteligente en los paneles del hogar; cerraduras, alarmas y persianas/portones permanecen estrictamente como solo estado. |
+| **Permiso para instancia existente** | Autorización independiente necesaria para gestionar una instancia observada `home-assistant-existing`. | Conectar una instancia existente comienza en modo **observado**; desconectarla nunca elimina la instalación original ni sus cuentas. |
+
+### Vinculación del propietario y custodia de credenciales
+
+- Durante un despliegue nativo en Container, StackKits crea o verifica al propietario de Home Assistant usando credenciales privadas exclusivas del propietario guardadas localmente en `.stackkit/setup/home-assistant-owner.json` y vincula el emisor/sujeto firmado de Pocket ID con ese propietario.
+- La configuración nunca restablece una contraseña desconocida, nunca omite la autenticación multifactor (MFA) ni regenera credenciales perdidas para un propietario con historial de configuración completado.
+- La MFA y los desafíos adicionales de inicio de sesión en Home Assistant siguen siendo acciones manuales del propietario.
+
+### Revocación de sesiones y matices de clientes nativos
+
+- **Cambiar la pertenencia a un grupo de Pocket ID no cierra de inmediato una sesión abierta de Home Assistant.** La convergencia de roles (por ejemplo, degradar a un administrador a usuario doméstico normal) entra en vigor en el siguiente inicio de sesión OIDC verificado. Cuando haga falta revocación inmediata, revoca las sesiones activas y los tokens de actualización directamente dentro de Home Assistant.
+- **El SSO en navegador no demuestra que la aplicación móvil nativa inicie sesión a través de TinyAuth.** Prueba la conectividad de la aplicación móvil por separado y mantén disponible el acceso desde el navegador como alternativa.
+
+## Comprobación
+
+1. Pide a un miembro ordinario del hogar (grupo `household`) que abra Home Assistant con su propia cuenta y confirma que puede ver los paneles permitidos sin ajustes de administrador.
+2. Si retiras el acceso de una persona, elimínala tanto del grupo de Pocket ID / permiso del hogar **como** revoca sus sesiones activas en Home Assistant, y verifica después que ya no puede recargar la vista general.
+3. En cualquier pantalla compartida de pared, confirma que ha iniciado sesión con una cuenta dedicada de miembro del hogar (nunca con la cuenta del propietario) y que los límites de presencia y seguridad cumplen [Seguridad de Hogar inteligente](/es/guides/stackkits/use-cases/smart-home/safety).
+
+[Seguridad de Hogar inteligente](/es/guides/stackkits/use-cases/smart-home/safety) · [Tarea de acceso en Home Assistant](/es/guides/stackkits/use-cases/smart-home/home-assistant#ha-access) · [Agentes](/es/guides/stackkits/use-cases/smart-home/architecture/agents)
+
+[Tecnología](/es/guides/stackkits/use-cases/smart-home/architecture) · [Hogar inteligente](/es/guides/stackkits/use-cases/smart-home)
