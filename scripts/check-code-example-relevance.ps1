@@ -18,6 +18,7 @@ $executableExamplePages = [System.Collections.Generic.HashSet[string]]::new(
 )
 @(
     "apps/ai/mcp.mdx",
+    "apps/homelab/run-it-yourself.mdx",
     "guides/stackkits/application-delivery.mdx",
     "guides/stackkits/back-up-and-restore.mdx",
     "guides/stackkits/choosing-a-kit.mdx",
