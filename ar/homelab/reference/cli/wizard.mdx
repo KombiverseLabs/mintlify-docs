@@ -1,0 +1,105 @@
+---
+title: "homelab api wizard"
+description: "المرجع المولَّد لأوامر homelab api wizard"
+sidebarTitle: "wizard"
+release: "v0.64.2"
+---
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+
+## homelab api wizard preview
+
+معاينة مواصفات StackKit التي سينتجها قصد المعالج (wizard intent).
+
+يسقط قصد المعالج على بذرة الحزمة المثبَّتة ويتحقق من النتيجة باستخدام StackKits CLI المثبَّت. آمن ومتكرر النتيجة (idempotent): لا يُحفظ أي شيء. يجيب الإسقاط غير الصالح بالرمز 200 مع `valid: false` و`validate_error`؛ وتحتاج معاينات الانضمام إلى `base_spec`. ويعيد الوصول غير المدعوم لكل حالة استخدام الرمز 409 `wizard_desired_projection_blocked` مع blocked_capabilities ولا يُحفظ شيء.
+
+```bash
+homelab api wizard preview [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/preview` |
+| يغيّر الحالة | لا |
+| أداة MCP | `preview_wizard` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--base-spec` | object | المواصفات الحالية للنشر الجاري الانضمام إليه؛ مطلوب لمعاينات الانضمام. |
+| `--intent` | object | **مطلوب.** قصد معالج مغلق (homelab.wizard-intent/v1). يسقطه الخادم الخلفي على بذرة حزمة StackKits المثبَّتة؛ ولا تُرسل هوية المالك هنا أبداً. |
+| `--smart-home-context` | object | — |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api wizard remote test-ssh
+
+اختبار اتصال SSH بجهاز قبل ربطه.
+
+يفتح اتصال SSH واحداً بالمضيف المحدد باستخدام بيانات اعتماد محفوظة في kombify Vault ويبلّغ عما إذا كان قد نجح؛ ولا يُخزَّن شيء. تكون بيانات الاعتماد عنصر وصول عقدة في kombify Vault (`ssh_wallet_item_id` مرتبطاً بالمضيف) أو، في عمليات النشر التي تقرأ kombify Vault المدمج، تسمية مفتاح SSH مخزَّن. لا يقبل هذا العقد أي كلمة مرور أو مفتاح خاص. ويجيب الاتصال الفاشل بالرمز 200 مع `success: false` والخطأ.
+
+```bash
+homelab api wizard remote test-ssh [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/remote/test-ssh` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `test_remote_ssh` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--auth-method` | string | إحدى القيمتين `ssh-key`, `password`. الافتراضي `"ssh-key"`. |
+| `--host` | string | **مطلوب.** |
+| `--port` | integer | الافتراضي `22`. |
+| `--ssh-key-label` | string | تسمية مفتاح SSH مخزَّن؛ فقط في عمليات النشر التي تقرأ kombify Vault المدمج. |
+| `--ssh-wallet-item-id` | string | عنصر وصول عقدة في kombify Vault يحتفظ بمفتاح SSH أو كلمة المرور. |
+| `--user` | string | **مطلوب.** |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api wizard runs create
+
+تشغيل معالج الإنشاء لتأسيس نشر StackKit أو الانضمام إليه أو توسيعه.
+
+يحفظ تشغيل معالج واحداً للمالك المصادَق عليه. ينشئ تشغيل found النشر وأول خادم فيه، ويضيف تشغيل join عقدة، ويضيف تشغيل extend حالات استخدام؛ ويؤسس أول تشغيل في Homelab ذلك المختبر بينما تُحوَّل طلبات التشغيل الأول اللاحقة إلى توسعات. يطلب النقل kombify-cloud خادماً مُداراً مفوتراً، وينشئ النقل hypervisor ضيفاً على المشرف الافتراضي للمالك، ويسجّل connect-remote عبر SSH. وتتطلب عمليات join وextend وmanaged وhypervisor المفتاح `X-Idempotency-Key`؛ وتعيد إعادة المحاولة بالمفتاح والطلب نفسيهما النتيجة الأصلية. ويحصل تشغيل found لـ Basement مع وصول remote-private ومن دون `domain_base` وبنقل غير kombify-cloud على منطقة تثبيت kombify.me الخاصة به `&lt;base&gt;.kombify.me` كنطاق: قبل الإسقاط يسجّل المعالج الأساس الذي يربطه kombify.me بمكدس التشغيل المقترن بالمفتاح، لذا فهو يتطلب أيضاً `X-Idempotency-Key` وتحتفظ إعادة المحاولة بالمفتاح نفسه بالمنطقة نفسها. وعندما لا يتوفر kombify.me يُعلَّق التشغيل بالرمز 503 `wizard_install_zone_unavailable` (قابل لإعادة المحاولة) ولا يُحفظ أي نشر أو مختبر منزلي أو خادم أو مهمة، بل حجز التشغيل المقترن بالمفتاح فقط. ويجيب الرفض الصادر عن kombify.me بالرمز 409 `wizard_install_zone_refused` مع `upstream_error_code`، بما في ذلك `quota_exceeded` عند بلوغ حد الأساسات للمالك (غير قابل لإعادة المحاولة).
+
+```bash
+homelab api wizard runs create [flags]
+```
+
+<Warning>يتطلب تأكيداً: تبدأ هذه العملية تشغيل معالج ينشئ نشر StackKit أو يوسّعه، وعلى النقل kombify-cloud يطلب خادماً مُداراً مفوتراً. مرّر `--yes` أو أجب عن المطالبة؛ ويتوقف التشغيل غير التفاعلي من دون `--yes` قبل إرسال أي طلب برمز الخروج 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/runs` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `create_wizard_run` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--x-idempotency-key` | string | **مطلوب.** مفتاح محاولة ثابت بحد أقصى 256 حرفاً. لا يقبل المعالج غياب المفتاح إلا لعمليات found على النقل install-command أو connect-remote التي لا تحتاج إلى منطقة تثبيت kombify.me. |
+| `--intent` | object | **مطلوب.** قصد معالج مغلق (homelab.wizard-intent/v1). يسقطه الخادم الخلفي على بذرة حزمة StackKits المثبَّتة؛ ولا تُرسل هوية المالك هنا أبداً. |
+| `--managed` | object | اختيار المزوّد المُدار للنقل kombify-cloud. |
+| `--owner` | object | خيارات تهيئة المالك للتشغيل الأول؛ تُتجاهل في عمليات التوسيع. |
+| `--remote` | object | هدف SSH للنقل connect-remote. تكون بيانات الاعتماد عنصر وصول عقدة في kombify Vault؛ ولا يقبل هذا العقد كلمة مرور بنص عادي. |
+| `--services` | string\[\] | — |
+| `--substrate` | object | وضع الضيف على المشرف الافتراضي المتصل للمالك؛ مطلوب للنقل hypervisor ولا يصح إلا معه. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api wizard runs dismiss
+
+إخفاء إشعار لوحة المعلومات لتشغيل معالج واحد.
+
+يخفي إشعار لوحة المعلومات لأحد تشغيلات المعالج الخاصة بالمالك المصادَق عليه على كل جهاز. لا تُمس مهمة التشغيل؛ فالإلغاء عملية منفصلة. ويجيب التشغيل غير المعروف أو الأجنبي بالرمز 404.
+
+```bash
+homelab api wizard runs dismiss <run-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/runs/{runId}/dismiss` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `dismiss_wizard_run` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<run-id>` | string | **مطلوب.** معرّف تشغيل المعالج كما أعاده تشغيل المعالج. |

@@ -1,0 +1,127 @@
+---
+title: "homelab api substrates"
+description: "homelab api substrates कमांड का जनरेट किया गया संदर्भ"
+sidebarTitle: "substrates"
+release: "v0.64.2"
+---
+<Note>Homelab v0.64.2 रिलीज़ (सोर्स `a3ef7bf012d4`) से जनरेट किया गया। इंस्टॉल किए गए वर्ज़न के लिए `homelab api <command> --help` ही प्रामाणिक है।</Note>
+
+## homelab api substrates appliances create
+
+ओनर के अपने हाइपरवाइज़र पर Home Assistant OS गेस्ट को प्रवेश दें।
+
+किसी बाउंड सब्सट्रेट (ओनर का अपना Proxmox होस्ट, ग्राहक की अभिरक्षा, स्थानीय बिलिंग, kombify द्वारा कोई शुल्क नहीं) पर एक गेस्ट आरक्षित करता है और उसका निर्माण सबमिट करता है; गेस्ट को अभी चालू नहीं आँका जाता (`application_status` का मान `authenticated_check_pending` है)। केवल `haos` प्रोफ़ाइल और इस सब्सट्रेट पर प्लेसमेंट स्वीकार किया जाता है। सब्सट्रेट बाइंडिंग सक्षम और उसकी Guard इन्वेंटरी ताज़ा होनी चाहिए, तथा स्टैक कॉलर के स्वामित्व में होना चाहिए। उसी Idempotency-Key के साथ उसी इरादे को दोहराने पर वही गेस्ट लौटता है; उसी स्टैक और नोड के लिए बदला हुआ इरादा या अलग कुंजी 409 `appliance_not_admitted` उत्तर देती है।
+
+```bash
+homelab api substrates appliances create <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/substrates/{id}/appliances` |
+| स्थिति बदलता है | हाँ |
+| MCP टूल | `create_substrate_appliance` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** सब्सट्रेट सर्वर ID। |
+| `--node-id` | string | **आवश्यक।** उस स्टैक में अप्लायंस जो नोड बनता है; प्रति स्टैक नोड एक अप्लायंस। |
+| `--placement` | object | **आवश्यक।** |
+| `--stack-id` | string | **आवश्यक।** वह स्टैक जो अप्लायंस का मालिक है; कॉलर का होना चाहिए। |
+| `--body` | json | लिटरल, `@path` या stdin के लिए `-` के रूप में JSON रिक्वेस्ट बॉडी (`application/json`)। |
+
+## homelab api substrates appliances get
+
+किसी सब्सट्रेट पर एक Home Assistant OS अप्लायंस की प्रोविज़निंग स्थिति पढ़ें।
+
+निर्दिष्ट ग्राहक सब्सट्रेट पर स्वीकृत Home Assistant OS अप्लायंस के लिए आरक्षित गेस्ट पहचान और वर्तमान प्रदाता-ऑपरेशन स्थिति व चरण लौटाता है।
+
+```bash
+homelab api substrates appliances get <server-id> <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates/{id}/appliances/{lease}` |
+| स्थिति बदलता है | नहीं |
+| MCP टूल | `get_substrate_appliance` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** सब्सट्रेट सर्वर ID। |
+| `<lease-id>` | string | **आवश्यक।** सब्सट्रेट गेस्ट लीज़ ID। |
+
+## homelab api substrates binding set
+
+एक सब्सट्रेट पर गेस्ट प्लेसमेंट सक्षम या अक्षम करें।
+
+सब्सट्रेट को Guard की वर्तमान प्रमाणित इन्वेंटरी (नोड, गेस्ट-ID रेंज, इमेज पिन) से बाँधता है और गेस्ट प्लेसमेंट को चालू या बंद करता है। ऑप्टिमिस्टिक कॉन्करेंसी: `revision` वर्तमान बाइंडिंग रिवीज़न के बराबर होना चाहिए (कोई न होने पर 0) और उत्तर में अगला रिवीज़न मिलता है। जब तक सब्सट्रेट के पास कोई वर्तमान इन्वेंटरी न हो, कोई नोड-लोकल कॉन्फ़िगरेशन न हो, रिवीज़न बेमेल हो, या ऐसे गैर-डीकमीशन गेस्ट हों जिनके पास अब भी अभिरक्षा है, तब तक 409 के साथ अस्वीकार किया जाता है।
+
+```bash
+homelab api substrates binding set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/substrates/{id}/binding` |
+| स्थिति बदलता है | हाँ |
+| MCP टूल | `set_substrate_binding` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** सब्सट्रेट सर्वर ID। |
+| `--enabled` | boolean | **आवश्यक।** |
+| `--revision` | integer | **आवश्यक।** वर्तमान बाइंडिंग रिवीज़न; 0 बाइंडिंग बनाता है। |
+| `--body` | json | लिटरल, `@path` या stdin के लिए `-` के रूप में JSON रिक्वेस्ट बॉडी (`application/json`)। |
+
+## homelab api substrates inventory get
+
+एक सब्सट्रेट नोड की वर्तमान Guard-अवलोकित इन्वेंटरी पढ़ें।
+
+नामांकित सब्सट्रेट Guard द्वारा रिपोर्ट की गई नवीनतम प्रमाणित Proxmox VE नोड इन्वेंटरी लौटाता है, जिसमें वर्ज़न, CPU, उपलब्ध मेमोरी, स्टोरेज पूल (स्टोरेज प्रकार और सक्षम सामग्री के साथ), नेटवर्क ब्रिज, QEMU गेस्ट और वैकल्पिक PCI GPU अवलोकन शामिल हैं।
+
+```bash
+homelab api substrates inventory get <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates/{id}/inventory` |
+| स्थिति बदलता है | नहीं |
+| MCP टूल | `get_substrate_inventory` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** सब्सट्रेट सर्वर ID। |
+
+## homelab api substrates list
+
+ओनर के नामांकित Proxmox ग्राहक सब्सट्रेट की सूची दें।
+
+`substrate` Guard भूमिका में कॉलर द्वारा नामांकित सभी ग्राहक हाइपरवाइज़र नोड लौटाता है, जिसमें बाइंडिंग रिवीज़न, क्या गेस्ट प्लेसमेंट सक्षम है, और क्या ताज़ा Guard इन्वेंटरी वर्तमान में जुड़ी हुई है, शामिल हैं।
+
+```bash
+homelab api substrates list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates` |
+| स्थिति बदलता है | नहीं |
+| MCP टूल | `list_substrates` |
+
+## homelab api substrates profiles list
+
+समर्थित ग्राहक-सब्सट्रेट गेस्ट VM प्रोफ़ाइल की सूची दें।
+
+ग्राहक Proxmox VE सब्सट्रेट पर समर्थित पिन की गई गेस्ट प्रोफ़ाइल (StackKits के लिए Ubuntu गेस्ट प्रोफ़ाइल और Home Assistant OS अप्लायंस प्रोफ़ाइल), न्यूनतम CPU, मेमोरी और डिस्क आवश्यकताओं के साथ लौटाता है।
+
+```bash
+homelab api substrates profiles list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates/profiles` |
+| स्थिति बदलता है | नहीं |
+| MCP टूल | `list_substrate_profiles` |

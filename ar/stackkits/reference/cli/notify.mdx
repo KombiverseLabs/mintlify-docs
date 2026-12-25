@@ -1,0 +1,97 @@
+---
+title: "stackkit notify"
+description: "إشعارات المالك المعلَنة في StackSpec. مرجع الأمر stackkit notify: الاستخدام والخيارات والأمثلة."
+sidebarTitle: "notify"
+---
+إشعارات المالك المعلَنة في StackSpec.
+
+```bash
+stackkit notify [flags]
+```
+
+الأوامر الفرعية: [`stackkit notify backup-digest`](#stackkit-notify-backup-digest)، [`stackkit notify event`](#stackkit-notify-event)، [`stackkit notify test`](#stackkit-notify-test)
+
+## stackkit notify backup-digest
+
+إرسال ملخص النسخ الاحتياطي إلى قنوات إشعارات المالك.
+
+يقرأ حالة النسخ الاحتياطي المحلية من دون تغييرها ويرسل رسالة مالك واحدة: backup-failed عندما يحتاج الإعداد أو الجدول أو المستودع أو أحدث لقطة أو هدف الاسترداد إلى انتباه؛ وbackup-restore-verification-overdue عندما يكون إثبات الاستعادة المرحلية فقط مفقوداً أو أقدم من restoreVerification.maxEvidenceAgeDays في الخطة؛ وإلا backup-digest.
+
+لا تُرسَل الرسالة إلا عندما يكون حدثها مدرجاً في spec.notifications.events (فحدث backup-digest اختياري). وهي تحمل الحالات والأعمار فقط، ولا تحمل أبداً موقع مستودع أو بيانات اعتماد. شغّله من مؤقّت أو أتمتة للحصول على ملخص دوري.
+
+```bash
+stackkit notify backup-digest [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--channel` | string | — | التسليم إلى اسم القناة المعلَن هذا فقط |
+| `--dry-run` | bool | — | طباعة الرسالة المؤلَّفة من دون إرسالها |
+| `--json` | bool | — | إخراج الرسالة والإيصالات بصيغة JSON |
+| `--resolved-plan` | string | — | Architecture v2 ResolvedPlan القياسية (الافتراضي: أسفل StackSpec generation.outputRoot) |
+
+**أمثلة**
+
+```bash
+# Preview the message without sending it
+stackkit notify backup-digest --dry-run
+
+# Send it and print the receipts as JSON
+stackkit notify backup-digest --json
+```
+
+## stackkit notify event
+
+إرسال حدث دورة حياة واحد إلى قنوات إشعارات المالك.
+
+يرسل حدث دورة حياة واحداً إلى قنوات إشعارات المالك. استخدمه من مؤقّت أو أتمتة للأحداث التي لا يراقبها StackKit بنفسه (upgrade-available وcertificate-expiring)؛ أما apply-failed وdrift-detected فيُرسلان تلقائياً بواسطة 'stackkit apply' و'stackkit drift detect'.
+
+لا يُرسَل الحدث إلا عندما يكون ضمن spec.notifications.events. وتكون الحقائق حالات أو أعداداً قصيرة؛ لا تضع فيها أبداً مساراً أو موقع مستودع أو بيانات اعتماد.
+
+```bash
+stackkit notify event <apply-failed|upgrade-available|drift-detected|certificate-expiring> [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--channel` | string | — | التسليم إلى اسم القناة المعلَن هذا فقط |
+| `--fact` | stringArray | — | سطر حالة أو عدد قصير (قابل للتكرار) |
+| `--json` | bool | — | إخراج الإيصالات بصيغة JSON |
+| `--remedy` | string | — | الأمر الذي يمكن للمالك تشغيله تالياً |
+| `--resolved-plan` | string | — | Architecture v2 ResolvedPlan القياسية (الافتراضي: أسفل StackSpec generation.outputRoot) |
+| `--subject` | string | — | موضوع الحدث (اسم خدمة أو إصدار أو شهادة) |
+
+**أمثلة**
+
+```bash
+stackkit notify event certificate-expiring --subject app.example.test --fact "expires in 9 days"
+stackkit notify event upgrade-available --fact "0.27.0 is available" --remedy "stackkit upgrade"
+```
+
+## stackkit notify test
+
+إرسال فحص تسليم إلى قنوات إشعارات المالك.
+
+يرسل فحص تسليم إلى كل قناة إشعارات مالك تعلنها ResolvedPlan المتحقق منها (spec.notifications)، أو إلى قناة واحدة باستخدام `--channel`.
+
+تحمل الخطة إسقاطاً خالياً من الأسرار فقط لكل قناة. يقرأ الفحص الوجهة من StackSpec على هذا الخادم، ويرفض أي قناة لم تعد وجهتها تطابق الخطة المتحقق منها، ويحل بيانات الاعتماد من العهدة المحلية، ويسجّل إيصالاً واحداً لكل قناة ضمن .stackkit/runs/owner-notifications. ولا تحتوي الإيصالات أبداً على الموضوع أو المستلمين أو بيانات الاعتماد أو نص الرسالة.
+
+```bash
+stackkit notify test [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--channel` | string | — | التسليم إلى اسم القناة المعلَن هذا فقط |
+| `--json` | bool | — | إخراج الإيصالات بصيغة JSON |
+| `--resolved-plan` | string | — | Architecture v2 ResolvedPlan القياسية (الافتراضي: أسفل StackSpec generation.outputRoot) |
+
+**أمثلة**
+
+```bash
+# Prove every declared channel
+stackkit notify test
+
+# Prove one channel and print the receipts as JSON
+stackkit notify test --channel ntfy --json
+```

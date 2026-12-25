@@ -1,0 +1,70 @@
+---
+title: "stackkit vpn"
+description: "वैकल्पिक VPN ऐड-ऑन: इसे WireGuard, Headscale, Tailscale या Pangolin से चालू करें, इसके पीयर्स की सूची देखें, इसे बंद करें।"
+sidebarTitle: "vpn"
+---
+वैकल्पिक VPN ऐड-ऑन: इसे WireGuard, Headscale, Tailscale या Pangolin से चालू करें, इसके पीयर्स की सूची देखें, इसे बंद करें।
+
+VPN ऐड-ऑन किसी भी मोड या किट में कभी डिफ़ॉल्ट नहीं होता: Owner इसे मानक पहुँच पथों के अतिरिक्त Authority पर चार टूल में से किसी एक के साथ चालू करता है। फिर हर नामांकित, गैर-निरस्त डिवाइस अपने डिवाइस क्रेडेंशियल के साथ नोड साइट पते (पोर्ट 9444) पर पीयर सेवा से उसी नामांकन में अपना पीयर प्राप्त करता है; डिवाइस निरस्त करने या उसके व्यक्ति को हटाने से पीयर हट जाता है, और रीकॉन्साइलर कुछ ही सेकंड में इसे लाइव इंटरफ़ेस या टूल के समन्वय सर्वर पर लागू कर देता है। कोई पीयर केवल नोड साइट पते तक पहुँचता है, और इसके ज़रिए हर अनुरोध अब भी वही साइन-इन और डिवाइस प्रमाण ले जाता है जो उसका रूट माँगता है।
+
+```bash
+stackkit vpn [flags]
+```
+
+उप-कमांड: [`stackkit vpn disable`](#stackkit-vpn-disable), [`stackkit vpn enable`](#stackkit-vpn-enable), [`stackkit vpn reconcile`](#stackkit-vpn-reconcile), [`stackkit vpn status`](#stackkit-vpn-status)
+
+## stackkit vpn disable
+
+VPN ऐड-ऑन बंद करें: हर पीयर, टूल का रनटाइम और पीयर सेवा हटाएँ (root आवश्यक)।
+
+```bash
+stackkit vpn disable [flags]
+```
+
+## stackkit vpn enable
+
+एक टूल के साथ VPN ऐड-ऑन चालू करें (Authority पर root आवश्यक)।
+
+Owner के ऑप्ट-इन को दर्ज करता है, टूल शुरू करता है (होस्ट के wireguard-tools पर WireGuard; Headscale, Tailscale नोड और Newt उनकी पिन की गई अपस्ट्रीम इमेज के रूप में), Authority को टूल के उस नोड के रूप में पंजीकृत करता है जो केवल उसका साइट पता रूट करता है, और stackkit-vpn.service शुरू करता है: पोर्ट 9444 पर पीयर सेवा और रीकॉन्साइलर। टूल सीक्रेट फ़ाइलों से ऐड-ऑन की अभिरक्षा में पढ़े जाते हैं और कभी प्रिंट नहीं होते।
+
+```text
+  wireguard  --endpoint host:port (UDP, forwarded to 51820; the peer service is host:9444)
+  headscale  --endpoint host:port (TCP, forwarded to 9444: the peer service carries the control endpoint; UDP 3478 for STUN)
+  tailscale  --tailnet <name> --oauth-client-file <json with clientId, clientSecret>
+  pangolin   --pangolin-endpoint https://… --pangolin-api https://…/v1 --pangolin-org <id> --pangolin-site <n> --newt-id <id> --newt-secret-file f --api-key-file f [--ca-file pem]
+```
+
+```bash
+stackkit vpn enable [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--api-key-file` | string | — | क्लाइंट और साइट संसाधन प्रबंधित करने वाली संगठन API कुंजी वाली फ़ाइल (pangolin) |
+| `--ca-file` | string | — | निजी प्रमाणपत्र वाले सेल्फ़-होस्टेड Pangolin सर्वर के CA का PEM (pangolin) |
+| `--endpoint` | string | — | सार्वजनिक host:port जिसे बाहर से डिवाइस डायल करते हैं (wireguard, headscale) |
+| `--newt-id` | string | — | साइट की Newt ID (pangolin) |
+| `--newt-secret-file` | string | — | साइट का Newt सीक्रेट रखने वाली फ़ाइल (pangolin) |
+| `--oauth-client-file` | string | — | टेलनेट OAuth क्लाइंट की clientId और clientSecret वाली JSON फ़ाइल (tailscale) |
+| `--pangolin-api` | string | — | /v1 से समाप्त होने वाला Pangolin Integration API का https URL (pangolin) |
+| `--pangolin-endpoint` | string | — | ओनर के Pangolin सर्वर का https ऑरिजिन (pangolin) |
+| `--pangolin-org` | string | — | Pangolin संगठन ID (pangolin) |
+| `--pangolin-site` | int | — | इस Authority की Newt साइट की संख्यात्मक ID (pangolin) |
+| `--tailnet` | string | — | ओनर का टेलनेट नाम (tailscale) |
+| `--tool` | string | — | **आवश्यक।** wireguard, headscale, tailscale या pangolin (कोई डिफ़ॉल्ट नहीं) |
+
+## stackkit vpn reconcile
+
+टूल पर एक बार डिवाइस रजिस्ट्री लागू करें: निरस्त, समाप्त और हटाए गए डिवाइस के पीयर्स हटाएँ (root आवश्यक)।
+
+```bash
+stackkit vpn reconcile [flags]
+```
+
+## stackkit vpn status
+
+चयनित टूल, पीयर लेजर और टूल के लाइव डिवाइस नोड दिखाएँ।
+
+```bash
+stackkit vpn status [flags]
+```

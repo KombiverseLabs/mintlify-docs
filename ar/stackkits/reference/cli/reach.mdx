@@ -1,0 +1,239 @@
+---
+title: "stackkit reach"
+description: "الوصول البعيد إلى هذا الخادم المنزلي: وضع نفق kombify.me، ونفق Cloudflare الخاص بالمالك، وشهادة اسم الشبكة المحلية."
+sidebarTitle: "reach"
+---
+الوصول البعيد إلى هذا الخادم المنزلي: وضع نفق kombify.me، ونفق Cloudflare الخاص بالمالك، وشهادة اسم الشبكة المحلية.
+
+يشغّل موصّل Cloudflare Tunnel لهذا الخادم المنزلي داخل شبكته الخاصة، التي لا تصل إلا إلى المستمِع البعيد (stackkit-remote-listener.internal:8000): يمر كل طلب عبره بفحوصات Access Gate البعيدة ولا يُعامل كطلب منزلي أبداً. ينتهي TLS عند حافة Cloudflare التي يمكنها قراءة حركة المرور، بينما يُتحقق من إثبات الجهاز والجلسة هنا. ولا يمتلك المختبر المنزلي المحلي فقط (lab.home) أي مسار وصول بعيد.
+
+```bash
+stackkit reach [flags]
+```
+
+الأوامر الفرعية: [`stackkit reach disable`](#stackkit-reach-disable)، [`stackkit reach enable`](#stackkit-reach-enable)، [`stackkit reach lan-certificate`](#stackkit-reach-lan-certificate)، [`stackkit reach public-certificate`](#stackkit-reach-public-certificate)، [`stackkit reach registration`](#stackkit-reach-registration)، [`stackkit reach status`](#stackkit-reach-status)
+
+## stackkit reach disable
+
+إيقاف موصّل الوصول البعيد، وفي وضع نفق kombify.me إزالة النفق وسجلات DNS الخاصة به لدى Me.
+
+```bash
+stackkit reach disable [flags]
+```
+
+## stackkit reach enable
+
+تشغيل موصّل الوصول البعيد (يتطلب صلاحيات root على الخادم المنزلي).
+
+```text
+Exactly one source of the tunnel token:
+  --kombify-me                  tunnel mode of this homelab's kombify.me base with its Me registration; the token is
+                                rotated and sealed to a fresh key of this node's local custody
+  --wallet-item <tenant>/<item> a token the kombify Vault delivered to this node (kombify-account tunnel mode, or a
+                                tunnel Homelab provisioned in the Owner's Cloudflare account)
+  --owner-token-file <file>     a tunnel token of the Owner's own Cloudflare account (Standard Mode); its ingress stays
+                                in the Owner's dashboard and must lead every public hostname to http://stackkit-remote-listener.internal:8000
+```
+
+```bash
+stackkit reach enable [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--kombify-me` | bool | — | وضع نفق kombify.me باستخدام تسجيل Me لهذا المختبر المنزلي |
+| `--owner-token-file` | string | — | ملف يحتوي على رمز نفق من حساب Cloudflare الخاص بالمالك |
+| `--wallet-item` | string | — | عنصر kombify Vault في عهدة هذه العقدة يحتفظ برمز النفق بصيغة &lt;tenant-ref&gt;/&lt;item-ref&gt; |
+
+## stackkit reach lan-certificate
+
+الشهادة الموثوقة عامّاً لأسماء الشبكة المحلية لهذا المختبر المنزلي (lan.&lt;domain&gt;).
+
+ينشر kombify Me النطاق lan.&lt;domain&gt; كسجل DNS-only واحد يحمل عنوان الموقع الخاص بهذه العقدة؛ وأي موجه يرفض الإجابات الخاصة (حماية إعادة ربط DNS) يبقي Hub على مسار الوصول من الخارج. أما المختبر المنزلي المحلي فقط (lab.home) فيصل إلى Authority عبر ملف تعريف ثقة نظام التشغيل بدلاً من ذلك ('stackkit verify client-trust `--export`').
+
+```bash
+stackkit reach lan-certificate [flags]
+```
+
+الأوامر الفرعية: [`stackkit reach lan-certificate issue`](#stackkit-reach-lan-certificate-issue)، [`stackkit reach lan-certificate remove`](#stackkit-reach-lan-certificate-remove)، [`stackkit reach lan-certificate status`](#stackkit-reach-lan-certificate-status)
+
+### stackkit reach lan-certificate issue
+
+الحصول على شهادة الشبكة المحلية أو تجديدها عبر مستجيب DNS-01 الخاص بـ kombify Me (يتطلب صلاحيات root).
+
+ينشر أولاً عنوان موقع هذه العقدة (RFC 1918 أو IPv6 ULA، وليس عنواناً عاماً أبداً) للنطاق lan.&lt;domain&gt; لدى kombify Me ولا يطلب شيئاً ما لم يقرأه Me مجدداً كـ DNS-only بالعنوان نفسه. جهات الإصدار: يحتاج zerossl وgts إلى ربط حساب خارجي (`--eab-kid` و`--eab-hmac-file`) لحساب ACME جديد؛ ويُستخدم letsencrypt-staging للاختبارات فقط. ولا يغادر المفتاح هذه العقدة أبداً.
+
+```bash
+stackkit reach lan-certificate issue [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--eab-hmac-file` | string | — | ملف يحتوي على مفتاح HMAC لربط الحساب الخارجي (base64url) |
+| `--eab-kid` | string | — | معرّف مفتاح ربط الحساب الخارجي (zerossl، gts) |
+| `--email` | string | — | عنوان الاتصال لحساب ACME (ترفض Google Trust Services وZeroSSL الحساب بدونه) |
+| `--issuer` | string | `zerossl` | جهة إصدار ACME: zerossl أو gts أو letsencrypt-staging (للاختبارات فقط) |
+
+### stackkit reach lan-certificate remove
+
+حذف شهادة الشبكة المحلية ومفتاحها ومفتاح حساب ACME، وطلب إزالة عنوان الشبكة المحلية من kombify Me.
+
+```bash
+stackkit reach lan-certificate remove [flags]
+```
+
+### stackkit reach lan-certificate status
+
+عرض شهادة الشبكة المحلية المثبّتة (الأسماء، جهة الإصدار، تاريخ الانتهاء؛ ولا يُعرض المفتاح أبداً).
+
+```bash
+stackkit reach lan-certificate status [flags]
+```
+
+## stackkit reach public-certificate
+
+الشهادة الموثوقة عامّاً لأصل هوية عام (\*.&lt;name&gt;) يقدمه الموجّه.
+
+من دونها يقدّم موجّه أصل الهوية العام شهادات من step-ca الخاص بالعقدة، التي لا يثق بها إلا جهاز يمتلك جذر المالك. وبوجودها يُقدَّم id.&lt;name&gt; وbase.&lt;name&gt; وكل مضيف آخر بشهادة موثوقة عامّاً فلا يحتاج متصفح على الشبكة المحلية إلى جذر مثبّت. ويتولى موقّع الهوية تجديدها. ويحتفظ المختبر المنزلي المحلي فقط (lab.home) بـ step-ca.
+
+```bash
+stackkit reach public-certificate [flags]
+```
+
+الأوامر الفرعية: [`stackkit reach public-certificate issue`](#stackkit-reach-public-certificate-issue)، [`stackkit reach public-certificate remove`](#stackkit-reach-public-certificate-remove)، [`stackkit reach public-certificate status`](#stackkit-reach-public-certificate-status)
+
+### stackkit reach public-certificate issue
+
+الحصول على شهادة الأسماء العامة أو تجديدها عبر ACME DNS-01 (يتطلب صلاحيات root).
+
+تستخدم أسماء kombify.me مستجيب kombify Me (تسجيل Me محفوظ في العهدة). ويستخدم النطاق الخاص Cloudflare برمز مقيَّد بمنطقة النطاق بصلاحيتي Zone:Read وDNS:Edit (تعثر Zone:Read على المنطقة): ينسخ `--dns-token-file` الرمز إلى عهدة المالك، وينسخ `--dns-wallet-item` عنصر Wallet سُلِّم مسبقاً إلى هذه العقدة (stackkit wallet-item import) بالطريقة نفسها. ويعيد أي إصدار لاحق من دون خيار رمز استخدام المزوّد المسجَّل. جهات الإصدار: يحتاج zerossl وgts إلى ربط حساب خارجي (`--eab-kid` و`--eab-hmac-file`) لحساب ACME جديد؛ ويُستخدم letsencrypt-staging للاختبارات فقط (سلسلته غير موثوقة). ويبقى المفتاح على هذه العقدة.
+
+```bash
+stackkit reach public-certificate issue [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dns-provider` | string | — | مزوّد DNS-01: kombify-me (الافتراضي لاسم kombify.me) أو cloudflare (الافتراضي لنطاق خاص) |
+| `--dns-token-file` | string | — | ملف يحتوي على رمز Cloudflare API (صلاحيتا Zone:Read وDNS:Edit على المنطقة)؛ يُنسخ إلى عهدة المالك |
+| `--dns-wallet-item` | string | — | عنصر Wallet في عهدة هذه العقدة يحتفظ برمز Cloudflare API بصيغة &lt;tenant-ref&gt;/&lt;item-ref&gt;؛ يُنسخ إلى عهدة المالك |
+| `--eab-hmac-file` | string | — | ملف يحتوي على مفتاح HMAC لربط الحساب الخارجي (base64url) |
+| `--eab-kid` | string | — | معرّف مفتاح ربط الحساب الخارجي (zerossl، gts) |
+| `--email` | string | — | عنوان الاتصال لحساب ACME (ترفض Google Trust Services وZeroSSL الحساب بدونه) |
+| `--issuer` | string | `zerossl` | جهة إصدار ACME: zerossl أو gts أو letsencrypt-staging (للاختبارات فقط) |
+
+**أمثلة**
+
+```bash
+sudo stackkit reach public-certificate issue --issuer gts --email owner@example.org --eab-kid KID --eab-hmac-file eab.key
+sudo stackkit reach public-certificate issue --dns-token-file cf-dns.token --issuer zerossl --eab-kid KID --eab-hmac-file eab.key
+```
+
+### stackkit reach public-certificate remove
+
+حذف الشهادة العامة ومفتاحها وحساب ACME ونسخة رمز DNS (يتطلب صلاحيات root).
+
+تعود المسارات التي كانت تغطيها الشهادة فوراً إلى شهادات step-ca الخاصة بالموجّه من دون الحاجة إلى apply. ويبقى عنصر Wallet الحامل لرمز DNS في عهدة Wallet الخاصة بالعقدة.
+
+```bash
+stackkit reach public-certificate remove [flags]
+```
+
+### stackkit reach public-certificate status
+
+عرض شهادة الأسماء العامة المثبّتة (الأسماء، جهة الإصدار، تاريخ الانتهاء؛ ولا يُعرض المفتاح أبداً).
+
+```bash
+stackkit reach public-certificate status [flags]
+```
+
+## stackkit reach registration
+
+تسجيل kombify Me الخاص بهذا المختبر المنزلي (لا حاجة إلى حساب kombify).
+
+```bash
+stackkit reach registration [flags]
+```
+
+الأوامر الفرعية: [`stackkit reach registration defaults`](#stackkit-reach-registration-defaults)، [`stackkit reach registration domain`](#stackkit-reach-registration-domain)، [`stackkit reach registration enroll`](#stackkit-reach-registration-enroll)، [`stackkit reach registration remove`](#stackkit-reach-registration-remove)، [`stackkit reach registration set`](#stackkit-reach-registration-set)
+
+### stackkit reach registration defaults
+
+طباعة نطاق العنوان المُدار ونطاق تسجيل الدخول وأساس واجهة Me API المجمَّعين.
+
+```bash
+stackkit reach registration defaults [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--field` | string | `address-parent` | الحقل المراد طباعته: address-parent أو sign-in-parent أو me-api |
+| `--json` | bool | — | الإخراج بصيغة JSON |
+
+### stackkit reach registration domain
+
+طباعة نطاق التسجيل المتحقق منه، أو عدم طباعة شيء إذا لم يكن مسجّلاً.
+
+```bash
+stackkit reach registration domain [flags]
+```
+
+### stackkit reach registration enroll
+
+تسجيل هذا المختبر المنزلي لدى kombify Me وانتظار التحقق عبر البريد الإلكتروني وتخصيص &lt;base&gt;.kombify.me.
+
+يبدأ أو يستأنف تسجيل kombify Me المستضاف ذاتياً مع إثبات حيازة Ed25519 وبريد المالك الإلكتروني (لا حاجة إلى حساب kombify)، ويخزّن مفتاح تسجيل Ed25519 ومفتاح kbi_ بصلاحيات 0600 في عهدة المالك بعد نجاح التسجيل، ويستطلع حتى يفعّل رابط التحقق البريدي التسجيل، ويخصّص &lt;base&gt;.kombify.me، ويطبع نطاق التثبيت المتحقق منه.
+
+```bash
+stackkit reach registration enroll [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--api` | string | `https://kombify.me/_kombify/api/v1` | جذر kombify Me API |
+| `--email` | string | — | عنوان البريد الإلكتروني للمالك للتحقق لدى kombify Me |
+| `--json` | bool | — | الإخراج بصيغة JSON |
+| `--name` | string | — | تسمية المختبر المنزلي المستخدمة لتخصيص &lt;base&gt;.kombify.me |
+| `--non-interactive` | bool | — | الفشل المغلق إذا لم يكن هناك تسجيل متحقق منه مُجهَّز |
+| `--timeout` | duration | `10m0s` | أقصى مدة انتظار للتحقق عبر البريد الإلكتروني |
+| `--wait` | bool | `true` | انتظار التحقق عبر البريد الإلكتروني والمتابعة تلقائياً فور التحقق |
+
+### stackkit reach registration remove
+
+إلغاء تسجيل Me لدى kombify Me وحذف التسجيل ومفتاح Ed25519 من عهدة المالك.
+
+```bash
+stackkit reach registration remove [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--local-only` | bool | — | حذف ملفات العهدة المحلية فقط من دون إلغاء التسجيل لدى kombify Me |
+
+### stackkit reach registration set
+
+تخزين مفتاح تسجيل Me لأساس هذا المختبر المنزلي في عهدة المالك.
+
+يقرأ مفتاح التسجيل kbi_ الذي أعاده Me مرة واحدة من ملف (وليس من وسيط أبداً) ويحتفظ به بصلاحيات 0600 في عهدة المالك. والأساس هو التسمية في اسم هذا المختبر المنزلي &lt;base&gt;.kombify.me.
+
+```bash
+stackkit reach registration set [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--api` | string | `https://kombify.me/_kombify/api/v1` | جذر kombify Me API |
+| `--base` | string | — | **مطلوب.** تسمية الأساس في &lt;base&gt;.kombify.me |
+| `--key-file` | string | — | **مطلوب.** ملف يحتوي على مفتاح التسجيل kbi_ |
+
+## stackkit reach status
+
+عرض موصّل الوصول البعيد، وفي وضع نفق kombify.me قراءة التحقق من Cloudflare لدى Me.
+
+```bash
+stackkit reach status [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--json` | bool | — | الإخراج بصيغة JSON |

@@ -1,0 +1,173 @@
+---
+title: "homelab api home-assistant"
+description: "المرجع المولَّد لأوامر homelab api home-assistant"
+sidebarTitle: "home-assistant"
+release: "v0.64.2"
+---
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+
+## homelab api home-assistant instances backup
+
+إنشاء نسخة احتياطية مشفّرة خارج المثيل لمثيل Home Assistant مملوك.
+
+يشغّل نسخة احتياطية كاملة أصلية عبر ربط المثيل، ويخزّنها مشفّرة خارج المثيل ويحتفظ بمفتاح الاسترداد في العهدة. يتطلب ربط مثيل مملوك يحمل إذن النسخ الاحتياطي. يمثّل `operation_id` هوية ثابتة: تكراره يعيد النتيجة المحفوظة بدلاً من إنشاء نسخة احتياطية ثانية. وتجيب العملية المعلّقة بالرمز 202.
+
+```bash
+homelab api home-assistant instances backup <binding-ref> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/instances/{binding}/backup` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `backup_home_assistant` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<binding-ref>` | string | **مطلوب.** مرجع ربط المثيل. |
+| `--operation-id` | string | **مطلوب.** هوية عملية ثابتة. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api home-assistant instances restore
+
+استعادة نسخة احتياطية محفوظة إلى مثيل الاسترداد المعزول المملوك.
+
+يستعيد نسخة احتياطية مكتملة ومحفوظة إلى ربط الاسترداد المعزول التابع للمثيل ويتحقق من النتيجة؛ ولا يُكتب فوق المثيل العامل نفسه. يتطلب إذن الاستعادة وربط استرداد مملوكاً (وإلا 403 `recovery_not_authorized`). يمثّل `operation_id` هوية ثابتة، وتجيب العملية المعلّقة بالرمز 202.
+
+```bash
+homelab api home-assistant instances restore <binding-ref> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/instances/{binding}/restore` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `restore_home_assistant` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<binding-ref>` | string | **مطلوب.** مرجع ربط المثيل. |
+| `--backup-operation-id` | string | **مطلوب.** النسخة الاحتياطية المكتملة المراد استعادتها. |
+| `--operation-id` | string | **مطلوب.** هوية عملية ثابتة. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api home-assistant instances update
+
+تحديث Home Assistant Core أو OS إلى إصدار مثبَّت بعد نسخة احتياطية متحقق منها.
+
+يحدّث المثيل إلى `version` المحدد بدقة. يتطلب نسخة احتياطية مكتملة (`backup_operation_id`) اجتاز أرشيفها استعادة معزولة، وإذن التحديث على الربط، وإصداراً مثبَّتاً (لـ core بصيغة `YYYY.M.P`، ولـ os بصيغة `M.N` أو `M.N.P`). يمثّل `operation_id` هوية ثابتة ولا يُعاد أبداً إرسال طلب غير مؤكد. وتجيب العملية المعلّقة بالرمز 202.
+
+```bash
+homelab api home-assistant instances update <binding-ref> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/instances/{binding}/update` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `update_home_assistant` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<binding-ref>` | string | **مطلوب.** مرجع ربط المثيل. |
+| `--backup-operation-id` | string | **مطلوب.** النسخة الاحتياطية المتحقق منها والمأخوذة قبل التحديث. |
+| `--operation-id` | string | **مطلوب.** هوية عملية ثابتة. |
+| `--target` | string | إحدى القيمتين `core` أو `os`. الافتراضي `"core"`. |
+| `--version` | string | **مطلوب.** الإصدار المستهدف الدقيق: core بصيغة `YYYY.M.P`، وos بصيغة `M.N\[.P\]`. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api home-assistant migrations confirm
+
+تأكيد التحوّل النهائي (cutover) لترحيل Home Assistant متحقق منه.
+
+يسلّم تأكيد التحوّل الصريح إلى عملية ترحيل تنتظره. ثم توقف العملية المصدر وتنقل المرفقات الحصرية إلى الهدف وتشغّله؛ ويُحتفظ بالأصل وأرشيفه ويمكن إعادة الترحيل عبر استدعاء التراجع. يجيب بالرمز 400 عندما لا تكون العملية بانتظار التأكيد وبالرمز 404 لعملية لا يملكها المستدعي.
+
+```bash
+homelab api home-assistant migrations confirm <migration-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/migrations/{id}/confirm` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `confirm_home_assistant_cutover` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<migration-id>` | string | **مطلوب.** معرّف تشغيل الترحيل. |
+| `--confirmed` | boolean | **مطلوب.** يجب أن تكون true. إحدى القيم: `true`. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api home-assistant migrations rollback
+
+إعادة ترحيل Home Assistant مكتمل أو فاشل إلى المثيل الأصلي.
+
+يبدأ تشغيل الإرجاع لترحيل مملوك اكتمل أو فشل واحتفظ بأرشيف مصدره: أرشفة الهدف وإيقافه وإعادة المرفقات الحصرية وتشغيل الأصل والتحقق منه. يكون معرّف تشغيل الإرجاع هو معرّف تشغيل الترحيل متبوعاً بـ `:rollback`، بحيث يؤدي تكرار الاستدعاء إلى استئنافه. يجيب بالرمز 400 عندما لا يكون الترحيل في حالة قابلة للإرجاع وبالرمز 404 لتشغيل لا يملكه المستدعي.
+
+```bash
+homelab api home-assistant migrations rollback <migration-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/migrations/{id}/rollback` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `roll_back_home_assistant_migration` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<migration-id>` | string | **مطلوب.** معرّف تشغيل الترحيل. |
+
+## homelab api home-assistant migrations start
+
+بدء ترحيل أصلي لـ Home Assistant إلى هدف معزول.
+
+يبدأ (أو يستأنف) تشغيل الترحيل المستديم لربط محلي مفوَّض: أرشفة المصدر وتهيئة هدف معزول على الركيزة (substrate) الخاصة بالمالك واستعادته والتحقق منه، ثم انتظار تأكيد التحوّل. يُشتق معرّف التشغيل من المستأجر والمالك والهدف، لذا فإن تكرار الاستدعاء يستأنف التشغيل نفسه. يجب أن يطابق الطلب خدمة المصدر ومرجع التفويض للربط بدقة (وإلا 403). للتثبيتات المستضافة ذاتياً ذات الربط المحلي المهيأ فقط (وإلا 503 `migration_executor_unavailable`).
+
+```bash
+homelab api home-assistant migrations start [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/migrations` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `start_home_assistant_migration` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--authorization-ref` | string | **مطلوب.** مرجع مبهم لتفويض الربط؛ ليس سراً. |
+| `--source-service-id` | string | **مطلوب.** |
+| `--target-binding-ref` | string | **مطلوب.** |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api home-assistant owners attach
+
+إرفاق مثيل Home Assistant مملوك بتسجيل مالك معلّق.
+
+يربط نقطة نهاية المثيل ورمز الوصول طويل الأمد المحفوظ في عنصر kombify Vault المسمى `token_wallet_item_id` (عنصر kombify Vault مخصص لـ Homelab، أو مفتاح API مدمج في kombify Vault أو عنصر رمز OAuth يشير عنوانه إلى هذا المثيل؛ يُحلّ داخل Homelab ولا يُعاد أبداً؛ ولا يقبل هذا العقد أي رمز) بتسجيل مالك معلّق لمكدس مملوك، مع أذونات دورة الحياة والإعدادات الأساسية التي يختارها المالك. يُخزَّن الرمز مشفّراً ولا يُكتب فوق إرفاق قائم أبداً (409 `attachment_rejected`). للتثبيتات المستضافة ذاتياً فقط (وإلا 503).
+
+```bash
+homelab api home-assistant owners attach [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/owners/attach` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `attach_home_assistant_owner` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--binding-ref` | string | **مطلوب.** |
+| `--configure-granted` | boolean | — |
+| `--dependency-assessment-ref` | string | — |
+| `--lease-id` | string | عقد إيجار الضيف المُدار؛ مطلوب لمثيل جديد. |
+| `--lifecycle-grants` | object | — |
+| `--recovery-backup-operation-id` | string | — |
+| `--recovery-binding-ref` | string | — |
+| `--settings` | object | — |
+| `--stack-id` | string | **مطلوب.** |
+| `--token-wallet-item-id` | string | **مطلوب.** عنصر kombify Vault الذي يحتفظ برمز الوصول طويل الأمد لـ Home Assistant. |
+| `--url` | string | **مطلوب.** |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |

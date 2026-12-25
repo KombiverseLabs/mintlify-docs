@@ -1,0 +1,133 @@
+---
+title: "شغّل Homelab بنفسك"
+description: "شغّل Homelab باستخدام Docker على حاسوب خاص بك، وأعدّ المالك، واربط خادماً، وانسخ احتياطياً وحدّثه"
+sidebarTitle: "شغّله بنفسك"
+icon: "docker"
+---
+
+يمكنك تشغيل Homelab على حاسوب خاص بك بدلاً من فتح [homelab.kombify.io](https://homelab.kombify.io). وهو مفتوح المصدر، ولا يحتاج إلى حساب kombify، ويبقي بياناتك لديك. هذه الصفحة موجهة لمن يعتادون استخدام الطرفية؛ أمّا لنظام Windows فيوجد [برنامج مع معالج إعداد](/ar/homelab/install-windows) بدلاً من ذلك.
+
+## ما تحتاج إليه
+
+- حاسوب 64 بت (x64) يبقى قيد التشغيل، مع [Docker Engine](https://docs.docker.com/engine/install/) وDocker Compose. خصّص 4 GB من المساحة الفارغة على القرص، والمزيد لنسخك الاحتياطية.
+- أن يكون المنفذان 80 و443 متاحين على ذلك الحاسوب إذا أردت ربط خوادم.
+- لاحقاً، جهاز ثانٍ ليكون خادمك: راجع [إضافة خادم](/ar/homelab/add-node).
+
+## تشغيل Homelab
+
+<Steps>
+  <Step title="احصل على الملفين">
+    ```bash
+    mkdir homelab && cd homelab
+    release=https://github.com/kombifyio/Homelab/releases/latest/download
+    curl -fL --proto '=https' -O "$release/docker-compose.yml" -O "$release/default.env.example" -O "$release/SHA256SUMS.txt" &&
+    grep docker-compose.yml SHA256SUMS.txt | sha256sum --check &&
+    grep default.env.example SHA256SUMS.txt | sha256sum --check &&
+    cp default.env.example .env
+    ```
+
+    يجب أن يعيد كلا الملفين `OK`. وإلا فأعد تنزيلهما قبل المتابعة.
+  </Step>
+  <Step title="املأ الأسرار الخمسة">
+    تكتب هذه السطور قيمة عشوائية لكل منها داخل `.env`:
+
+    ```bash
+    for name in HOMELAB_V2_SESSION_SECRET POSTGRES_PASSWORD HOMELAB_DATABASE_PASSWORD HOMELAB_WORKER_TOKEN_SECRET; do
+      sed -i "s|^$name=.*|$name=$(openssl rand -hex 32)|" .env
+    done
+    sed -i "s|^HOMELAB_ENCRYPTION_KEY=.*|HOMELAB_ENCRYPTION_KEY=$(openssl rand -base64 24)|" .env
+    ```
+
+    شغّلها مرة واحدة فقط قبل أول تشغيل. أبقِ ملف `.env` خاصاً واحتفظ بنسخة منه مع نسخك الاحتياطية: فمن دون `HOMELAB_ENCRYPTION_KEY` لا يمكن قراءة بيانات الاعتماد المحفوظة مجدداً.
+  </Step>
+  <Step title="امنح Homelab عنواناً">
+    تتصل الخوادم عبر HTTPS فقط. في شبكتك المنزلية استخدم عنوان IP الخاص بهذا الحاسوب، واجعل الموجه يمنحه العنوان نفسه دائماً. اضبط السطرين التاليين في `.env` من دون رقم منفذ:
+
+    ```bash
+    HOMELAB_PUBLIC_ORIGIN=https://192.168.178.20
+    COMPOSE_PROFILES=https
+    ```
+
+    إذا تركتهما فارغين، فلن يفتح Homelab إلا في متصفح على هذا الحاسوب ولن يتمكن من ربط الخوادم.
+  </Step>
+  <Step title="ابدأ التشغيل">
+    ```bash
+    docker compose up -d
+    docker compose ps
+    ```
+
+    ينزّل أول تشغيل قرابة 1 GB. ويصبح Homelab جاهزاً عندما يعرض `homelab` الحالة **healthy**.
+  </Step>
+</Steps>
+
+<span id="trust-the-certificate"></span>
+
+## الوثوق بالشهادة
+
+عند استخدام عنوان IP، ينشئ Homelab شهادته الخاصة، ولا تعرفها الأجهزة الأخرى بعد. اكتبها إلى ملف:
+
+```bash
+docker compose cp https:/data/caddy/pki/authorities/local/root.crt homelab-ca.crt
+```
+
+انسخ `homelab-ca.crt` إلى كل خادم تريد ربطه **قبل** ربطه. وعلى Debian وUbuntu اجعلها موثوقة هناك عبر:
+
+```bash
+sudo install -m 644 homelab-ca.crt /usr/local/share/ca-certificates/
+sudo update-ca-certificates
+```
+
+استورد الملف نفسه كجهة تصديق (CA) على الأجهزة التي تفتح Homelab منها. وحتى ذلك الحين سيعرض المتصفح تحذيراً. يحتوي المجلد `https` بجانب `docker-compose.yml` على المفتاح الخاص: لا تشاركه.
+
+هل لديك نطاق خاص أو وكيل عكسي؟ تصف [صفحة المشروع](https://github.com/kombifyio/Homelab#give-homelab-an-https-address) كلا الخيارين.
+
+## إعداد المالك
+
+<Steps>
+  <Step title="احصل على كلمة مرور التهيئة">
+    ```bash
+    docker compose exec --user 10001:10001 homelab /app/homelab owner bootstrap
+    ```
+
+    تعمل هذه الكلمة مرة واحدة فقط. وإذا شغّلت الأمر مجدداً قبل إنشاء المالك، فتتوقف الكلمة السابقة عن العمل.
+  </Step>
+  <Step title="أنشئ المالك">
+    افتح عنوانك متبوعاً بـ `/client/local`، مثلاً `https://192.168.178.20/client/local`. أدخل كلمة مرور التهيئة، ثم البريد الإلكتروني وكلمة المرور اللذين تريد تسجيل الدخول بهما من الآن فصاعداً. اختر **Continue local setup** فتفتح لوحة المعلومات.
+  </Step>
+</Steps>
+
+## ربط خادم
+
+1. في لوحة المعلومات، اختر **Connect server** وأجب عن الأسئلة. في خطوة **Server** اختر **Give me a 1-liner**.
+2. في خطوة **Access** اختر **At home, on my own Wi-Fi** إذا لم يكن لديك نطاق. لا يحصل مختبر منزلي بلا حساب kombify على عنوان جاهز.
+3. اختر **Create homelab**، ثم شغّل الأمر على خادمك كما هو موضح في [أمر الاقتران](/ar/homelab/pairing-command#تشغيل-الأمر).
+4. عندما يعرض Homelab رسالة **Your server is connected**، اختر **Review and create** لإعداد تطبيقاتك عليه.
+
+## إنشاء نسخة احتياطية
+
+شغّل الأوامر التالية داخل المجلد الذي يحتوي على `docker-compose.yml`. لن يكون Homelab متاحاً أثناء ذلك.
+
+```bash
+docker compose down
+backup="backup-$(date +%Y%m%d-%H%M%S)"
+mkdir -m 700 "$backup" &&
+cp -a docker-compose*.yml .env "$backup/" &&
+docker compose run --rm --no-deps -T --entrypoint tar homelab -czf - -C /data . > "$backup/homelab-data.tar.gz" &&
+docker compose run --rm --no-deps -T --entrypoint tar postgres -czf - -C /var/lib/postgresql . > "$backup/database.tar.gz" &&
+echo "Backup complete: $backup"
+```
+
+لا يُعد الأمر ناجحاً إلا إذا أظهر السطر الأخير `Backup complete`. تحتوي النسخة الاحتياطية على أسرارك فأبقها خاصة، واحتفظ بنسخة من مجلد `https` معها. أعد تشغيل Homelab بالأمر `docker compose up -d`.
+
+تنسخ هذه الخطوة Homelab نفسه احتياطياً. أما التطبيقات على خادمك فلها [نسختها الاحتياطية الخاصة](/ar/homelab/overview#backup).
+
+## التحديث
+
+يحمل كل إصدار على [صفحة الإصدارات](https://github.com/kombifyio/Homelab/releases/latest) خطوات التحديث الخاصة به: إيقاف، ونسخ احتياطي، واعتماد ملف `docker-compose.yml` الجديد، ثم التشغيل. اتبع خطوات الإصدار الذي تحدّث إليه، فهي توضح أيضاً كيفية العودة إلى نسختك الاحتياطية.
+
+## إذا حدث خطأ
+
+- **لا يبدأ Homelab.** اقرأ `docker compose logs homelab-database` أولاً.
+- **ينتهي الأمر على الخادم بخطأ في الشهادة.** لم يثق الخادم بعد في `homelab-ca.crt`. كرر خطوة [الوثوق بالشهادة](#trust-the-certificate) هناك.
+- **لا يعرض Homelab أمراً لربط خادم.** ليس لديه عنوان HTTPS بعد. تحقق من السطرين في `.env` وأعد تشغيل `docker compose up -d`.
+- **ما زلت عالقاً.** راسل [support@kombify.io](mailto:support@kombify.io). لا ترسل أبداً ملف `.env` أو أي كلمة مرور.

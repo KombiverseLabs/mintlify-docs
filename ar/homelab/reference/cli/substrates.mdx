@@ -1,0 +1,127 @@
+---
+title: "homelab api substrates"
+description: "المرجع المولَّد لأوامر homelab api substrates"
+sidebarTitle: "substrates"
+release: "v0.64.2"
+---
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+
+## homelab api substrates appliances create
+
+قبول ضيف Home Assistant OS على المشرف الافتراضي الخاص بالمالك.
+
+يحجز ضيفاً على ركيزة مربوطة (مضيف Proxmox الخاص بالمالك، بعهدة العميل، وبلا أي فوترة من kombify) ويقدّم طلب إنشائه؛ ولا يُعد الضيف قيد التشغيل بعد (`application_status` هو `authenticated_check_pending`). لا يُقبل إلا الملف التعريفي `haos` والوضع على هذه الركيزة. يجب أن يكون ربط الركيزة مفعّلاً وجرد Guard الخاص بها حديثاً، وأن يكون المكدس مملوكاً للمستدعي. تعيد إعادة إرسال القصد نفسه بمفتاح Idempotency-Key نفسه الضيف عينه؛ بينما يجيب القصد المعدَّل أو المفتاح المختلف للمكدس والعقدة نفسيهما بالرمز 409 `appliance_not_admitted`.
+
+```bash
+homelab api substrates appliances create <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/substrates/{id}/appliances` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `create_substrate_appliance` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف خادم الركيزة. |
+| `--node-id` | string | **مطلوب.** العقدة التي يصبحها الجهاز في ذلك المكدس؛ جهاز واحد لكل عقدة مكدس. |
+| `--placement` | object | **مطلوب.** |
+| `--stack-id` | string | **مطلوب.** المكدس المالك للجهاز؛ يجب أن ينتمي إلى المستدعي. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api substrates appliances get
+
+قراءة حالة تهيئة جهاز Home Assistant OS واحد على ركيزة.
+
+يعيد هوية الضيف المحجوز وحالة عملية المزوّد الحالية ومرحلتها لجهاز Home Assistant OS مقبول على ركيزة العميل المحددة.
+
+```bash
+homelab api substrates appliances get <server-id> <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates/{id}/appliances/{lease}` |
+| يغيّر الحالة | لا |
+| أداة MCP | `get_substrate_appliance` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف خادم الركيزة. |
+| `<lease-id>` | string | **مطلوب.** معرّف عقد إيجار ضيف الركيزة. |
+
+## homelab api substrates binding set
+
+تفعيل وضع الضيوف أو تعطيله على ركيزة واحدة.
+
+يربط الركيزة بجرد Guard المصادَق عليه الحالي (العقدة ونطاق معرّفات الضيوف وتثبيتات الصور) ويشغّل وضع الضيوف أو يوقفه. التزامن المتفائل: يجب أن تساوي `revision` مراجعة الربط الحالية (0 عند عدم وجودها) وتحمل الإجابة المراجعة التالية. يُرفض بالرمز 409 عندما لا يكون لدى الركيزة جرد حالي أو إعداد محلي للعقدة أو عند عدم تطابق المراجعة أو وجود ضيوف غير مفككين ما زالوا في العهدة.
+
+```bash
+homelab api substrates binding set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/substrates/{id}/binding` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `set_substrate_binding` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف خادم الركيزة. |
+| `--enabled` | boolean | **مطلوب.** |
+| `--revision` | integer | **مطلوب.** مراجعة الربط الحالية؛ القيمة 0 تنشئ الربط. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api substrates inventory get
+
+قراءة الجرد الحالي الذي رصده Guard لعقدة ركيزة واحدة.
+
+يعيد أحدث جرد مصادَق عليه لعقدة Proxmox VE أبلغ عنه Guard الخاص بالركيزة المسجَّلة، بما في ذلك الإصدار والمعالج والذاكرة المتاحة ومجمعات التخزين (مع نوع التخزين والمحتوى المفعَّل) وجسور الشبكة وضيوف QEMU وملاحظة PCI GPU الاختيارية.
+
+```bash
+homelab api substrates inventory get <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates/{id}/inventory` |
+| يغيّر الحالة | لا |
+| أداة MCP | `get_substrate_inventory` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف خادم الركيزة. |
+
+## homelab api substrates list
+
+سرد ركائز عملاء Proxmox المسجَّلة للمالك.
+
+يعيد جميع عقد المشرف الافتراضي للعميل التي سجّلها المستدعي في دور Guard المسمى `substrate`، بما في ذلك مراجعة الربط وهل وضع الضيوف مفعَّل وهل جرد Guard الحديث متصل حالياً.
+
+```bash
+homelab api substrates list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates` |
+| يغيّر الحالة | لا |
+| أداة MCP | `list_substrates` |
+
+## homelab api substrates profiles list
+
+سرد ملفات تعريف الآلات الافتراضية الضيفة المدعومة لركيزة العميل.
+
+يعيد ملفات تعريف الضيوف المثبَّتة المدعومة على ركيزة Proxmox VE للعميل (ملفات Ubuntu الضيفة لـ StackKits والملف التعريفي لجهاز Home Assistant OS)، إلى جانب متطلبات المعالج والذاكرة والقرص الدنيا.
+
+```bash
+homelab api substrates profiles list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/substrates/profiles` |
+| يغيّر الحالة | لا |
+| أداة MCP | `list_substrate_profiles` |

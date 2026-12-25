@@ -1,0 +1,97 @@
+---
+title: "stackkit notify"
+description: "StackSpec में घोषित ओनर सूचनाएँ। stackkit notify कमांड का संदर्भ: उपयोग, फ़्लैग और उदाहरण।"
+sidebarTitle: "notify"
+---
+StackSpec में घोषित ओनर सूचनाएँ।
+
+```bash
+stackkit notify [flags]
+```
+
+उप-कमांड: [`stackkit notify backup-digest`](#stackkit-notify-backup-digest), [`stackkit notify event`](#stackkit-notify-event), [`stackkit notify test`](#stackkit-notify-test)
+
+## stackkit notify backup-digest
+
+ओनर सूचना चैनलों पर बैकअप सारांश भेजें।
+
+बिना बदले स्थानीय बैकअप स्थिति पढ़ें और एक ओनर संदेश भेजें: जब कॉन्फ़िगरेशन, शेड्यूल, रिपॉज़िटरी, नवीनतम स्नैपशॉट या रिकवरी उद्देश्य पर ध्यान चाहिए तो backup-failed; जब केवल स्टेज्ड रिस्टोर प्रमाण अनुपस्थित हो या प्लान के restoreVerification.maxEvidenceAgeDays से पुराना हो तो backup-restore-verification-overdue; अन्यथा backup-digest।
+
+संदेश तभी भेजा जाता है जब उसका ईवेंट spec.notifications.events में हो (backup-digest ऑप्ट-इन है)। इसमें केवल स्थितियाँ और आयु होती हैं, कभी कोई रिपॉज़िटरी स्थान या क्रेडेंशियल नहीं। नियमित सारांश के लिए इसे टाइमर या ऑटोमेशन से चलाएँ।
+
+```bash
+stackkit notify backup-digest [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--channel` | string | — | केवल इस घोषित चैनल नाम पर डिलीवर करें |
+| `--dry-run` | bool | — | बिना भेजे तैयार संदेश प्रिंट करें |
+| `--json` | bool | — | संदेश और रसीदें JSON के रूप में आउटपुट करें |
+| `--resolved-plan` | string | — | कैनोनिकल Architecture v2 ResolvedPlan (डिफ़ॉल्ट: StackSpec generation.outputRoot के नीचे) |
+
+**उदाहरण**
+
+```bash
+# Preview the message without sending it
+stackkit notify backup-digest --dry-run
+
+# Send it and print the receipts as JSON
+stackkit notify backup-digest --json
+```
+
+## stackkit notify event
+
+ओनर सूचना चैनलों पर एक लाइफ़साइकल ईवेंट भेजें।
+
+ओनर सूचना चैनलों पर एक लाइफ़साइकल ईवेंट भेजें। उन ईवेंट के लिए इसे टाइमर या ऑटोमेशन से चलाएँ जिन्हें StackKit स्वयं नहीं देखता (upgrade-available, certificate-expiring); apply-failed और drift-detected अपने आप 'stackkit apply' और 'stackkit drift detect' द्वारा भेजे जाते हैं।
+
+ईवेंट तभी भेजा जाता है जब वह spec.notifications.events में हो। तथ्य संक्षिप्त स्थितियाँ या गणनाएँ होती हैं; उनमें कभी कोई पथ, रिपॉज़िटरी स्थान या क्रेडेंशियल न डालें।
+
+```bash
+stackkit notify event <apply-failed|upgrade-available|drift-detected|certificate-expiring> [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--channel` | string | — | केवल इस घोषित चैनल नाम पर डिलीवर करें |
+| `--fact` | stringArray | — | एक संक्षिप्त स्थिति या गणना पंक्ति (दोहराने योग्य) |
+| `--json` | bool | — | रसीदें JSON के रूप में आउटपुट करें |
+| `--remedy` | string | — | वह कमांड जिसे ओनर आगे चला सकता है |
+| `--resolved-plan` | string | — | कैनोनिकल Architecture v2 ResolvedPlan (डिफ़ॉल्ट: StackSpec generation.outputRoot के नीचे) |
+| `--subject` | string | — | ईवेंट किस बारे में है (सेवा, वर्ज़न या प्रमाणपत्र नाम) |
+
+**उदाहरण**
+
+```bash
+stackkit notify event certificate-expiring --subject app.example.test --fact "expires in 9 days"
+stackkit notify event upgrade-available --fact "0.27.0 is available" --remedy "stackkit upgrade"
+```
+
+## stackkit notify test
+
+ओनर सूचना चैनलों पर डिलीवरी जाँच भेजें।
+
+सत्यापित ResolvedPlan द्वारा घोषित हर ओनर सूचना चैनल (spec.notifications) पर, या `--channel` के साथ किसी एक चैनल पर डिलीवरी जाँच भेजें।
+
+प्लान में हर चैनल का केवल सीक्रेट-रहित प्रोजेक्शन होता है। जाँच इस सर्वर पर StackSpec से गंतव्य पढ़ती है, उस चैनल को अस्वीकार करती है जिसका गंतव्य अब सत्यापित प्लान से मेल नहीं खाता, स्थानीय अभिरक्षा से क्रेडेंशियल रिज़ॉल्व करती है और .stackkit/runs/owner-notifications के अंतर्गत प्रति चैनल एक रसीद दर्ज करती है। रसीदों में कभी विषय, प्राप्तकर्ता, क्रेडेंशियल या संदेश बॉडी नहीं होती।
+
+```bash
+stackkit notify test [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--channel` | string | — | केवल इस घोषित चैनल नाम पर डिलीवर करें |
+| `--json` | bool | — | रसीदें JSON के रूप में आउटपुट करें |
+| `--resolved-plan` | string | — | कैनोनिकल Architecture v2 ResolvedPlan (डिफ़ॉल्ट: StackSpec generation.outputRoot के नीचे) |
+
+**उदाहरण**
+
+```bash
+# Prove every declared channel
+stackkit notify test
+
+# Prove one channel and print the receipts as JSON
+stackkit notify test --channel ntfy --json
+```

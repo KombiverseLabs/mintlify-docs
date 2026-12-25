@@ -1,0 +1,70 @@
+---
+title: "stackkit vpn"
+description: "إضافة VPN الاختيارية: تشغيلها باستخدام WireGuard أو Headscale أو Tailscale أو Pangolin، وسرد أقرانها، وإيقافها."
+sidebarTitle: "vpn"
+---
+إضافة VPN الاختيارية: تشغيلها باستخدام WireGuard أو Headscale أو Tailscale أو Pangolin، وسرد أقرانها، وإيقافها.
+
+إضافة VPN ليست افتراضية أبداً في أي وضع أو حزمة: يشغّلها المالك لدى Authority إضافةً إلى مسارات الوصول القياسية باستخدام إحدى أربع أدوات. ثم يتلقى كل جهاز مسجَّل وغير ملغى قرينه من خدمة الأقران على عنوان موقع العقدة (المنفذ 9444) ببيانات اعتماد الجهاز في التسجيل نفسه؛ ويؤدي إلغاء الجهاز أو إزالة صاحبه إلى إزالة القرين، ويطبّق الموفّق (reconciler) ذلك على الواجهة الحية أو خادم تنسيق الأداة خلال ثوانٍ. ولا يصل القرين إلا إلى عنوان موقع العقدة، ويظل كل طلب عبره يحمل تسجيل الدخول وإثبات الجهاز اللذين يتطلبهما مساره.
+
+```bash
+stackkit vpn [flags]
+```
+
+الأوامر الفرعية: [`stackkit vpn disable`](#stackkit-vpn-disable)، [`stackkit vpn enable`](#stackkit-vpn-enable)، [`stackkit vpn reconcile`](#stackkit-vpn-reconcile)، [`stackkit vpn status`](#stackkit-vpn-status)
+
+## stackkit vpn disable
+
+إيقاف إضافة VPN: إزالة كل قرين ووقت تشغيل الأداة وخدمة الأقران (يتطلب صلاحيات root).
+
+```bash
+stackkit vpn disable [flags]
+```
+
+## stackkit vpn enable
+
+تشغيل إضافة VPN باستخدام أداة واحدة (يتطلب صلاحيات root لدى Authority).
+
+يسجّل اختيار المالك التطوعي، ويشغّل الأداة (WireGuard عبر wireguard-tools على المضيف؛ وHeadscale وعقدة Tailscale وNewt كصورها الأصلية المثبَّتة)، ويسجّل Authority كعقدة الأداة التي توجّه عنوان موقعها فقط، ويشغّل stackkit-vpn.service: خدمة الأقران على المنفذ 9444 والموفّق. تُقرأ أسرار الأداة من الملفات إلى عهدة الإضافة ولا تُطبع أبداً.
+
+```text
+  wireguard  --endpoint host:port (UDP, forwarded to 51820; the peer service is host:9444)
+  headscale  --endpoint host:port (TCP, forwarded to 9444: the peer service carries the control endpoint; UDP 3478 for STUN)
+  tailscale  --tailnet <name> --oauth-client-file <json with clientId, clientSecret>
+  pangolin   --pangolin-endpoint https://… --pangolin-api https://…/v1 --pangolin-org <id> --pangolin-site <n> --newt-id <id> --newt-secret-file f --api-key-file f [--ca-file pem]
+```
+
+```bash
+stackkit vpn enable [flags]
+```
+
+| Flag | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--api-key-file` | string | — | ملف يحتوي على مفتاح API للمؤسسة يدير العملاء وموارد الموقع (pangolin) |
+| `--ca-file` | string | — | ملف PEM لجهة تصديق خادم Pangolin مستضاف ذاتياً بشهادة خاصة (pangolin) |
+| `--endpoint` | string | — | عنوان host:port العام الذي تتصل به الأجهزة من الخارج (wireguard، headscale) |
+| `--newt-id` | string | — | معرّف Newt الخاص بالموقع (pangolin) |
+| `--newt-secret-file` | string | — | ملف يحتوي على سر Newt الخاص بالموقع (pangolin) |
+| `--oauth-client-file` | string | — | ملف JSON يحتوي على clientId وclientSecret لعميل OAuth لشبكة tailnet (tailscale) |
+| `--pangolin-api` | string | — | عنوان https لواجهة Pangolin Integration API، ينتهي بـ /v1 (pangolin) |
+| `--pangolin-endpoint` | string | — | أصل https لخادم Pangolin الخاص بالمالك (pangolin) |
+| `--pangolin-org` | string | — | معرّف مؤسسة Pangolin (pangolin) |
+| `--pangolin-site` | int | — | المعرّف الرقمي لموقع Newt التابع لـ Authority هذه (pangolin) |
+| `--tailnet` | string | — | اسم شبكة tailnet الخاصة بالمالك (tailscale) |
+| `--tool` | string | — | **مطلوب.** wireguard أو headscale أو tailscale أو pangolin (لا قيمة افتراضية) |
+
+## stackkit vpn reconcile
+
+تطبيق سجل الأجهزة على الأداة مرة واحدة: إسقاط أقران الأجهزة الملغاة والمنتهية صلاحيتها والمُزالة (يتطلب صلاحيات root).
+
+```bash
+stackkit vpn reconcile [flags]
+```
+
+## stackkit vpn status
+
+عرض الأداة المختارة وسجل الأقران وعقد الأجهزة الحية للأداة.
+
+```bash
+stackkit vpn status [flags]
+```

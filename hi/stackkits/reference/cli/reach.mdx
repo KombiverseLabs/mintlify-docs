@@ -1,0 +1,239 @@
+---
+title: "stackkit reach"
+description: "इस होम सर्वर की रिमोट पहुँच: kombify.me टनल मोड, ओनर का अपना Cloudflare Tunnel और LAN-नाम प्रमाणपत्र।"
+sidebarTitle: "reach"
+---
+इस होम सर्वर की रिमोट पहुँच: kombify.me टनल मोड, ओनर का अपना Cloudflare Tunnel और LAN-नाम प्रमाणपत्र।
+
+इस होम सर्वर के Cloudflare Tunnel कनेक्टर को उसके अपने नेटवर्क में चलाता है, जो केवल रिमोट लिसनर (stackkit-remote-listener.internal:8000) तक पहुँचता है: इसके ज़रिए हर अनुरोध Access Gate की रिमोट जाँचों से गुज़रता है और कभी होम नहीं माना जाता। TLS Cloudflare एज पर समाप्त होता है, जो ट्रैफ़िक पढ़ सकता है; डिवाइस प्रमाण और सेशन यहाँ सत्यापित होते हैं। केवल-स्थानीय होमलैब (lab.home) का कोई पहुँच पथ नहीं होता।
+
+```bash
+stackkit reach [flags]
+```
+
+उप-कमांड: [`stackkit reach disable`](#stackkit-reach-disable), [`stackkit reach enable`](#stackkit-reach-enable), [`stackkit reach lan-certificate`](#stackkit-reach-lan-certificate), [`stackkit reach public-certificate`](#stackkit-reach-public-certificate), [`stackkit reach registration`](#stackkit-reach-registration), [`stackkit reach status`](#stackkit-reach-status)
+
+## stackkit reach disable
+
+रीच कनेक्टर को रोकें और, kombify.me टनल मोड में, Me पर टनल और उसके DNS रिकॉर्ड हटाएँ।
+
+```bash
+stackkit reach disable [flags]
+```
+
+## stackkit reach enable
+
+रीच कनेक्टर शुरू करें (होम सर्वर पर root आवश्यक)।
+
+```text
+Exactly one source of the tunnel token:
+  --kombify-me                  tunnel mode of this homelab's kombify.me base with its Me registration; the token is
+                                rotated and sealed to a fresh key of this node's local custody
+  --wallet-item <tenant>/<item> a token the kombify Vault delivered to this node (kombify-account tunnel mode, or a
+                                tunnel Homelab provisioned in the Owner's Cloudflare account)
+  --owner-token-file <file>     a tunnel token of the Owner's own Cloudflare account (Standard Mode); its ingress stays
+                                in the Owner's dashboard and must lead every public hostname to http://stackkit-remote-listener.internal:8000
+```
+
+```bash
+stackkit reach enable [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--kombify-me` | bool | — | इस होमलैब के Me पंजीकरण के साथ kombify.me टनल मोड |
+| `--owner-token-file` | string | — | ओनर के अपने Cloudflare खाते का टनल टोकन रखने वाली फ़ाइल |
+| `--wallet-item` | string | — | इस नोड की अभिरक्षा में टनल टोकन रखने वाला kombify Vault आइटम, &lt;tenant-ref&gt;/&lt;item-ref&gt; के रूप में |
+
+## stackkit reach lan-certificate
+
+इस होमलैब के LAN नामों (lan.&lt;domain&gt;) का सार्वजनिक रूप से विश्वसनीय प्रमाणपत्र।
+
+kombify Me, lan.&lt;domain&gt; को एक DNS-ओनली रिकॉर्ड के रूप में प्रकाशित करता है जिसमें इस नोड का निजी साइट पता होता है; जो राउटर निजी उत्तर अस्वीकार करता है (DNS rebind protection), वह Hub को बाहरी प्रवाह पर छोड़ देता है। केवल-स्थानीय होमलैब (lab.home) इसके बजाय OS ट्रस्ट प्रोफ़ाइल ('stackkit verify client-trust `--export`') के ज़रिए Authority तक पहुँचता है।
+
+```bash
+stackkit reach lan-certificate [flags]
+```
+
+उप-कमांड: [`stackkit reach lan-certificate issue`](#stackkit-reach-lan-certificate-issue), [`stackkit reach lan-certificate remove`](#stackkit-reach-lan-certificate-remove), [`stackkit reach lan-certificate status`](#stackkit-reach-lan-certificate-status)
+
+### stackkit reach lan-certificate issue
+
+kombify Me के DNS-01 रिस्पॉन्डर के ज़रिए LAN प्रमाणपत्र प्राप्त या नवीनीकृत करें (root आवश्यक)।
+
+पहले kombify Me पर lan.&lt;domain&gt; के लिए इस नोड का साइट पता (RFC 1918 या IPv6 ULA, कभी सार्वजनिक पता नहीं) प्रकाशित करता है और जब तक Me उसे उसी पते के साथ DNS-ओनली वापस न पढ़ ले, तब तक कुछ ऑर्डर नहीं करता। जारीकर्ता: नए ACME खाते के लिए zerossl और gts को एक्सटर्नल अकाउंट बाइंडिंग (`--eab-kid` और `--eab-hmac-file`) चाहिए; letsencrypt-staging केवल परीक्षण के लिए है। कुंजी कभी इस नोड से बाहर नहीं जाती।
+
+```bash
+stackkit reach lan-certificate issue [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--eab-hmac-file` | string | — | एक्सटर्नल अकाउंट बाइंडिंग HMAC कुंजी (base64url) रखने वाली फ़ाइल |
+| `--eab-kid` | string | — | एक्सटर्नल अकाउंट बाइंडिंग कुंजी ID (zerossl, gts) |
+| `--email` | string | — | ACME खाता संपर्क पता (Google Trust Services और ZeroSSL इसके बिना खाता अस्वीकार करते हैं) |
+| `--issuer` | string | `zerossl` | ACME जारीकर्ता: zerossl, gts या letsencrypt-staging (केवल परीक्षण) |
+
+### stackkit reach lan-certificate remove
+
+LAN प्रमाणपत्र, उसकी कुंजी और ACME खाता कुंजी हटाएँ, तथा kombify Me से LAN पता हटवाएँ।
+
+```bash
+stackkit reach lan-certificate remove [flags]
+```
+
+### stackkit reach lan-certificate status
+
+इंस्टॉल किया गया LAN प्रमाणपत्र दिखाएँ (नाम, जारीकर्ता, समाप्ति; कभी कुंजी नहीं)।
+
+```bash
+stackkit reach lan-certificate status [flags]
+```
+
+## stackkit reach public-certificate
+
+राउटर द्वारा सर्व किए जाने वाले सार्वजनिक पहचान ऑरिजिन (\*.&lt;name&gt;) का सार्वजनिक रूप से विश्वसनीय प्रमाणपत्र।
+
+इसके बिना, सार्वजनिक पहचान ऑरिजिन का राउटर नोड के अपने step-ca के प्रमाणपत्र सर्व करता है, जिन पर केवल Owner रूट वाला डिवाइस भरोसा करता है। इसके साथ, id.&lt;name&gt;, base.&lt;name&gt; और हर अन्य होस्ट सार्वजनिक रूप से विश्वसनीय प्रमाणपत्र के साथ सर्व होता है, इसलिए LAN पर ब्राउज़र को इंस्टॉल किए गए रूट की ज़रूरत नहीं पड़ती। आइडेंटिटी साइनर इसे नवीनीकृत करता है। केवल-स्थानीय होमलैब (lab.home) step-ca रखता है।
+
+```bash
+stackkit reach public-certificate [flags]
+```
+
+उप-कमांड: [`stackkit reach public-certificate issue`](#stackkit-reach-public-certificate-issue), [`stackkit reach public-certificate remove`](#stackkit-reach-public-certificate-remove), [`stackkit reach public-certificate status`](#stackkit-reach-public-certificate-status)
+
+### stackkit reach public-certificate issue
+
+ACME DNS-01 के ज़रिए सार्वजनिक-नाम प्रमाणपत्र प्राप्त या नवीनीकृत करें (root आवश्यक)।
+
+kombify.me नाम kombify Me के रिस्पॉन्डर का उपयोग करते हैं (Me पंजीकरण अभिरक्षा में है)। अपना डोमेन उस डोमेन के ज़ोन तक सीमित टोकन — Zone:Read और DNS:Edit (Zone:Read ज़ोन ढूँढता है) — के साथ Cloudflare उपयोग करता है: `--dns-token-file` इसे Owner अभिरक्षा में कॉपी करता है, `--dns-wallet-item` इस नोड पर पहले से डिलीवर किए गए Wallet आइटम (stackkit wallet-item import) को उसी तरह कॉपी करता है। बिना टोकन फ़्लैग के बाद का issue दर्ज प्रदाता का पुन: उपयोग करता है। जारीकर्ता: नए ACME खाते के लिए zerossl और gts को एक्सटर्नल अकाउंट बाइंडिंग (`--eab-kid` और `--eab-hmac-file`) चाहिए; letsencrypt-staging केवल परीक्षण के लिए है (इसकी चेन विश्वसनीय नहीं है)। कुंजी इसी नोड पर रहती है।
+
+```bash
+stackkit reach public-certificate issue [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--dns-provider` | string | — | DNS-01 प्रदाता: kombify-me (kombify.me नाम के लिए डिफ़ॉल्ट) या cloudflare (अपने डोमेन के लिए डिफ़ॉल्ट) |
+| `--dns-token-file` | string | — | Cloudflare API टोकन (ज़ोन पर Zone:Read और DNS:Edit) रखने वाली फ़ाइल; Owner अभिरक्षा में कॉपी की जाती है |
+| `--dns-wallet-item` | string | — | इस नोड की अभिरक्षा में Cloudflare API टोकन रखने वाला Wallet आइटम, &lt;tenant-ref&gt;/&lt;item-ref&gt; के रूप में; Owner अभिरक्षा में कॉपी किया जाता है |
+| `--eab-hmac-file` | string | — | एक्सटर्नल अकाउंट बाइंडिंग HMAC कुंजी (base64url) रखने वाली फ़ाइल |
+| `--eab-kid` | string | — | एक्सटर्नल अकाउंट बाइंडिंग कुंजी ID (zerossl, gts) |
+| `--email` | string | — | ACME खाता संपर्क पता (Google Trust Services और ZeroSSL इसके बिना खाता अस्वीकार करते हैं) |
+| `--issuer` | string | `zerossl` | ACME जारीकर्ता: zerossl, gts या letsencrypt-staging (केवल परीक्षण) |
+
+**उदाहरण**
+
+```bash
+sudo stackkit reach public-certificate issue --issuer gts --email owner@example.org --eab-kid KID --eab-hmac-file eab.key
+sudo stackkit reach public-certificate issue --dns-token-file cf-dns.token --issuer zerossl --eab-kid KID --eab-hmac-file eab.key
+```
+
+### stackkit reach public-certificate remove
+
+सार्वजनिक प्रमाणपत्र, उसकी कुंजी, ACME खाता और DNS टोकन कॉपी हटाएँ (root आवश्यक)।
+
+प्रमाणपत्र जिन रूट को कवर करता था वे बिना apply के तुरंत राउटर के step-ca प्रमाणपत्रों पर लौट आते हैं। DNS टोकन रखने वाला Wallet आइटम नोड की Wallet अभिरक्षा में बना रहता है।
+
+```bash
+stackkit reach public-certificate remove [flags]
+```
+
+### stackkit reach public-certificate status
+
+इंस्टॉल किया गया सार्वजनिक-नाम प्रमाणपत्र दिखाएँ (नाम, जारीकर्ता, समाप्ति; कभी कुंजी नहीं)।
+
+```bash
+stackkit reach public-certificate status [flags]
+```
+
+## stackkit reach registration
+
+होमलैब का अपना kombify Me पंजीकरण (कोई kombify खाता आवश्यक नहीं)।
+
+```bash
+stackkit reach registration [flags]
+```
+
+उप-कमांड: [`stackkit reach registration defaults`](#stackkit-reach-registration-defaults), [`stackkit reach registration domain`](#stackkit-reach-registration-domain), [`stackkit reach registration enroll`](#stackkit-reach-registration-enroll), [`stackkit reach registration remove`](#stackkit-reach-registration-remove), [`stackkit reach registration set`](#stackkit-reach-registration-set)
+
+### stackkit reach registration defaults
+
+कंपाइल किया गया प्रबंधित पता पैरेंट, साइन-इन पैरेंट और Me API बेस प्रिंट करें।
+
+```bash
+stackkit reach registration defaults [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--field` | string | `address-parent` | प्रिंट करने वाला फ़ील्ड: address-parent, sign-in-parent या me-api |
+| `--json` | bool | — | JSON आउटपुट करें |
+
+### stackkit reach registration domain
+
+सत्यापित पंजीकरण डोमेन प्रिंट करें, या पंजीकृत न होने पर कुछ नहीं।
+
+```bash
+stackkit reach registration domain [flags]
+```
+
+### stackkit reach registration enroll
+
+इस होमलैब को kombify Me पर पंजीकृत करें, ईमेल सत्यापन की प्रतीक्षा करें और &lt;base&gt;.kombify.me आवंटित करें।
+
+Ed25519 अधिकार प्रमाण और ओनर ईमेल के साथ सेल्फ़-होस्टेड kombify Me नामांकन शुरू या फिर से शुरू करता है (कोई kombify खाता आवश्यक नहीं), पंजीकरण सफल होने के बाद Owner अभिरक्षा में Ed25519 नामांकन कुंजी और kbi_ कुंजी को 0600 अनुमति के साथ सहेजता है, ईमेल किए गए सत्यापन लिंक से नामांकन सक्रिय होने तक पोल करता है, &lt;base&gt;.kombify.me आवंटित करता है, और सत्यापित इंस्टॉल डोमेन प्रिंट करता है।
+
+```bash
+stackkit reach registration enroll [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--api` | string | `https://kombify.me/_kombify/api/v1` | kombify Me API रूट |
+| `--email` | string | — | kombify Me सत्यापन के लिए ओनर ईमेल पता |
+| `--json` | bool | — | JSON आउटपुट करें |
+| `--name` | string | — | &lt;base&gt;.kombify.me आवंटित करने के लिए उपयोग किया जाने वाला होमलैब लेबल |
+| `--non-interactive` | bool | — | यदि कोई सत्यापित पंजीकरण स्टेज न हो तो सुरक्षित रूप से विफल हों |
+| `--timeout` | duration | `10m0s` | ईमेल सत्यापन की प्रतीक्षा का अधिकतम समय |
+| `--wait` | bool | `true` | ईमेल सत्यापन की प्रतीक्षा करें और सत्यापित होते ही स्वतः आगे बढ़ें |
+
+### stackkit reach registration remove
+
+kombify Me पर Me नामांकन निरस्त करें और Owner अभिरक्षा से पंजीकरण व Ed25519 कुंजी हटाएँ।
+
+```bash
+stackkit reach registration remove [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--local-only` | bool | — | kombify Me पर नामांकन निरस्त किए बिना केवल स्थानीय अभिरक्षा फ़ाइलें हटाएँ |
+
+### stackkit reach registration set
+
+इस होमलैब के बेस की Me पंजीकरण कुंजी को Owner अभिरक्षा में सहेजें।
+
+Me द्वारा एक बार दी गई kbi_ पंजीकरण कुंजी को फ़ाइल से पढ़ता है (कभी आर्ग्युमेंट से नहीं) और उसे Owner अभिरक्षा में 0600 अनुमति के साथ रखता है। बेस इस होमलैब के नाम &lt;base&gt;.kombify.me का लेबल है।
+
+```bash
+stackkit reach registration set [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--api` | string | `https://kombify.me/_kombify/api/v1` | kombify Me API रूट |
+| `--base` | string | — | **आवश्यक।** &lt;base&gt;.kombify.me का बेस लेबल |
+| `--key-file` | string | — | **आवश्यक।** kbi_ पंजीकरण कुंजी रखने वाली फ़ाइल |
+
+## stackkit reach status
+
+रीच कनेक्टर और, kombify.me टनल मोड में, Me का Cloudflare रीड-बैक दिखाएँ।
+
+```bash
+stackkit reach status [flags]
+```
+
+| Flag | प्रकार | डिफ़ॉल्ट | विवरण |
+| --- | --- | --- | --- |
+| `--json` | bool | — | JSON आउटपुट करें |
