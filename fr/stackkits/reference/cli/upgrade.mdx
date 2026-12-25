@@ -1,0 +1,48 @@
+---
+title: "stackkit upgrade"
+description: "Résout et installe une version StackKit vérifiée. Référence de la commande stackkit upgrade : utilisation, options et exemples."
+sidebarTitle: "upgrade"
+---
+Résout et installe une version StackKit vérifiée.
+
+Résout une version StackKit publique depuis GitHub, vérifie son archive, son SBOM SPDX, son attestation GitHub OIDC/Sigstore et sa racine de confiance en cache, puis l’installe atomiquement sous .stackkit/releases/.
+
+Avec `--dry-run`, il génère la cible vérifiée uniquement dans un espace de travail miroir borné et rapporte un différentiel canonique plan/artefacts. Sans `--dry-run`, il inspecte d’abord cette cible, crée un instantané Kopia natif plus un point de contrôle de récupération de l’état de l’exécuteur signé par le propriétaire, prépare et vérifie les données de rollback sans les activer, puis installe et exécute la transaction exacte generate/apply/verify cible. Une transaction cible en échec ne peut restaurer et vérifier l’exécuteur antérieur qu’avant l’admission de l’Apply cible. Après Apply, le redémarrage de l’exécution antérieure est bloqué jusqu’à ce qu’une activation vérifiée des données antérieures existe ; la préparation Kopia isolée seule ne l’autorise pas. Exécutez de nouveau la même commande pour terminer une mise à niveau interrompue : avant l’Apply cible, elle est annulée et recommence à zéro ; après, les Apply et Verify cibles signés exacts s’exécutent de nouveau, ou ceux d’une version plus récente demandée. `--recover` fait de même pour une opération nommée ; avec `--forward`, elle termine l’opération, et avec `--to`, elle le fait avec une version vérifiée plus récente. Une validation cible terminée conserve sa preuve de succès pour une finalisation explicite. Les nouvelles mises à niveau exigent la prise en charge dans la politique CUE intégrée du Kit, et un kit dont la politique exige l’approbation du propriétaire ne se met à niveau qu’avec `--owner-approve` (`--dry-run` n’en a pas besoin) ; la récupération d’une opération existante suit son journal signé et son point de contrôle.
+
+```bash
+stackkit upgrade [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--dry-run` | bool | — | Vérifie et inspecte la génération cible dans un espace de travail miroir borné sans l’appliquer. |
+| `--expected-ril-primitive-hash` | string | — | Exige le hachage de contrat intégré vérifié de la primitive RIL update-service |
+| `--forward` | bool | — | Avec `--recover` : approuve de terminer une opération interrompue après l’Apply cible en réexécutant ses Apply et Verify cibles exacts. |
+| `--json` | bool | — | Émet JSON stackkit.command-result/v1. |
+| `--owner-approve` | bool | — | Approuve cette nouvelle mise à niveau ; obligatoire lorsque la politique de mise à niveau du kit exige l’approbation du propriétaire. |
+| `--recover` | string | — | Récupère explicitement un ID exact d’opération de cycle de vie interrompue. |
+| `--to` | string | `latest` | Cible : latest, vX.Y.Z, ou channel:stable\|beta\|edge. Avec `--recover` `--forward` : une version plus récente qui termine l’opération. |
+
+**Exemples**
+
+```bash
+# Verify the newest stable release and preview its plan and artifact diff without applying it
+stackkit upgrade --dry-run
+
+# Upgrade to the newest stable release
+stackkit upgrade --owner-approve
+
+# Upgrade to the newest beta prerelease
+stackkit upgrade --to channel:beta --owner-approve
+
+# Recover an interrupted upgrade by its lifecycle operation ID
+stackkit upgrade --recover <operation-id>
+
+# Finish an upgrade interrupted after target Apply with its exact target release
+stackkit upgrade --recover <operation-id> --forward
+
+# Finish it with a newer verified release instead
+stackkit upgrade --recover <operation-id> --forward --to vX.Y.Z
+```
+
+

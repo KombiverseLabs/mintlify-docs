@@ -1,0 +1,86 @@
+---
+title: "homelab api jobs"
+description: "Référence générée pour les commandes homelab api jobs"
+sidebarTitle: "jobs"
+release: "v0.64.2"
+---
+<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+
+## homelab api jobs get
+
+Récupère l’état actuel d’une tâche possédée.
+
+C’est la surface de sondage canonique pour l’interface, les clients d’API, les outils MCP et les agents. `waiting_enrollment` expose une attente non terminale ; l’accès à la cible reste indisponible jusqu’à ce que la tâche reprenne et atteigne un état de succès terminal. La mise à jour versionnée d’une application gérée (`run_managed_service_action` `update` avec `version` et `digest`) est une tâche : sa réponse porte `job_id` et aucun `action_card_id` ; sondez son `state` ici jusqu’à l’état terminal ; son issue est `result.application_update_outcome.result` (`updated`, `rolled_back`, `rollback_failed`, `refused` ou `unresolved` ; `finalized` après `accept_update`). Tant que son `operation_state` vaut `checkpointed`, les données antérieures sont encore conservées et `next_actions` nomme ce qui la clôt : `accept_update` ou `rollback_update` avec son `operation_id`. Le déplacement de la base de données d’une application indique aussi `component_ref`, `database_product` et, une fois comparé, `database_verification` avec les `databases`, `tables` et `rows` trouvés identiques des deux côtés ; il peut durer jusqu’à trois heures. Chaque autre action de service géré modifiant l’état (`start`, `stop`, `restart`, `update` sans `version`, `backup`) s’exécute comme une carte d’action gouvernée : relisez son issue avec `get_action_card` et son `action_card_id`. Une tâche de maintenance de serveur se lit avec `get_server_maintenance_job`.
+
+```bash
+homelab api jobs get <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/jobs/{id}` |
+| Modifie l’état | Non |
+| Outil MCP | `get_job` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+
+## homelab api jobs list
+
+Liste les tâches possédées par l’utilisateur authentifié.
+
+Renvoie le même état de tâche limité au propriétaire que celui utilisé par l’interface opérateur et les clients d’automatisation, la plus récente en premier, chaque élément tel que `get_job` le renvoie. Une tâche avec `state: waiting` reste active et le processus d’orchestration courant planifie sa vérification suivante ; ce n’est pas une action fournisseur en échec. Si cette planification devient obsolète après un redémarrage du processus, utilisez l’opération `resumeStackEnrollment` sur la cible exacte. Lorsque la réponse d’une mise à jour versionnée d’application a été perdue, retrouvez sa tâche ici : passez `service_id` (et `type` `stackkit_lifecycle`). Une tâche de cette mise à jour porte `result.service_action_receipt` avec le `service_id`, `action` `application_update` et la version qu’elle installe (`version`, `digest`) ; un service exécute au plus une action de service à la fois, de sorte qu’une correspondance non terminale est celle en cours, et une tâche terminée nomme aussi sa version dans `result.application_update_outcome.target`. Plusieurs correspondances terminées sont des mises à jour distinctes, pas un seul appel. Seul un appelant qui définit lui-même l’Idempotency-Key récupère le même `job_id` en répétant l’appel exact avec cette clé. Un agent kombify ne choisit pas la clé : son hôte la dérive de l’exécution et de l’appel d’outil, de sorte que son propre nouvel appel porte une nouvelle clé et constitue une nouvelle requête. `search` correspond uniquement au texte caviardé qu’une tâche affiche. Les tâches de maintenance d’un serveur ne sont pas listées ici (`get_server_maintenance_job`).
+
+```bash
+homelab api jobs list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/jobs` |
+| Modifie l’état | Non |
+| Outil MCP | `list_jobs` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--page` | integer | Numéro de page (par défaut 1). |
+| `--per-page` | integer | Valeur par défaut : `50`. |
+| `--stack-id` | string | — |
+| `--service-id` | string | Ne renvoie que les tâches dont la cible de service enregistrée correspond à cet ID. |
+| `--state` | string | L’un de `pending`, `running`, `waiting`, `completed`, `failed`, `canceled`. |
+| `--type` | string | — |
+| `--search` | string | — |
+
+## homelab api jobs logs
+
+Récupère les journaux d’une tâche.
+
+```bash
+homelab api jobs logs <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/jobs/{id}/logs` |
+| Modifie l’état | Non |
+| Outil MCP | `get_job_logs` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+
+## homelab api jobs stats
+
+Récupère les statistiques de file de tâches.
+
+```bash
+homelab api jobs stats [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/jobs/stats` |
+| Modifie l’état | Non |
+| Outil MCP | `get_job_stats` |
+

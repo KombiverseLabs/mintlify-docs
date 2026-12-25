@@ -1,0 +1,241 @@
+---
+title: "stackkit reach"
+description: "Accès distant de ce serveur domestique : mode tunnel kombify.me, Cloudflare Tunnel propre au propriétaire et certificat des noms LAN."
+sidebarTitle: "reach"
+---
+Accès distant de ce serveur domestique : mode tunnel kombify.me, Cloudflare Tunnel propre au propriétaire et certificat des noms LAN.
+
+Exécute le connecteur Cloudflare Tunnel de ce serveur domestique dans son propre réseau, qui n’atteint que l’écouteur distant (stackkit-remote-listener.internal:8000) : chaque requête le traversant passe les contrôles distants de l’Access Gate et n’est jamais domestique. TLS se termine à la edge Cloudflare, qui peut lire le trafic ; la preuve d’appareil et la session sont vérifiées ici. Un homelab local-only (lab.home) n’a aucun chemin reach.
+
+```bash
+stackkit reach [flags]
+```
+
+Sous-commandes : [`stackkit reach disable`](#stackkit-reach-disable), [`stackkit reach enable`](#stackkit-reach-enable), [`stackkit reach lan-certificate`](#stackkit-reach-lan-certificate), [`stackkit reach public-certificate`](#stackkit-reach-public-certificate), [`stackkit reach registration`](#stackkit-reach-registration), [`stackkit reach status`](#stackkit-reach-status)
+
+## stackkit reach disable
+
+Arrête le connecteur reach et, en mode tunnel kombify.me, retire le tunnel et ses enregistrements DNS chez Me.
+
+```bash
+stackkit reach disable [flags]
+```
+
+## stackkit reach enable
+
+Démarre le connecteur reach (exige root sur le serveur domestique).
+
+```text
+Exactly one source of the tunnel token:
+  --kombify-me                  tunnel mode of this homelab's kombify.me base with its Me registration; the token is
+                                rotated and sealed to a fresh key of this node's local custody
+  --wallet-item <tenant>/<item> a token the kombify Vault delivered to this node (kombify-account tunnel mode, or a
+                                tunnel Homelab provisioned in the Owner's Cloudflare account)
+  --owner-token-file <file>     a tunnel token of the Owner's own Cloudflare account (Standard Mode); its ingress stays
+                                in the Owner's dashboard and must lead every public hostname to http://stackkit-remote-listener.internal:8000
+```
+
+```bash
+stackkit reach enable [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--kombify-me` | bool | — | Mode tunnel kombify.me avec l’inscription Me de ce homelab |
+| `--owner-token-file` | string | — | fichier contenant un jeton de tunnel du compte Cloudflare propre au propriétaire |
+| `--wallet-item` | string | — | élément kombify Vault en garde de ce nœud contenant le jeton de tunnel, sous la forme &lt;tenant-ref&gt;/&lt;item-ref&gt; |
+
+## stackkit reach lan-certificate
+
+Le certificat publiquement approuvé des noms LAN de ce homelab (lan.&lt;domain&gt;).
+
+kombify Me publie lan.&lt;domain&gt; comme un seul enregistrement DNS-only contenant l’adresse de site privée de ce nœud ; un routeur qui refuse les réponses privées (protection contre le rebinding DNS) laisse le Hub sur le flux à distance. Un homelab local-only (lab.home) atteint l’autorité via le profil de confiance du système d’exploitation à la place (« stackkit verify client-trust `--export` »).
+
+```bash
+stackkit reach lan-certificate [flags]
+```
+
+Sous-commandes : [`stackkit reach lan-certificate issue`](#stackkit-reach-lan-certificate-issue), [`stackkit reach lan-certificate remove`](#stackkit-reach-lan-certificate-remove), [`stackkit reach lan-certificate status`](#stackkit-reach-lan-certificate-status)
+
+### stackkit reach lan-certificate issue
+
+Obtient ou renouvelle le certificat LAN via le répondeur DNS-01 de kombify Me (exige root).
+
+Publie d’abord l’adresse de site de ce nœud (RFC 1918 ou IPv6 ULA, jamais une adresse publique) pour lan.&lt;domain&gt; chez kombify Me et ne commande rien tant que Me ne la relit pas en DNS-only avec cette adresse. Émetteurs : zerossl et gts nécessitent un external account binding (`--eab-kid` et `--eab-hmac-file`) pour un nouveau compte ACME ; letsencrypt-staging ne sert qu’aux tests. La clé ne quitte jamais ce nœud.
+
+```bash
+stackkit reach lan-certificate issue [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--eab-hmac-file` | string | — | fichier contenant la clé HMAC d’external account binding (base64url) |
+| `--eab-kid` | string | — | id de clé d’external account binding (zerossl, gts) |
+| `--email` | string | — | adresse de contact du compte ACME (Google Trust Services et ZeroSSL refusent un compte sans adresse) |
+| `--issuer` | string | `zerossl` | Émetteur ACME : zerossl, gts ou letsencrypt-staging (tests uniquement) |
+
+### stackkit reach lan-certificate remove
+
+Supprime le certificat LAN, sa clé et la clé du compte ACME, et fait retirer l’adresse LAN par kombify Me.
+
+```bash
+stackkit reach lan-certificate remove [flags]
+```
+
+### stackkit reach lan-certificate status
+
+Montre le certificat LAN installé (noms, émetteur, expiration ; jamais la clé).
+
+```bash
+stackkit reach lan-certificate status [flags]
+```
+
+## stackkit reach public-certificate
+
+Le certificat publiquement approuvé d’une origine d’identité publique (\*.&lt;name&gt;) que sert le routeur.
+
+Sans lui, le routeur d’une origine d’identité publique sert les certificats du step-ca propre au nœud, que seul un appareil ayant la racine du propriétaire approuve. Avec lui, id.&lt;name&gt;, base.&lt;name&gt; et tout autre hôte sont servis avec un certificat publiquement approuvé, de sorte qu’un navigateur sur le LAN n’a besoin d’aucune racine installée. Le signataire d’identité le renouvelle. Un homelab local-only (lab.home) conserve step-ca.
+
+```bash
+stackkit reach public-certificate [flags]
+```
+
+Sous-commandes : [`stackkit reach public-certificate issue`](#stackkit-reach-public-certificate-issue), [`stackkit reach public-certificate remove`](#stackkit-reach-public-certificate-remove), [`stackkit reach public-certificate status`](#stackkit-reach-public-certificate-status)
+
+### stackkit reach public-certificate issue
+
+Obtient ou renouvelle le certificat des noms publics via ACME DNS-01 (exige root).
+
+Les noms kombify.me utilisent le répondeur de kombify Me (l’inscription Me est en garde). Un domaine propre utilise Cloudflare avec un jeton limité à la zone du domaine, Zone:Read et DNS:Edit (Zone:Read trouve la zone) : `--dns-token-file` le copie en garde du propriétaire, `--dns-wallet-item` copie de la même façon un élément Wallet déjà livré à ce nœud (stackkit wallet-item import). Une émission ultérieure sans drapeau de jeton réutilise le fournisseur enregistré. Émetteurs : zerossl et gts nécessitent un external account binding (`--eab-kid` et `--eab-hmac-file`) pour un nouveau compte ACME ; letsencrypt-staging ne sert qu’aux tests (sa chaîne n’est pas approuvée). La clé reste sur ce nœud.
+
+```bash
+stackkit reach public-certificate issue [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--dns-provider` | string | — | Fournisseur DNS-01 : kombify-me (par défaut pour un nom kombify.me) ou cloudflare (par défaut pour un domaine propre) |
+| `--dns-token-file` | string | — | fichier contenant le jeton d’API Cloudflare (Zone:Read et DNS:Edit sur la zone) ; copié en garde du propriétaire |
+| `--dns-wallet-item` | string | — | élément Wallet en garde de ce nœud contenant le jeton d’API Cloudflare, sous la forme &lt;tenant-ref&gt;/&lt;item-ref&gt; ; copié en garde du propriétaire |
+| `--eab-hmac-file` | string | — | fichier contenant la clé HMAC d’external account binding (base64url) |
+| `--eab-kid` | string | — | id de clé d’external account binding (zerossl, gts) |
+| `--email` | string | — | adresse de contact du compte ACME (Google Trust Services et ZeroSSL refusent un compte sans adresse) |
+| `--issuer` | string | `zerossl` | Émetteur ACME : zerossl, gts ou letsencrypt-staging (tests uniquement) |
+
+**Exemples**
+
+```bash
+sudo stackkit reach public-certificate issue --issuer gts --email owner@example.org --eab-kid KID --eab-hmac-file eab.key
+sudo stackkit reach public-certificate issue --dns-token-file cf-dns.token --issuer zerossl --eab-kid KID --eab-hmac-file eab.key
+```
+
+### stackkit reach public-certificate remove
+
+Supprime le certificat public, sa clé, le compte ACME et la copie du jeton DNS (exige root).
+
+Les routes couvertes par le certificat reviennent aussitôt aux certificats step-ca du routeur, sans apply. Un élément Wallet contenant le jeton DNS reste en garde Wallet du nœud.
+
+```bash
+stackkit reach public-certificate remove [flags]
+```
+
+### stackkit reach public-certificate status
+
+Montre le certificat des noms publics installé (noms, émetteur, expiration ; jamais la clé).
+
+```bash
+stackkit reach public-certificate status [flags]
+```
+
+## stackkit reach registration
+
+L’inscription kombify Me propre au homelab (aucun compte kombify requis).
+
+```bash
+stackkit reach registration [flags]
+```
+
+Sous-commandes : [`stackkit reach registration defaults`](#stackkit-reach-registration-defaults), [`stackkit reach registration domain`](#stackkit-reach-registration-domain), [`stackkit reach registration enroll`](#stackkit-reach-registration-enroll), [`stackkit reach registration remove`](#stackkit-reach-registration-remove), [`stackkit reach registration set`](#stackkit-reach-registration-set)
+
+### stackkit reach registration defaults
+
+Imprime le parent d’adresse géré compilé, le parent de connexion et la base de l’API Me.
+
+```bash
+stackkit reach registration defaults [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--field` | string | `address-parent` | Champ à imprimer : address-parent, sign-in-parent ou me-api |
+| `--json` | bool | — | Émet du JSON |
+
+### stackkit reach registration domain
+
+Imprime le domaine d’inscription vérifié, ou rien s’il n’est pas inscrit.
+
+```bash
+stackkit reach registration domain [flags]
+```
+
+### stackkit reach registration enroll
+
+Enregistre ce homelab sur kombify Me, attend la vérification par e-mail et alloue &lt;base&gt;.kombify.me.
+
+Lance ou reprend l’inscription kombify Me auto-hébergée avec preuve de possession Ed25519 et l’e-mail du propriétaire (aucun compte kombify requis), stocke la clé d’inscription Ed25519 et la clé kbi_ en 0600 en garde du propriétaire une fois l’inscription réussie, sonde jusqu’à ce que le lien de vérification envoyé par e-mail active l’inscription, alloue &lt;base&gt;.kombify.me et imprime le domaine d’installation vérifié.
+
+```bash
+stackkit reach registration enroll [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--api` | string | `https://kombify.me/_kombify/api/v1` | Racine de l’API kombify Me |
+| `--email` | string | — | Adresse e-mail du propriétaire pour la vérification kombify Me |
+| `--json` | bool | — | Émet du JSON |
+| `--name` | string | — | Label Homelab utilisé pour allouer &lt;base&gt;.kombify.me |
+| `--non-interactive` | bool | — | Échoue de façon fermée lorsqu’aucune inscription vérifiée n’est préparée |
+| `--timeout` | duration | `10m0s` | Durée maximale d’attente de la vérification par e-mail |
+| `--wait` | bool | `true` | Attend la vérification par e-mail et poursuit automatiquement une fois vérifiée |
+
+### stackkit reach registration remove
+
+Révoque l’inscription Me chez kombify Me et supprime l’inscription et la clé Ed25519 de la garde du propriétaire.
+
+```bash
+stackkit reach registration remove [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--local-only` | bool | — | Supprime uniquement les fichiers de garde locaux sans révoquer l’inscription chez kombify Me |
+
+### stackkit reach registration set
+
+Stocke la clé d’inscription Me de la base de ce homelab en garde du propriétaire.
+
+Lit depuis un fichier (jamais un argument) la clé d’inscription kbi_ que Me a renvoyée une fois et la conserve en 0600 en garde du propriétaire. La base est le label du nom de ce homelab &lt;base&gt;.kombify.me.
+
+```bash
+stackkit reach registration set [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--api` | string | `https://kombify.me/_kombify/api/v1` | Racine de l’API kombify Me |
+| `--base` | string | — | **Obligatoire.** le label de base de &lt;base&gt;.kombify.me |
+| `--key-file` | string | — | **Obligatoire.** fichier contenant la clé d’inscription kbi_ |
+
+## stackkit reach status
+
+Montre le connecteur reach et, en mode tunnel kombify.me, la relecture Cloudflare de Me.
+
+```bash
+stackkit reach status [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet du JSON |
+
+

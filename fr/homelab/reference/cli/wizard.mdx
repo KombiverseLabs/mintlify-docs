@@ -1,0 +1,106 @@
+---
+title: "homelab api wizard"
+description: "Référence générée pour les commandes homelab api wizard"
+sidebarTitle: "wizard"
+release: "v0.64.2"
+---
+<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+
+## homelab api wizard preview
+
+Prévisualise la spécification StackKit qu’une intention d’assistant produirait.
+
+Projette une intention d’assistant sur la graine de kit épinglée et valide le résultat avec la CLI StackKits épinglée. Sûr et idempotent : rien n’est persisté. Une projection invalide répond 200 avec `valid: false` et `validate_error` ; les aperçus join nécessitent `base_spec`. Un accès non pris en charge par cas d’usage renvoie 409 `wizard_desired_projection_blocked` avec blocked_capabilities ; rien n’est enregistré.
+
+```bash
+homelab api wizard preview [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/preview` |
+| Modifie l’état | Non |
+| Outil MCP | `preview_wizard` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--base-spec` | object | Spécification actuelle du déploiement rejoint ; obligatoire pour les aperçus join. |
+| `--intent` | object | **Obligatoire.** Intention d’assistant fermée (homelab.wizard-intent/v1). Le backend la projette sur la graine du kit StackKits épinglée ; l’identité du propriétaire ne circule jamais ici. |
+| `--smart-home-context` | object | — |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api wizard remote test-ssh
+
+Teste une connexion SSH vers une machine avant de la connecter.
+
+Ouvre une connexion SSH vers l’hôte donné avec un identifiant détenu dans le kombify Vault et indique si elle a réussi ; rien n’est stocké. L’identifiant est un élément d’accès au nœud kombify Vault (`ssh_wallet_item_id`, lié à l’hôte) ou, sur les déploiements qui lisent le kombify Vault intégré, le label d’une clé SSH stockée. Ce contrat n’accepte ni mot de passe ni clé privée. Une connexion en échec répond 200 avec `success: false` et l’erreur.
+
+```bash
+homelab api wizard remote test-ssh [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/remote/test-ssh` |
+| Modifie l’état | Oui |
+| Outil MCP | `test_remote_ssh` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--auth-method` | string | L’un de `ssh-key`, `password`. Valeur par défaut : `"ssh-key"`. |
+| `--host` | string | **Obligatoire.** |
+| `--port` | integer | Valeur par défaut : `22`. |
+| `--ssh-key-label` | string | Label d’une clé SSH stockée ; uniquement sur les déploiements qui lisent le kombify Vault intégré. |
+| `--ssh-wallet-item-id` | string | Élément d’accès au nœud kombify Vault contenant la clé SSH ou le mot de passe. |
+| `--user` | string | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api wizard runs create
+
+Exécute l’assistant de création pour fonder, rejoindre ou étendre un déploiement StackKit.
+
+Persiste une exécution d’assistant pour le propriétaire authentifié. Une exécution found crée le déploiement et son premier serveur, une exécution join ajoute un nœud et une exécution extend ajoute des cas d’usage ; la première exécution dans un Homelab le fonde et les premières exécutions ultérieures sont ramenées à des extensions. Le transport kombify-cloud commande un serveur géré facturé, le transport hypervisor crée un invité sur l’hyperviseur du propriétaire et connect-remote inscrit par SSH. Les exécutions join, extend, managed et hypervisor exigent `X-Idempotency-Key` ; un rejeu avec la même clé et la même requête renvoie l’issue d’origine. Une exécution found Basement avec accès distant privé, sans `domain_base` et avec un transport autre que kombify-cloud obtient sa zone d’installation kombify.me `&lt;base&gt;.kombify.me` comme domaine : avant la projection, le gestionnaire enregistre la base kombify.me liée à la pile clé de l’exécution, ce qui exige aussi `X-Idempotency-Key`, et une nouvelle tentative avec la même clé conserve la même zone. Lorsque kombify.me est indisponible, l’exécution est retenue avec 503 `wizard_install_zone_unavailable` (retentable) ; aucun déploiement, homelab, serveur ni tâche n’est persisté, seule la réservation d’exécution clé. Un refus énoncé par kombify.me répond 409 `wizard_install_zone_refused` avec `upstream_error_code`, y compris `quota_exceeded` lorsque la limite de base du propriétaire est atteinte (non retentable).
+
+```bash
+homelab api wizard runs create [flags]
+```
+
+<Warning>Confirmation requise : cette opération lance une exécution d’assistant qui crée ou étend le déploiement StackKit et, sur le transport kombify-cloud, commande un serveur géré facturé. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/runs` |
+| Modifie l’état | Oui |
+| Outil MCP | `create_wizard_run` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--x-idempotency-key` | string | **Obligatoire.** Clé de tentative stable, 256 caractères au maximum. Le gestionnaire n’accepte une clé absente que pour les exécutions found sur le transport install-command ou connect-remote qui n’ont besoin d’aucune zone d’installation kombify.me. |
+| `--intent` | object | **Obligatoire.** Intention d’assistant fermée (homelab.wizard-intent/v1). Le backend la projette sur la graine du kit StackKits épinglée ; l’identité du propriétaire ne circule jamais ici. |
+| `--managed` | object | Sélection de fournisseur gérée pour le transport kombify-cloud. |
+| `--owner` | object | Options d’amorçage du propriétaire pour une première exécution ; ignorées sur les exécutions d’extension. |
+| `--remote` | object | Cible SSH pour le transport connect-remote. L’identifiant est un élément d’accès au nœud kombify Vault ; ce contrat n’accepte aucun mot de passe en clair. |
+| `--services` | string\[\] | — |
+| `--substrate` | object | Placement d’invité sur l’hyperviseur connecté du propriétaire ; obligatoire pour le transport hypervisor et valide uniquement avec lui. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api wizard runs dismiss
+
+Masque la notification de tableau de bord d’une exécution d’assistant.
+
+Masque sur tous les appareils la notification de tableau de bord de l’une des exécutions d’assistant du propriétaire authentifié. La tâche de l’exécution n’est pas touchée ; l’annulation est une opération distincte. Une exécution inconnue ou étrangère répond 404.
+
+```bash
+homelab api wizard runs dismiss <run-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/runs/{runId}/dismiss` |
+| Modifie l’état | Oui |
+| Outil MCP | `dismiss_wizard_run` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<run-id>` | string | **Obligatoire.** ID d’exécution d’assistant, tel que renvoyé par l’exécution de l’assistant. |
+

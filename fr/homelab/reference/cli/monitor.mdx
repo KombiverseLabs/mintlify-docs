@@ -1,0 +1,318 @@
+---
+title: "homelab api monitor"
+description: "Référence générée pour les commandes homelab api monitor"
+sidebarTitle: "monitor"
+release: "v0.64.2"
+---
+<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+
+## homelab api monitor alerts list
+
+Liste les alertes de supervision actives.
+
+```bash
+homelab api monitor alerts list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/alerts` |
+| Modifie l’état | Non |
+| Outil MCP | `list_monitor_alerts` |
+
+## homelab api monitor alerts rules
+
+Liste les règles d’alerte de supervision.
+
+```bash
+homelab api monitor alerts rules [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/alerts/rules` |
+| Modifie l’état | Non |
+| Outil MCP | `list_monitor_alert_rules` |
+
+## homelab api monitor availability
+
+Disponibilité, épisodes d’indisponibilité et état quotidien, dérivés de la chronologie des transitions.
+
+Projection de la chronologie des transitions du serveur en ajout seul plutôt qu’un échantillonneur : chaque épisode est borné par deux transitions enregistrées et porte les codes de raison avec lesquels elles ont été écrites. La réponse publie son propre vocabulaire de comptabilité, afin qu’un lecteur puisse voir quels états de connexion ont été comptés comme indisponibilité sans lire la source.
+
+```bash
+homelab api monitor availability [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/availability` |
+| Modifie l’état | Non |
+| Outil MCP | `get_availability_report` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--window` | string | Ensemble fermé ; une fenêtre non bornée serait un levier de déni de service. L’un de `24h`, `7d`, `30d`, `90d`. Valeur par défaut : `"30d"`. |
+| `--server-id` | string | Limite le rapport à un serveur, pour la page de détail du serveur. |
+| `--service-id` | string | Limite `services` à un service (404 s’il n’appartient pas à l’appelant). Les serveurs restent inchangés. |
+
+## homelab api monitor backups
+
+État de sauvegarde des serveurs du propriétaire, lisible par tout propriétaire connecté.
+
+La même projection que `getInventoryBackups` (fraîcheur des instantanés, exercice de restauration, planification, stockage hors site, issue par jour, dernière exécution et dernier échec), autorisée comme les autres lectures de supervision du propriétaire, de sorte qu’elle n’exige aucune habilitation d’inventaire. Propriétaire uniquement.
+
+```bash
+homelab api monitor backups [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/backups` |
+| Modifie l’état | Non |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--server-id` | string | Ce serveur uniquement ; 404 s’il n’appartient pas à l’appelant. |
+
+## homelab api monitor domains
+
+Lit le cycle de vie des domaines et les différences DNS/TLS observées.
+
+Projection en lecture seule, limitée au propriétaire et au tenant, du routage canonique, des domaines de serveur et des points de terminaison de service. L’expiration de l’enregistrement selon RDAP et l’expiration du certificat selon la feuille TLS publique présentée sont des faits distincts avec des sources et des échéances d’observation indépendantes. Les données manquantes restent inconnues. Le DNS attendu n’est jamais déduit des adresses observées. Les origines mandatées sont explicitement inobservables depuis le DNS public récursif. Les conditions persistent au fil des échecs et des observations obsolètes, et ne se résolvent qu’après une preuve positive récente. Un stockage indisponible renvoie 503.
+
+```bash
+homelab api monitor domains [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/domains` |
+| Modifie l’état | Non |
+| Outil MCP | `get_monitor_domains` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--server-id` | string | — |
+| `--service-id` | string | — |
+
+## homelab api monitor drive-health alerts
+
+Lit les épisodes actifs et rétablis d’état de santé des disques.
+
+Lecture authentifiée, limitée au tenant, des conditions matérielles et de collecte. Chaque condition nomme le serveur concerné et, lorsqu’elle est attribuable, l’identité immuable du disque, la gravité, les preuves observées et l’étape suivante recommandée. Les échecs de collecte sont distincts des diagnostics matériels. Des ID d’épisode stables dédupliquent les conditions inchangées ; resolved_at n’enregistre le rétablissement que lorsque des preuves récentes couvrent la condition. Les incidents de collecte anonymes sont dédupliqués par serveur et par chemin, indépendamment des ID matériels anonymes. Les compteurs cumulés non nuls décrivent des totaux historiques ; les augmentations mesurées sont des conditions distinctes. Les augmentations d’erreurs de commande NVMe et l’endurance nominale consommée sont des avis, et non des preuves autonomes de défaillance du support. L’historique rétabli est borné à 64 épisodes par portée de condition et à 90 jours. Les lectures n’engagent ni réparation, ni mutation d’appareil, ni action fournisseur.
+
+```bash
+homelab api monitor drive-health alerts [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/drive-health/alerts` |
+| Modifie l’état | Non |
+| Outil MCP | `get_monitor_drive_health_alerts` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--server-id` | string | Limite les preuves à un serveur du tenant authentifié ; un serveur non observé reste explicitement manquant. |
+
+## homelab api monitor drive-health get
+
+Lit les preuves de santé SMART et NVMe par disque.
+
+Projection authentifiée, limitée au tenant, des observations de disques de Guard. Les installations auto-hébergées utilisent leur tenant d’installation configuré. Les identités matérielles conservent leur historique indépendamment des chemins d’appareil modifiables ; un remplacement n’hérite jamais des lectures antérieures. Les observations anonymes ont des ID propres à chaque tentative et ne peuvent établir de continuité historique. Les observations manquantes, non prises en charge, inaccessibles, incomplètes, obsolètes et déconnectées restent explicites et ne peuvent laisser supposer un matériel sain. Un serveur sans observations renvoie un état manquant lorsqu’il est sélectionné explicitement. Les dernières lectures réussies restent des preuves historiques lorsqu’une nouvelle tentative échoue. Seul un inventaire complet ou une observation manquante explicite peut établir une déconnexion, et une identité illisible à un chemin vu reste incertaine. Les lectures vieillissent les preuves et les épisodes de condition, sans lancer de collecte, d’autotest, de réparation, d’approvisionnement ni d’autre action sur l’appareil. Les prévisions de croissance de capacité restent sur la route distincte de prévision de stockage.
+
+```bash
+homelab api monitor drive-health get [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/drive-health` |
+| Modifie l’état | Non |
+| Outil MCP | `get_monitor_drive_health` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--server-id` | string | Limite les preuves à un serveur du tenant authentifié ; un serveur non observé reste explicitement manquant. |
+
+## homelab api monitor events
+
+Ce qui est arrivé aux serveurs et services du propriétaire au cours des 30 derniers jours, les plus récents en premier.
+
+Changements d’état des serveurs et services (`kind` `server` ou `service`, `field` `health`, `connection` ou `lifecycle`), avec les exécutions de sauvegarde (`kind` `backup`, `field` `run`, `to` `succeeded` ou `failed`, `name` le serveur), la chronologie de maintenance du serveur (`kind` `maintenance`, `field` `timeline`, `to` l’événement tel que `reboot_acknowledged`, `reboot_observed` ou `os_update_applied`) et les renouvellements de certificat (`kind` `certificate`, `field` `tls`, `to` `renewed`, `name` le domaine ; le dernier renouvellement observé par le collecteur de domaines). Propriétaire uniquement.
+
+```bash
+homelab api monitor events [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/events` |
+| Modifie l’état | Non |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--limit` | integer | Valeur par défaut : `50`. |
+| `--server-id` | string | — |
+| `--service-id` | string | Uniquement les changements d’état de service de ce service. |
+
+## homelab api monitor health
+
+Récupère les diagnostics d’état d’ingestion et d’interrogation de la supervision.
+
+```bash
+homelab api monitor health [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/health` |
+| Modifie l’état | Non |
+| Outil MCP | `get_monitor_health` |
+
+## homelab api monitor history
+
+Historique CPU, mémoire et disque des serveurs du propriétaire depuis le stockage durable.
+
+L’historique durable des métriques (compartiments de 60 s sur 24 h, de 15 min sur 30 j, lus depuis la base de données, donc conservés après un redémarrage), une série par serveur du propriétaire connecté, la même projection que la lecture privée de l’historique Cloud. Un serveur sans échantillons a une série vide. Propriétaire uniquement : elle n’exige aucune habilitation d’inventaire et ne sert aucun serveur d’un autre propriétaire.
+
+```bash
+homelab api monitor history [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/history` |
+| Modifie l’état | Non |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--range` | string | **Obligatoire.** L’un de `1h`, `24h`, `7d`, `30d`. |
+| `--server-id` | string | Ce serveur uniquement ; 404 s’il n’appartient pas à l’appelant. |
+
+## homelab api monitor metrics label-values
+
+Liste les valeurs d’un label de métrique.
+
+```bash
+homelab api monitor metrics label-values [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/metrics/values` |
+| Modifie l’état | Non |
+| Outil MCP | `list_monitor_metric_label_values` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--name` | string | **Obligatoire.** |
+
+## homelab api monitor metrics labels
+
+Liste les noms de labels de métrique.
+
+```bash
+homelab api monitor metrics labels [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/metrics/labels` |
+| Modifie l’état | Non |
+| Outil MCP | `list_monitor_metric_labels` |
+
+## homelab api monitor metrics names
+
+Liste les noms de métriques.
+
+```bash
+homelab api monitor metrics names [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/metrics/names` |
+| Modifie l’état | Non |
+| Outil MCP | `list_monitor_metric_names` |
+
+## homelab api monitor query
+
+Exécute une requête instantanée PromQL.
+
+```bash
+homelab api monitor query [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/metrics/instant` |
+| Modifie l’état | Non |
+| Outil MCP | `instant_monitor_query` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--q` | string | **Obligatoire.** |
+| `--time` | string | — |
+
+## homelab api monitor query-range
+
+Exécute une requête PromQL sur une plage.
+
+```bash
+homelab api monitor query-range [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/metrics/query` |
+| Modifie l’état | Non |
+| Outil MCP | `range_monitor_query` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--q` | string | **Obligatoire.** |
+| `--start` | string | — |
+| `--end` | string | — |
+| `--step` | string | — |
+
+## homelab api monitor status
+
+Récupère l’état du backend de supervision et ses métadonnées d’exécution.
+
+```bash
+homelab api monitor status [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/status` |
+| Modifie l’état | Non |
+| Outil MCP | `get_monitor_status` |
+
+## homelab api monitor storage-forecast
+
+Projette la croissance du système de fichiers à partir des jauges de stockage observées.
+
+Projection en lecture seule, limitée au tenant, de node_disk_used_bytes avec node_disk_total_bytes contemporain ou utilisé plus octets libres. Ce dernier correspond à la capacité utilisable effective, pas à la capacité physique du disque. Utilise une fenêtre de 14 jours avec évaluation horaire des requêtes, en conservant les heures d’observation réelles de la source et en dédupliquant les valeurs de rétrolecture répétées. Les comptages décrivent des observations échantillonnées toutes les heures, pas tous les échantillons ingérés ; les observations éparses hors de la rétrolecture du backend peuvent être absentes. Aucune interpolation ni attribution du stockage par service n’est effectuée. Les flux d’origine et de source distincts restent des ressources séparées et ne sont jamais additionnés. Les heures OTLP de Guard décrivent la collecte par Guard, pas l’heure d’origine du point OTLP. Une capacité inconnue, un historique obsolète ou insuffisant et des mesures incohérentes renvoient un état explicite sans estimation d’épuisement. L’épuisement est une plage de scénarios de croissance mesurée depuis la dernière observation, pas un intervalle de confiance statistique. Les deux requêtes bornées partagent un délai d’expiration.
+
+```bash
+homelab api monitor storage-forecast [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/storage-forecast` |
+| Modifie l’état | Non |
+| Outil MCP | `get_monitor_storage_forecast` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--node-id` | string | — |
+| `--server-id` | string | — |
+| `--agent-id` | string | — |
+

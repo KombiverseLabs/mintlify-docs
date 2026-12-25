@@ -1,0 +1,166 @@
+---
+title: "homelab api wallet"
+description: "Référence générée pour les commandes homelab api wallet"
+sidebarTitle: "wallet"
+release: "v0.64.2"
+---
+<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+
+## homelab api wallet create
+
+Crée un élément kombify Vault sans valeurs secrètes.
+
+Crée un élément kombify Vault appartenant à l’appelant dans le tenant résolu et le renvoie caviardé. Le serveur attribue l’id. Les valeurs `secret` et `totp` sont saisies par la personne dans le kombify Vault et ne font pas partie de ce contrat ; un élément créé ici n’a aucun secret jusqu’à ce que la personne en ajoute un, et un secret ne peut jamais être relu par cette API sans une nouvelle réauthentification de la personne. Seuls les déploiements qui conservent les identifiants dans le propre kombify Vault de Homelab servent cette route ; ailleurs, elle répond 409 `self_hosted_only`.
+
+```bash
+homelab api wallet create [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wallet` |
+| Modifie l’état | Oui |
+| Outil MCP | `create_wallet_item` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--access-mode` | string | L’un de `open`, `reveal`, `manage`. |
+| `--expires-at` | string | — |
+| `--item-class` | string | L’un de `launch`, `user_account`, `credential`, `recovery`, `machine_secret_ref`, `manual`. |
+| `--kind` | string | Par défaut `other`. Ne peut pas être modifié ensuite. L’un de `password`, `api_key`, `ssh_key`, `oauth_token`, `certificate`, `other`. |
+| `--name` | string | **Obligatoire.** |
+| `--notes` | string | Texte libre ; ne placez jamais d’identifiants ici. |
+| `--service-id` | string | — |
+| `--source-ref` | string | — |
+| `--source-type` | string | — |
+| `--stack-id` | string | Pile (déploiement de kit) à laquelle appartient l’élément. |
+| `--url` | string | — |
+| `--username` | string | — |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api wallet delete
+
+Supprime un élément kombify Vault.
+
+Supprime un élément appartenant à l’appelant, y compris son secret chiffré et son TOTP. Un élément appartenant à quelqu’un d’autre répond 404. Seuls les déploiements qui conservent les identifiants dans le propre kombify Vault de Homelab servent cette route ; ailleurs, elle répond 409 `self_hosted_only`.
+
+```bash
+homelab api wallet delete <id> [flags]
+```
+
+<Warning>Confirmation requise : cette opération supprime définitivement l’élément kombify Vault avec tout secret et TOTP qu’il contient ; si la personne n’a aucune autre copie de ces identifiants, ils sont perdus. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/wallet/{id}` |
+| Modifie l’état | Oui |
+| Outil MCP | `delete_wallet_item` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+
+## homelab api wallet list
+
+Liste les éléments de récupération kombify Vault caviardés.
+
+Liste les éléments de récupération kombify Vault de l’appelant pour le tenant résolu. Les valeurs `secret` et `totp` sont toujours retirées de cette réponse ; seuls des indicateurs de présence (`has_secret`, `has_totp`) sont exposés.
+
+```bash
+homelab api wallet list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/wallet` |
+| Modifie l’état | Non |
+| Outil MCP | `list_wallet_items` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--stack-id` | string | — |
+
+## homelab api wallet reauth-proof
+
+Émet une preuve de réauthentification de courte durée après une nouvelle réauthentification de plateforme.
+
+Après une nouvelle réauthentification biométrique/de plateforme, émet une preuve HMAC trusted-reauth de courte durée (horodatage + signature) utilisable pour autoriser une divulgation ultérieure dans la fenêtre de 5 minutes. Exige une assertion de réauthentification de plateforme récente valide sur la requête.
+
+```bash
+homelab api wallet reauth-proof <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wallet/{id}/reauth-proof` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+| `--platform-reauth-at` | string | — |
+| `--reason` | string | — |
+| `--reauth-assertion` | string | — |
+| `--reauth-signature` | string | — |
+| `--reauth-timestamp` | string | — |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api wallet reveal
+
+Révèle un secret/TOTP de récupération kombify Vault, protégé par une preuve de réauthentification récente.
+
+Protégé par biométrie. Exige une preuve HMAC trusted-reauth récente (horodatage + signature, fenêtre de 5 minutes) fournie dans le corps ou les en-têtes `X-Kombify-Reauth-\*` / `X-Homelab-Reauth-\*`. Renvoie une seule fois les valeurs de récupération en clair ; la divulgation est auditée côté serveur.
+
+```bash
+homelab api wallet reveal <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wallet/{id}/reveal` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+| `--platform-reauth-at` | string | — |
+| `--reason` | string | — |
+| `--reauth-assertion` | string | — |
+| `--reauth-signature` | string | **Obligatoire.** |
+| `--reauth-timestamp` | string | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api wallet update
+
+Met à jour les métadonnées d’un élément kombify Vault.
+
+Fusionne les champs fournis dans un élément appartenant à l’appelant et le renvoie caviardé. Les champs non fournis conservent leur valeur, y compris le secret et le TOTP stockés, que ce contrat ne peut ni lire ni modifier : la personne les définit dans le kombify Vault. Le type et le propriétaire de l’élément sont immuables. Un élément appartenant à quelqu’un d’autre répond 404. Seuls les déploiements qui conservent les identifiants dans le propre kombify Vault de Homelab servent cette route ; ailleurs, elle répond 409 `self_hosted_only`.
+
+```bash
+homelab api wallet update <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PATCH /api/v1/wallet/{id}` |
+| Modifie l’état | Oui |
+| Outil MCP | `update_wallet_item` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+| `--access-mode` | string | L’un de `open`, `reveal`, `manage`. |
+| `--expires-at` | string | — |
+| `--item-class` | string | L’un de `launch`, `user_account`, `credential`, `recovery`, `machine_secret_ref`, `manual`. |
+| `--name` | string | — |
+| `--notes` | string | Texte libre ; ne placez jamais d’identifiants ici. |
+| `--service-id` | string | — |
+| `--source-ref` | string | — |
+| `--source-type` | string | — |
+| `--stack-id` | string | — |
+| `--url` | string | — |
+| `--username` | string | — |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+

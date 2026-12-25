@@ -1,0 +1,532 @@
+---
+title: "stackkit identity"
+description: "Gère le plan d’identité local autonome. Référence de la commande stackkit identity : utilisation et options."
+sidebarTitle: "identity"
+---
+Gère le plan d’identité local autonome.
+
+```bash
+stackkit identity [flags]
+```
+
+Sous-commandes : [`stackkit identity agent-link`](#stackkit-identity-agent-link), [`stackkit identity join`](#stackkit-identity-join), [`stackkit identity kombify-signin`](#stackkit-identity-kombify-signin), [`stackkit identity projection`](#stackkit-identity-projection), [`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
+
+## stackkit identity agent-link
+
+Épingle, montre ou retire la clé Gateway par rapport à laquelle les enveloppes d’agent kombify sont vérifiées.
+
+Un agent kombify atteint le /mcp de ce nœud avec une enveloppe signée par Gateway que l’Access Gate vérifie par rapport à la clé épinglée ici à la liaison et associe via la référence D10 à un compte Homelab. Homelab livre le lien via Guard lorsque le serveur est enregistré comme nœud Connect et chaque fois que la clé ou les membres liés changent. install épingle le document de clé pour l’inscription Guard propre à ce nœud et associe le sujet kombify du propriétaire au propriétaire de la garde de ce nœud et chaque membre lié à son compte. Épingler une clé, renouveler la clé et changer le propriétaire exigent la réauthentification renforcée par passkey du propriétaire dans le Hub (la requête attend jusqu’à `--wait` et reste ouverte cinq minutes ; une distribution ultérieure récupère l’approbation) ; un changement des membres liés sous la clé épinglée ne l’exige pas. Une génération de liaison supérieure ou un nouvel id de clé Gateway remplace l’épinglage ; une requête inchangée ne change rien. remove supprime l’épinglage lorsque le nœud est délié, status montre ce qui est épinglé.
+
+```bash
+stackkit identity agent-link [flags]
+```
+
+Sous-commandes : [`stackkit identity agent-link install`](#stackkit-identity-agent-link-install), [`stackkit identity agent-link remove`](#stackkit-identity-agent-link-remove), [`stackkit identity agent-link status`](#stackkit-identity-agent-link-status)
+
+### stackkit identity agent-link install
+
+Épingle la clé d’enveloppe d’agent Gateway et les références D10 de ce nœud.
+
+```bash
+stackkit identity agent-link install [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--expect-sha256` | string | — | Obligatoire : le condensé sha256:&lt;hex&gt; des octets exacts du fichier (la requête distribuée par Homelab) |
+| `--file` | string | — | JSON stackkit.home-agent-link-request/v1 relatif à l’espace de travail (aucun secret : la clé publique, le sujet kombify du propriétaire et les sujets kombify et noms d’utilisateur Pocket ID des membres liés) |
+| `--json` | bool | — | Émet le lien épinglé comme résultat de commande |
+| `--owner-approve` | bool | — | Approuve l’épinglage de cette clé pour l’accès agent à ce nœud (une nouvelle clé ou un nouveau propriétaire exige aussi la réauthentification renforcée par passkey du propriétaire) |
+| `--wait` | duration | `5m0s` | Durée d’attente de la réauthentification renforcée par passkey du propriétaire lorsqu’elle est nécessaire ; la requête reste ouverte après une attente plus courte |
+
+### stackkit identity agent-link remove
+
+Supprime la clé Gateway épinglée ; toute enveloppe d’agent est ensuite refusée.
+
+```bash
+stackkit identity agent-link remove [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet le résultat comme résultat de commande |
+| `--owner-approve` | bool | — | Approuve le retrait de l’accès agent à ce nœud |
+
+### stackkit identity agent-link status
+
+Montre le nœud épinglé, le serveur, l’empreinte de clé, la génération et les comptes associés.
+
+```bash
+stackkit identity agent-link status [flags]
+```
+
+## stackkit identity join
+
+Joint ce serveur à l’autorité du homelab, ou approuve et gère les serveurs joints à l’autorité.
+
+Plusieurs serveurs d’un même homelab partagent une seule autorité, le serveur qui exécute Pocket ID. Un autre serveur prépare une demande de jonction, le propriétaire l’approuve par une réauthentification renforcée par passkey à l’autorité, qui signe un bundle de confiance et un CA intermédiaire pour les noms d’hôtes du serveur, et le serveur qui joint installe le bundle après que le propriétaire en a confirmé l’empreinte racine là-bas. Homelab ne transporte que la demande et le bundle.
+
+```bash
+stackkit identity join [flags]
+```
+
+Sous-commandes : [`stackkit identity join app`](#stackkit-identity-join-app), [`stackkit identity join approve`](#stackkit-identity-join-approve), [`stackkit identity join client`](#stackkit-identity-join-client), [`stackkit identity join install`](#stackkit-identity-join-install), [`stackkit identity join install-renewal`](#stackkit-identity-join-install-renewal), [`stackkit identity join leave`](#stackkit-identity-join-leave), [`stackkit identity join remove`](#stackkit-identity-join-remove), [`stackkit identity join renew`](#stackkit-identity-join-renew), [`stackkit identity join request`](#stackkit-identity-join-request), [`stackkit identity join status`](#stackkit-identity-join-status), [`stackkit identity join zone`](#stackkit-identity-join-zone)
+
+### stackkit identity join app
+
+Enregistre à l’autorité les applications d’un serveur joint qui connectent elles-mêmes les personnes.
+
+Un serveur joint n’exécute pas Pocket ID, de sorte que l’autorité enregistre la connexion de ses applications. Le serveur joint écrit une demande signée pour toutes, le propriétaire l’approuve par une réauthentification renforcée par passkey à l’autorité, et le serveur joint lie la réponse. Les deux documents peuvent être transportés par n’importe qui : chaque secret est scellé à une clé qui ne quitte jamais le serveur joint. Répétez les trois étapes lorsqu’une application ou son adresse est ajoutée ou retirée : la demande liste chaque application, et celle qui n’y figure plus perd sa connexion.
+
+```bash
+stackkit identity join app [flags]
+```
+
+Sous-commandes : [`stackkit identity join app bind`](#stackkit-identity-join-app-bind), [`stackkit identity join app register`](#stackkit-identity-join-app-register), [`stackkit identity join app request`](#stackkit-identity-join-app-request)
+
+#### stackkit identity join app bind
+
+Sur un serveur joint : prend en garde la connexion enregistrée de ses applications.
+
+N’admet qu’une fois la réponse de l’autorité à la demande ouverte de ce serveur. Exécutez ensuite stackkit apply : il configure les applications avec leur connexion.
+
+```bash
+stackkit identity join app bind [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--clients` | string | — | **Obligatoire.** La réponse (stackkit.homelab-app-sign-in/v1) écrite par l’autorité |
+
+#### stackkit identity join app register
+
+À l’autorité : enregistre les applications d’un serveur joint avec la passkey du propriétaire ; les secrets ne partent que scellés.
+
+N’admet qu’une demande signée par un serveur joint actuel, avec des adresses à l’intérieur des noms que le propriétaire a approuvés pour lui. Après que le propriétaire a approuvé exactement cette demande dans le Hub, le Pocket ID de l’autorité enregistre chaque application sous les mêmes groupes que sur ce serveur et supprime les clients des applications que la demande ne liste plus.
+
+```bash
+stackkit identity join app register [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--out` | string | — | Écrit les clients scellés dans ce fichier au lieu de la sortie standard |
+| `--request` | string | — | **Obligatoire.** La demande (stackkit.homelab-app-sign-in-request/v1) écrite par le serveur joint |
+
+#### stackkit identity join app request
+
+Sur un serveur joint : écrit la demande de connexion pour les applications du plan généré.
+
+Lit le plan généré actuel, exécutez donc stackkit generate d’abord. Une application conserve le secret qu’elle a ; `--rotate` en demande de nouveaux, et les secrets précédents prennent fin lorsque l’autorité enregistre la demande. La demande est valable une heure et remplace une demande ouverte.
+
+```bash
+stackkit identity join app request [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--out` | string | — | Écrit la demande dans ce fichier au lieu de la sortie standard |
+| `--rotate` | bool | — | Demande un nouveau secret pour chaque application |
+
+### stackkit identity join approve
+
+À l’autorité : approuve une demande de jonction avec la passkey du propriétaire et écrit le bundle de confiance.
+
+Élève une réauthentification renforcée du propriétaire de classe join pour exactement cette demande ; le Hub montre le serveur, chaque nom d’hôte et le code de demande imprimé par le serveur qui joint, et le propriétaire l’approuve là-bas avec une passkey sur un appareil propriétaire inscrit dans les cinq minutes. La racine signe ensuite le CA intermédiaire du serveur (ses seuls noms d’hôtes, authentification de serveur uniquement, toutes les plages IP et les noms d’identité exclus, longueur de chemin 0, 90 jours) et la clé du propriétaire signe le bundle de confiance que le serveur qui joint installe.
+
+Avec `--member`, la demande est celle d’un membre Cloud Modern Homelab (stackkit.homelab-member-join-request/v1) : elle n’est approuvée que lorsque ce Home épingle et a certifié exactement la clé de membre qui l’a signée, vérifiée de nouveau après la passkey ; les noms d’hôtes sont ceux que le plan de ce Home route depuis le membre, et le bundle ne porte aucun CA intermédiaire et dure 90 jours.
+
+```bash
+stackkit identity join approve [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--inventory` | string | — | Avec `--member` : l’Inventory du plan de ce Home (sinon un fichier d’inventaire conventionnel est sélectionné) |
+| `--member` | bool | — | La demande est une demande de jonction d’identité de membre Cloud Modern Homelab |
+| `--out` | string | — | Écrit le bundle de confiance dans ce fichier au lieu de la sortie standard |
+| `--request` | string | — | **Obligatoire.** Le fichier de demande de jonction écrit par le serveur qui joint (ou, avec `--member`, le membre Cloud) |
+
+### stackkit identity join client
+
+Enregistre le client de connexion d’un serveur joint à l’autorité et le lie sur le serveur joint.
+
+Le TinyAuth d’un serveur joint se connecte via le Pocket ID de l’autorité. L’autorité enregistre son client OIDC sous une réauthentification renforcée du propriétaire et scelle le secret à une clé générée par le porteur ; le secret ne parvient ensuite au serveur joint que comme élément Wallet par livraison d’hôte (stackkit wallet-item import), et client bind pointe TinyAuth vers lui.
+
+```bash
+stackkit identity join client [flags]
+```
+
+Sous-commandes : [`stackkit identity join client bind`](#stackkit-identity-join-client-bind), [`stackkit identity join client register`](#stackkit-identity-join-client-register)
+
+#### stackkit identity join client bind
+
+Sur un serveur joint : lie TinyAuth au client de l’autorité avec le secret d’un élément Wallet importé.
+
+La liaison nomme le client, l’émetteur Pocket ID de l’autorité et l’élément Wallet que ce serveur a importé (stackkit wallet-item import). L’environnement privé de TinyAuth est écrit depuis l’élément en garde chiffrée ; l’enregistrement ne conserve qu’une référence signée par le propriétaire.
+
+```bash
+stackkit identity join client bind [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--binding` | string | — | **Obligatoire.** La liaison de client (stackkit.homelab-oidc-client-binding/v1) |
+
+#### stackkit identity join client register
+
+À l’autorité : enregistre le client TinyAuth d’un serveur joint avec la passkey du propriétaire ; le secret ne part que scellé.
+
+Élève une réauthentification renforcée du propriétaire de classe client-registration pour exactement ce serveur, cet hôte TinyAuth et cette clé de porteur. Après que le propriétaire l’a approuvée dans le Hub, le Pocket ID de l’autorité enregistre (ou fait converger) le client PKCE confidentiel du serveur, restreint aux groupes du foyer, définit un nouveau secret et l’écrit scellé avec HPKE pour la clé de porteur. Le document ne contient aucun secret lisible.
+
+```bash
+stackkit identity join client register [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--out` | string | — | Écrit le client scellé dans ce fichier au lieu de la sortie standard |
+| `--request` | string | — | **Obligatoire.** La demande de client (stackkit.homelab-oidc-client-request/v1) écrite par le porteur |
+
+### stackkit identity join install
+
+Sur le serveur qui joint : installe le bundle de confiance de l’autorité sous la racine épinglée lors de la demande.
+
+N’installe le bundle que lorsqu’il répond à la demande en attente de ce serveur, porte la racine que le propriétaire a épinglée avec la demande de jonction, est signé par le propriétaire de cette racine et que son CA intermédiaire a exactement la portée demandée. Lit ensuite une fois l’état de vérification de l’autorité.
+
+Avec `--member`, ce serveur est un membre Cloud Modern Homelab : le bundle doit être signé par la clé Home épinglée à l’adhésion fleet et répondre exactement à la demande en attente de ce serveur. La confiance remplace une précédente, n’exige aucun nouvel apply, et le cœur en cours d’exécution lit l’état de Home via le lien inter-sites. Installer de nouveau le bundle déjà installé réussit (issue already-installed).
+
+```bash
+stackkit identity join install [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--bundle` | string | — | **Obligatoire.** Le fichier de bundle de confiance écrit par l’autorité |
+| `--member` | bool | — | Ce serveur est un membre Cloud Modern Homelab |
+
+### stackkit identity join install-renewal
+
+Sur un membre Cloud : installe le bundle d’identité renouvelé de Home, signé par la clé Home épinglée par la garde fleet.
+
+N’installe le renouvellement que lorsque la clé Home épinglée par ce membre à l’adhésion fleet l’a signé, qu’il nomme la même autorité, le même membre et la même clé de client que le bundle installé, ne porte aucun CA intermédiaire, est plus récent pour les deux dates, valide maintenant et dure 90 jours au plus. Seuls les dates, les noms d’hôtes, les clés d’émetteur et les révocations changent. Un bundle installé expiré est renouvelé. Installer de nouveau le bundle déjà installé réussit (issue already-installed).
+
+```bash
+stackkit identity join install-renewal [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--bundle` | string | — | **Obligatoire.** Le fichier de bundle de confiance renouvelé écrit par Home |
+
+### stackkit identity join leave
+
+Sur un serveur joint ou un membre Cloud : retire la confiance de l’autorité ; plus personne ne se connecte ici via elle en quelques secondes.
+
+```bash
+stackkit identity join leave [flags]
+```
+
+### stackkit identity join remove
+
+À l’autorité : met fin à la confiance d’un serveur joint et à ses clients de connexion.
+
+Refuse aussitôt les lectures d’état de vérification du serveur : il n’ouvre aucune nouvelle session navigateur, et chaque identifiant qu’il accepte encore expire dans l’heure de durée de vie des identifiants. Les clients de connexion du serveur et de ses applications sont supprimés du Pocket ID de l’autorité, de sorte que plus personne ne s’y connecte. Si Pocket ID ne le confirme pas, la commande échoue et le serveur reste retiré ; exécutez-la de nouveau pour terminer.
+
+```bash
+stackkit identity join remove <server-ref> [flags]
+```
+
+### stackkit identity join renew
+
+À Home : renouvelle le bundle d’identité d’un membre Cloud pour sa clé client approuvée, sans passkey.
+
+Signature de nouveau du bundle de confiance du membre pour la clé client approuvée par le propriétaire à l’adhésion, pour les noms d’hôtes que le plan de ce Home route maintenant depuis le membre, valable 90 jours. Refusé sauf si l’entrée de serveur joint du membre est actuelle, que son épinglage de clé est confirmé par le propriétaire pour la clé sous laquelle l’adhésion a été approuvée, et que le certificat de ce Home pour cette clé est valide. Le membre l’installe avec identity join install-renewal. Un membre que Home n’a pas encore joint reçoit, au lieu d’un bundle, le document &#123;schema: stackkit.homelab-member-renewal-outcome/v1, outcome: not-identity-joined, server&#125;.
+
+```bash
+stackkit identity join renew [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--inventory` | string | — | L’Inventory du plan de ce Home (sinon un fichier d’inventaire conventionnel est sélectionné) |
+| `--out` | string | — | Écrit le bundle de confiance renouvelé dans ce fichier au lieu de la sortie standard |
+| `--server` | string | — | **Obligatoire.** La référence de serveur joint du membre &lt;stackId&gt;/&lt;nodeRef&gt; |
+
+### stackkit identity join request
+
+Sur le serveur qui joint : épingle la racine de l’autorité et crée la demande de jonction (clés publiques uniquement).
+
+Saisissez l’empreinte racine de l’autorité telle que l’autorité l’affiche (bootstrap stackkit device là-bas, ou le Hub) : seul un bundle de confiance sous cette racine s’installe ici. Générez la clé de CA intermédiaire de ce serveur (conservée en garde d’hôte) et sa clé d’état de vérification, puis écrivez la demande de jonction : le propriétaire, le site et le nœud de ce serveur, les noms d’hôtes qu’il sert, la racine épinglée et les deux clés publiques. La demande ne contient aucun secret. Le code de demande imprimé est celui que le propriétaire revoit dans le Hub avant d’approuver.
+
+Avec `--member`, ce serveur est un membre Cloud Modern Homelab certifié : la demande (stackkit.homelab-member-join-request/v1) nomme le membre et sa nouvelle clé de lecture d’état et est signée avec sa clé de membre ; Home dérive les noms d’hôtes de son propre plan et sa clé est celle épinglée à l’adhésion fleet, aucun des deux drapeaux n’est donc fourni. L’exécuter de nouveau renvoie la même demande et le même code tant que Home l’accepte encore.
+
+```bash
+stackkit identity join request [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--authority-root` | string | — | Empreinte racine de l’autorité (SHA-256, hexadécimal) que le propriétaire a lue à l’autorité |
+| `--hostname` | strings | — | Nom d’hôte que ce serveur sert dans le domaine du homelab (répétable) ; son CA intermédiaire ne peut nommer que ces sous-arbres DNS |
+| `--member` | bool | — | Ce serveur est un membre Cloud Modern Homelab certifié |
+| `--out` | string | — | Écrit la demande dans ce fichier au lieu de la sortie standard |
+
+### stackkit identity join status
+
+Montre l’autorité jointe (sur un serveur joint ou un membre Cloud) ou les serveurs joints (à l’autorité).
+
+```bash
+stackkit identity join status [flags]
+```
+
+### stackkit identity join zone
+
+Signale la place de ce serveur dans la zone DNS du homelab, ou installe la zone assemblée par Homelab.
+
+Homelab assemble la zone du homelab à partir du site de zone de chaque serveur et la transporte à chaque serveur. Un serveur n’installe que ce que sa confiance de jonction garantit : l’autorité que nomment les noms que le propriétaire a approuvés pour chaque serveur joint, un serveur joint à l’adresse LAN du bundle de l’autorité et les autres serveurs tels que la liste l’état de vérification signé de l’autorité. Les réponses DNS ne sont jamais une identité : TLS vérifie chaque nom sous la racine.
+
+```bash
+stackkit identity join zone [flags]
+```
+
+Sous-commandes : [`stackkit identity join zone install`](#stackkit-identity-join-zone-install), [`stackkit identity join zone site`](#stackkit-identity-join-zone-site)
+
+#### stackkit identity join zone install
+
+Installe la zone du homelab dans le résolveur LAN de ce serveur, dans la mesure où sa confiance de jonction la garantit.
+
+Refuse une zone qui nomme un autre domaine de homelab ou une autre adresse d’autorité, des noms pour un serveur que le propriétaire n’a pas approuvés, ou un nom d’identité. Le résolveur LAN redémarre s’il s’exécute déjà.
+
+```bash
+stackkit identity join zone install [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--zone` | string | — | **Obligatoire.** La zone du homelab (stackkit.homelab-dns-zone/v1) assemblée par Homelab |
+
+#### stackkit identity join zone site
+
+Montre le rôle, le domaine et l’adresse LAN de ce serveur pour la zone du homelab.
+
+```bash
+stackkit identity join zone site [flags]
+```
+
+## stackkit identity kombify-signin
+
+Active, désactive ou inspecte la connexion par compte kombify approuvée par le propriétaire sur ce homelab.
+
+La connexion avec un compte kombify est un ajout optionnel approuvé par le propriétaire pour les services homelab de niveau utilisateur. Elle est désactivée par défaut même lorsqu’un lien d’agent est épinglé, exige une réauthentification renforcée explicite par passkey du propriétaire dans le Hub pour être activée ou désactivée, et s’efface automatiquement lors d’une dissociation, d’une rotation de clé, d’une nouvelle génération de liaison ou d’un changement de propriétaire. Désactiver la connexion par compte kombify laisse le lien d’agent intact. La passkey propre du homelab continue toujours de fonctionner hors ligne et reste obligatoire pour l’administration, Vault, les secrets et la récupération.
+
+```bash
+stackkit identity kombify-signin [flags]
+```
+
+Sous-commandes : [`stackkit identity kombify-signin disable`](#stackkit-identity-kombify-signin-disable), [`stackkit identity kombify-signin enable`](#stackkit-identity-kombify-signin-enable), [`stackkit identity kombify-signin status`](#stackkit-identity-kombify-signin-status)
+
+### stackkit identity kombify-signin disable
+
+Désactive la connexion par compte kombify avec une réauthentification renforcée par passkey du propriétaire sans modifier le lien d’agent.
+
+```bash
+stackkit identity kombify-signin disable [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet la projection actualisée comme résultat de commande |
+| `--owner-approve` | bool | — | Approuve la demande de réauthentification renforcée par passkey du propriétaire pour désactiver la connexion par compte kombify |
+| `--wait` | duration | `5m0s` | Durée d’attente de la réauthentification renforcée par passkey du propriétaire dans le Hub |
+
+### stackkit identity kombify-signin enable
+
+Active la connexion par compte kombify avec une réauthentification renforcée par passkey du propriétaire liée à la clé de nœud épinglée et à l’origine de connexion.
+
+```bash
+stackkit identity kombify-signin enable [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet la projection actualisée comme résultat de commande |
+| `--owner-approve` | bool | — | Approuve la demande de réauthentification renforcée par passkey du propriétaire pour activer la connexion par compte kombify |
+| `--signin-origin` | string | — | Origine de connexion https://&lt;host&gt; canonique (par défaut le Hub public de ce nœud ou l’origine kombifyid.com liée à la clé) |
+| `--wait` | duration | `5m0s` | Durée d’attente de la réauthentification renforcée par passkey du propriétaire dans le Hub |
+
+### stackkit identity kombify-signin status
+
+Montre la politique locale de connexion par compte kombify, la clé projetée, l’origine de connexion et l’association des membres D10.
+
+```bash
+stackkit identity kombify-signin status [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet la projection comme résultat de commande |
+
+## stackkit identity projection
+
+Inspecte et approuve localement les projections d’identité souhaitées sans identifiants.
+
+```bash
+stackkit identity projection [flags]
+```
+
+Sous-commandes : [`stackkit identity projection apply`](#stackkit-identity-projection-apply), [`stackkit identity projection approve`](#stackkit-identity-projection-approve), [`stackkit identity projection inspect`](#stackkit-identity-projection-inspect), [`stackkit identity projection unlink`](#stackkit-identity-projection-unlink)
+
+### stackkit identity projection apply
+
+Applique une projection précédemment approuvée au PocketID local.
+
+```bash
+stackkit identity projection apply [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet JSON stackkit.command-result/v1 |
+| `--owner-approve` | bool | — | Approuve explicitement cette opération d’identité locale |
+| `--projection-sha256` | string | — | sha256:&lt;hex&gt; exact d’une projection approuvée localement |
+
+### stackkit identity projection approve
+
+Crée l’approbation locale signée par le propriétaire sans mutation PocketID.
+
+```bash
+stackkit identity projection approve [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--file` | string | — | Chemin d’un document canonique stackkit.desired-identity-projection/v1 |
+| `--json` | bool | — | Émet JSON stackkit.command-result/v1 |
+| `--owner-approve` | bool | — | Approuve explicitement l’import de cette projection souhaitée dans la garde locale |
+
+### stackkit identity projection inspect
+
+Vérifie une projection signée sans mutation.
+
+```bash
+stackkit identity projection inspect [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--file` | string | — | Chemin d’un document canonique stackkit.desired-identity-projection/v1 |
+| `--json` | bool | — | Émet JSON stackkit.command-result/v1 |
+
+### stackkit identity projection unlink
+
+Détache la synchronisation optionnelle sans supprimer aucune identité locale.
+
+```bash
+stackkit identity projection unlink [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet JSON stackkit.command-result/v1 |
+| `--owner-approve` | bool | — | Approuve explicitement cette opération d’identité locale |
+| `--projection-sha256` | string | — | sha256:&lt;hex&gt; exact d’une projection approuvée localement |
+
+## stackkit identity workload-peer
+
+Échange avec Home des certificats de workload Cloud approuvés par le propriétaire.
+
+```bash
+stackkit identity workload-peer [flags]
+```
+
+Sous-commandes : [`stackkit identity workload-peer enroll`](#stackkit-identity-workload-peer-enroll), [`stackkit identity workload-peer install`](#stackkit-identity-workload-peer-install), [`stackkit identity workload-peer probe`](#stackkit-identity-workload-peer-probe), [`stackkit identity workload-peer request`](#stackkit-identity-workload-peer-request), [`stackkit identity workload-peer revoke`](#stackkit-identity-workload-peer-revoke)
+
+### stackkit identity workload-peer enroll
+
+Émet et admet un pair pour une publication Home installée.
+
+```bash
+stackkit identity workload-peer enroll [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--address` | string | — | Socket de boucle locale de fédération existant pour la sonde Cloud |
+| `--file` | string | — | Fichier JSON public de requête ou d’identifiant |
+| `--home-root-sha256` | string | — | Empreinte sha256 de la racine Home vérifiée via un canal distinct approuvé par le propriétaire |
+| `--owner-approve` | bool | — | Approuve explicitement cette opération d’identité de workload locale |
+| `--peer-ref` | string | — | Identité de pair de workload explicite |
+| `--replace-key` | bool | — | Remplace explicitement la clé de pair sélectionnée ; les clés révoquées restent refusées |
+| `--server-name` | string | — | Nom du serveur d’origine Home installé |
+
+### stackkit identity workload-peer install
+
+Installe un certificat émis par Home en utilisant une racine vérifiée indépendamment.
+
+```bash
+stackkit identity workload-peer install [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--address` | string | — | Socket de boucle locale de fédération existant pour la sonde Cloud |
+| `--file` | string | — | Fichier JSON public de requête ou d’identifiant |
+| `--home-root-sha256` | string | — | Empreinte sha256 de la racine Home vérifiée via un canal distinct approuvé par le propriétaire |
+| `--owner-approve` | bool | — | Approuve explicitement cette opération d’identité de workload locale |
+| `--peer-ref` | string | — | Identité de pair de workload explicite |
+| `--server-name` | string | — | Nom du serveur d’origine Home installé |
+
+### stackkit identity workload-peer probe
+
+Demande l’origine via un socket de boucle locale de fédération existant.
+
+```bash
+stackkit identity workload-peer probe [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--address` | string | — | Socket de boucle locale de fédération existant pour la sonde Cloud |
+| `--file` | string | — | Fichier JSON public de requête ou d’identifiant |
+| `--home-root-sha256` | string | — | Empreinte sha256 de la racine Home vérifiée via un canal distinct approuvé par le propriétaire |
+| `--owner-approve` | bool | — | Approuve explicitement cette opération d’identité de workload locale |
+| `--peer-ref` | string | — | Identité de pair de workload explicite |
+| `--server-name` | string | — | Nom du serveur d’origine Home installé |
+
+### stackkit identity workload-peer request
+
+Crée ou réutilise une clé détenue par le Cloud et exporte sa CSR publique.
+
+```bash
+stackkit identity workload-peer request [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--address` | string | — | Socket de boucle locale de fédération existant pour la sonde Cloud |
+| `--file` | string | — | Fichier JSON public de requête ou d’identifiant |
+| `--home-root-sha256` | string | — | Empreinte sha256 de la racine Home vérifiée via un canal distinct approuvé par le propriétaire |
+| `--owner-approve` | bool | — | Approuve explicitement cette opération d’identité de workload locale |
+| `--peer-ref` | string | — | Identité de pair de workload explicite |
+| `--rotate-key` | bool | — | Génère une nouvelle clé Cloud tout en préservant l’identifiant actif jusqu’à l’installation |
+| `--server-name` | string | — | Nom du serveur d’origine Home installé |
+
+### stackkit identity workload-peer revoke
+
+Retire l’admission Home actuelle d’un pair.
+
+```bash
+stackkit identity workload-peer revoke [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--address` | string | — | Socket de boucle locale de fédération existant pour la sonde Cloud |
+| `--file` | string | — | Fichier JSON public de requête ou d’identifiant |
+| `--home-root-sha256` | string | — | Empreinte sha256 de la racine Home vérifiée via un canal distinct approuvé par le propriétaire |
+| `--owner-approve` | bool | — | Approuve explicitement cette opération d’identité de workload locale |
+| `--peer-ref` | string | — | Identité de pair de workload explicite |
+| `--server-name` | string | — | Nom du serveur d’origine Home installé |
+
+

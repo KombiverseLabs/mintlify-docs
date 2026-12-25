@@ -1,0 +1,118 @@
+---
+title: "homelab api ril"
+description: "Référence générée pour les commandes homelab api ril"
+sidebarTitle: "ril"
+release: "v0.64.2"
+---
+<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+
+## homelab api ril action-cards create
+
+Crée une carte d’action gouvernée pour un serveur possédé.
+
+Stocke une carte décrivant une primitive d’action approuvée, sa cible et son puits de preuves pour le propriétaire authentifié. La carte commence à `awaiting_grant` (aucun `grant` fourni) ou `awaiting_approval` et n’exécute rien avant d’être approuvée et exécutée. Une primitive liée à un exécuteur (`check-backup`, `run-backup`, `start-service`, `stop-service`, `restart-service`, `update-service`, `verify-stackkit-state`) tire son hachage de contrat de la version StackKits épinglée de la pile. L’appelant nomme uniquement sa portée cible et l’entrée qui sélectionne la cible (la clé de service `runtime-instance-ref` d’un start, stop, restart ou update) ; Homelab dérive chaque référence cible (serveur, nœud StackKits, worker courant) et les entrées dérivées (le `application-ref` de conteneur exact d’une application adoptée, la version cible de la mise à jour, le contrat de sauvegarde) depuis un inventaire récent et refuse une référence fournie qui diffère. Elle exige la liaison de connecteur de la carte, qui doit porter la portée d’habilitation de la primitive lorsque la carte s’exécute ; elle ne porte aucune habilitation, attend dans `awaiting_approval` et ne peut pas être approuvée par une personne : sa unique décision Gateway est tranchée par l’équipement de l’agent agissant au moment de l’exécution. Le corps est décodé strictement et doit rester sous 64 Kio.
+
+```bash
+homelab api ril action-cards create [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /v1/ril/action-cards` |
+| Modifie l’état | Oui |
+| Outil MCP | `create_action_card` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--action` | object | **Obligatoire.** |
+| `--id` | string | ID de carte optionnel ; généré s’il est omis. |
+| `--server-id` | string | **Obligatoire.** |
+| `--severity` | string | Valeur par défaut : `"info"`. |
+| `--title` | string | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api ril action-cards execute
+
+Exécute une carte d’action gouvernée approuvée sur son serveur.
+
+Démarre le flux de travail durable d’une carte que le propriétaire a approuvée et qui détient une habilitation active, après avoir vérifié que l’appelant peut exploiter le serveur de la carte. Une carte liée à un exécuteur dépose d’abord sa unique décision Gateway, à laquelle l’équipement de l’agent agissant répond aussitôt (un Deny du propriétaire ou une exclusion permanente la refuse), puis est admise par rapport à un inventaire récent et à l’autorité de cycle de vie du serveur (son bail de VM, ou le serveur propre admis par le propriétaire). `execution_id`, `trace_id` et `idempotency_key` lient une exécution ; les répéter renvoie le résultat stocké. Une carte de classe d’opération `drift-correction` exige aussi `compensation_card_id`, toute autre carte ne doit pas l’envoyer. Une approbation ou habilitation manquante, une habilitation expirée et une liaison de connecteur non correspondante répondent 403 ou 409 avec un `reason_code` stable.
+
+```bash
+homelab api ril action-cards execute <card-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /v1/ril/action-cards/{cardId}/execute` |
+| Modifie l’état | Oui |
+| Outil MCP | `execute_action_card` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<card-id>` | string | **Obligatoire.** |
+| `--compensation-card-id` | string | Obligatoire pour les cartes de correction de dérive ; interdit pour les autres. |
+| `--execution-id` | string | **Obligatoire.** |
+| `--execution-idempotency-key` | string | **Obligatoire.** |
+| `--trace-id` | string | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api ril action-cards get
+
+Récupère une carte d’action gouvernée du propriétaire authentifié.
+
+Renvoie la carte avec son état, son reçu d’approbation, son identité d’exécution et ses preuves publiques sûres. C’est la surface de sondage d’une carte démarrée via `execute_action_card` ou un `start` géré, `stop`, `restart`, `update` ou `backup` (`run_managed_service_action` renvoie son id comme `action_card_id`). Une carte `check-backup` en échec (même contrôle pour chaque kit) porte `user_guidance` : ce qui manque sur le serveur (aucun ensemble de sauvegarde configuré, aucune source de sauvegarde sur ce serveur, dépôt non prêt, aucun instantané vérifié encore) et comment le configurer.
+
+```bash
+homelab api ril action-cards get <card-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /v1/ril/action-cards/{cardId}` |
+| Modifie l’état | Non |
+| Outil MCP | `get_action_card` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<card-id>` | string | **Obligatoire.** |
+
+## homelab api ril action-cards receipt
+
+Lit le reçu d’étape persistant d’une carte d’action gouvernée.
+
+Renvoie le reçu terminal de carte du propriétaire authentifié : comptages d’exécution et d’achèvement issus de l’audit de transitions en ajout seul, relecture de vérification, preuves publiques sûres encapsulées et hachage du reçu d’approbation et ID de décision Gateway. Un ID de carte étranger répond comme un ID inconnu. Une carte non terminale ou une carte sans preuve ni approbation persistantes renvoie 409 ; les cartes plus anciennes ne sont pas rétroalimentées. Les paramètres de requête sont refusés. La réponse est privée et ne doit pas être mise en cache.
+
+```bash
+homelab api ril action-cards receipt <card-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /v1/ril/action-cards/{cardId}/receipt` |
+| Modifie l’état | Non |
+| Outil MCP | `get_action_step_receipt` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<card-id>` | string | **Obligatoire.** |
+
+## homelab api ril workflow-runs get
+
+Lit l’audit assaini et le reçu d’action optionnel d’une exécution de flux de travail possédée.
+
+Renvoie l’exécution, les étapes et jusqu’à 500 événements d’audit de cycle de vie du propriétaire authentifié. Les entrées, sorties, contextes, erreurs brutes et éléments de connecteur sont exclus. Le reçu optionnel n’est présent que lorsque la carte de l’exécution est terminale et possède des preuves et une approbation persistantes. Les cartes manquantes et les cartes sans reçu l’omettent ; les autres échecs de lecture de reçu renvoient 503. Un ID d’exécution étranger répond comme un ID inconnu. Les paramètres de requête sont refusés. La réponse est privée et ne doit pas être mise en cache.
+
+```bash
+homelab api ril workflow-runs get <run-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /v1/ril/workflow-runs/{runId}` |
+| Modifie l’état | Non |
+| Outil MCP | `get_ril_workflow_run` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<run-id>` | string | **Obligatoire.** |
+

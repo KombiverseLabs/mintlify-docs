@@ -1,0 +1,554 @@
+---
+title: "stackkit host"
+description: "Opérations neutres vis-à-vis du fournisseur sur le contrat d’hôte. Référence de la commande stackkit host : utilisation, options et exemples."
+sidebarTitle: "host"
+---
+Opérations neutres vis-à-vis du fournisseur sur le contrat d’hôte.
+
+```bash
+stackkit host [flags]
+```
+
+Sous-commandes : [`stackkit host attach-conformance`](#stackkit-host-attach-conformance), [`stackkit host conformance`](#stackkit-host-conformance), [`stackkit host delivery`](#stackkit-host-delivery), [`stackkit host environment`](#stackkit-host-environment), [`stackkit host gpu-check`](#stackkit-host-gpu-check), [`stackkit host migrate-browser-ca`](#stackkit-host-migrate-browser-ca), [`stackkit host preflight`](#stackkit-host-preflight), [`stackkit host prepare`](#stackkit-host-prepare), [`stackkit host reboot`](#stackkit-host-reboot), [`stackkit host remediate`](#stackkit-host-remediate), [`stackkit host security`](#stackkit-host-security), [`stackkit host ssh`](#stackkit-host-ssh), [`stackkit host updates`](#stackkit-host-updates)
+
+## stackkit host attach-conformance
+
+Joint une preuve exacte d’hôte à l’Inventory avant la génération du plan.
+
+```bash
+stackkit host attach-conformance [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--binding` | string | — | **Obligatoire.** JSON ExternalHostBinding confiné à l’espace de travail |
+| `--inventory` | string | — | **Obligatoire.** inventory.json confiné à l’espace de travail à mettre à jour atomiquement |
+| `--receipt` | string | — | **Obligatoire.** JSON HostConformanceReceipt confiné à l’espace de travail |
+
+## stackkit host conformance
+
+Produit un reçu de conformité neutre vis-à-vis du fournisseur sur cet hôte.
+
+```bash
+stackkit host conformance [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--binding` | string | — | **Obligatoire.** Fichier JSON ExternalHostBinding local |
+| `--output, -o` | string | `-` | Destination du reçu (« - » pour JSON sur stdout) |
+
+## stackkit host delivery
+
+Gère le destinataire de livraison scellée de l’hôte pour ce nœud.
+
+La livraison scellée d’hôte apporte les éléments Wallet, les cibles de sauvegarde et l’accès SSH à ce nœud. Une autorité de livraison scelle chaque valeur à la clé destinataire de ce nœud (HPKE, pkg/hostdelivery) ; seul ce nœud l’ouvre dans sa propre garde. Homelab et Guard ne transportent que du chiffré et des références.
+
+```bash
+stackkit host delivery [flags]
+```
+
+Sous-commandes : [`stackkit host delivery detach`](#stackkit-host-delivery-detach), [`stackkit host delivery recipient`](#stackkit-host-delivery-recipient), [`stackkit host delivery status`](#stackkit-host-delivery-status)
+
+### stackkit host delivery detach
+
+Arrête la livraison d’hôte vers ce nœud et liste les secrets livrés à renouveler.
+
+Détache ce nœud de la livraison d’hôte : chaque secret livré est marqué comme devant être renouvelé, les clés destinataires retirées sont détruites, et aucune livraison ne s’ouvre jusqu’à ce que le nœud soit réinscrit avec « host delivery recipient `--rotate` ». Le résultat liste les références et versions à renouveler là d’où elles proviennent ; il ne contient jamais de valeur. Les valeurs déjà en garde locale restent utilisables ici.
+
+```bash
+stackkit host delivery detach [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--owner-approve` | bool | — | Autorise le détachement de ce nœud |
+
+**Exemples**
+
+```bash
+stackkit host delivery detach --owner-approve
+```
+
+### stackkit host delivery recipient
+
+Prouve la clé destinataire de ce nœud, épingle l’autorité de livraison ou renouvelle la clé.
+
+Imprime une déclaration, signée par la clé locale du propriétaire, qui lie la clé destinataire de ce nœud et sa génération à ce Site et à ce nœud et renvoie le défi de l’appelant. La clé privée ne quitte jamais la garde locale.
+
+`--authority-key` épingle la clé publique Ed25519 de l’autorité de livraison pour la génération actuelle ; les éléments Wallet et l’accès SSH ne s’ouvrent que lorsqu’ils sont signés par elle. Une clé épinglée n’est jamais remplacée sur place. `--rotate` réinscrit le nœud sous la génération suivante (et avec `--authority-key`, épingle une nouvelle autorité) : la clé précédente ouvre encore les livraisons émises avant le renouvellement pendant au plus leur durée de vie de 15 minutes et est ensuite détruite. Le renouvellement met aussi fin à un détachement.
+
+```bash
+stackkit host delivery recipient [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--authority-key` | string | — | Clé publique Ed25519 (base64) de l’autorité de livraison à épingler pour cette génération |
+| `--authority-key-id` | string | — | ID de clé avec lequel l’autorité de livraison signe les enveloppes |
+| `--challenge` | string | — | Valeur récente de l’autorité de livraison que la déclaration doit renvoyer |
+| `--owner-approve` | bool | — | Autorise le changement de destinataire de ce nœud |
+| `--rotate` | bool | — | Réinscrit sous la génération destinataire suivante |
+
+**Exemples**
+
+```bash
+stackkit host delivery recipient --challenge "$CHALLENGE" --authority-key "$WALLET_KEY" --authority-key-id wallet-1 --owner-approve
+stackkit host delivery recipient --challenge "$CHALLENGE" --rotate --owner-approve
+```
+
+### stackkit host delivery status
+
+Montre la génération destinataire, l’autorité épinglée, l’état de détachement et les références livrées.
+
+Signale la génération et l’empreinte du destinataire de ce nœud, les générations retirées encore ouvrables, l’autorité de livraison épinglée, si le nœud est détaché, et chaque secret livré par référence et version, avec sa marque de renouvellement. Aucune valeur n’est lue.
+
+```bash
+stackkit host delivery status [flags]
+```
+
+## stackkit host environment
+
+Observe si cet hôte ressemble à un réseau domestique ou à un serveur public.
+
+Détecte l’environnement réseau de cette machine.
+
+C’est une observation, pas une sélection de kit. Les programmes d’installation et init l’utilisent pour demander avant de définir des adresses locales du foyer sur un VPS, ou un Cloud Kit sur un hôte LAN. STACKKIT_NETWORK_ENV=home|vps|cloud|unknown remplace la détection en direct.
+
+```bash
+stackkit host environment [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet l’observation en JSON |
+
+**Exemples**
+
+```bash
+# Show whether this host looks like a home network or a public server
+stackkit host environment
+
+# The same observation as JSON
+stackkit host environment --json
+
+# Override a wrong detection for the next command, here Basement Kit init on a home host
+STACKKIT_NETWORK_ENV=home stackkit init basement-kit --catalog-defaults --owner-source=local --owner-email you@example.com
+```
+
+## stackkit host gpu-check
+
+Prouve le GPU NVIDIA sous une courte charge CUDA réelle.
+
+Exécute l’exemple CUDA vectorAdd de NVIDIA dans un conteneur sur le GPU (périphérique Docker CDI nvidia.com/gpu=all), puis lit le journal du noyau pour les erreurs NVRM Xid et interroge de nouveau nvidia-smi.
+
+Un nvidia-smi listant le GPU ne prouve pas qu’il fonctionne : un GPU sur une alimentation faible ou une liaison marginale, typique d’un eGPU Thunderbolt, répond au repos et décroche du bus (Xid 79) dès que CUDA tire du courant. Ce contrôle refuse alors et nomme la cause.
+
+Cela ne change rien sur l’hôte hormis le téléchargement de l’image d’exemple épinglée. Exécutez-le en root pour que le journal du noyau puisse être lu.
+
+```bash
+stackkit host gpu-check [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--image` | string | `nvcr.io/nvidia/k8s/cuda-sample:vectoradd-cuda12.5.0@sha256:7c7540bdf1f942d4fb6db97069fd6c289471b54ac29e3c7fcdf914cf77af7d41` | Image d’exemple CUDA qui affiche « Test PASSED » |
+| `--json` | bool | — | Émet le contrôle et ses preuves en JSON lisible par machine |
+| `--runs` | int | `10` | Nombre d’exécutions de l’exemple CUDA |
+
+**Exemples**
+
+```bash
+# Prove the GPU after the driver and Container Toolkit are installed
+sudo stackkit host gpu-check
+
+# Longer load, machine-readable result
+sudo stackkit host gpu-check --runs 50 --json
+```
+
+## stackkit host migrate-browser-ca
+
+Migre l’autorité de certification héritée authentifiée de ce nœud vers la politique compatible navigateur.
+
+Migre explicitement les clés de signature du CA Basement hérité tout en préservant la clé de signature du propriétaire, les identités PocketID, les secrets d’exécution, les clés feuilles d’entrée, les adresses et les volumes. Conserve une racine déjà à jour. Appliquez et vérifiez le plan natif actuel avant `--complete`. Les clients doivent approuver une racine publique modifiée via la transmission de confiance client existante.
+
+```bash
+stackkit host migrate-browser-ca [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--complete` | bool | — | Retire le journal de récupération après Apply natif actuel et vérification TLS ordinaire |
+| `--owner-approve` | bool | — | Autorise la transition explicite de CA de ce nœud |
+
+## stackkit host preflight
+
+Vérifie si cet hôte peut exécuter le StackKit sélectionné.
+
+Mesure cet hôte et le compare au plancher que déclare le kit.
+
+Le prévol n’exécute que des sondes en lecture seule : il n’installe, ne démarre et ne configure jamais rien. Apply exécute la même admission avant de modifier l’hôte.
+
+```bash
+stackkit host preflight [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet le rapport de prévol versionné en JSON lisible par machine |
+| `--local-node` | string | — | Nœud local exact dans le ResolvedPlan fourni |
+| `--policy` | string | — | Politique d’admission : strict, warn (par défaut) ou skip |
+| `--resolved-plan` | string | — | ResolvedPlan canonique vérifié dont les écouteurs d’hôte sont vérifiés |
+
+**Exemples**
+
+```bash
+# Check this host against the kit selected in the current deployment directory
+stackkit host preflight
+
+# Also refuse on warnings and unknown facts, and print the report as JSON
+stackkit host preflight --policy strict --json
+```
+
+## stackkit host prepare
+
+Prépare cet hôte avant l’apply Cloud Kit.
+
+Approvisionne le compte du canal d’exécution Cloud et la garde de la clé SSH requis avant que la sécurité de l’hôte désactive la connexion root.
+
+Les programmes d’installation et apply de Cloud Kit l’appellent automatiquement. La commande existe pour le diagnostic et pour faire converger un espace de travail après une interruption manuelle. Elle émet ou réutilise la clé en garde de l’espace de travail sous .stackkit/cloud-host-security/execution-channel/ et installe la clé publique correspondante sur le compte Linux du canal d’exécution.
+
+```bash
+stackkit host prepare [flags]
+```
+
+**Exemples**
+
+```bash
+# Converge the execution-channel account after an interrupted Cloud Kit install (run as root in the Cloud Kit deployment directory)
+cd my-cloud
+stackkit host prepare
+```
+
+## stackkit host reboot
+
+Planifie un redémarrage de ce nœud.
+
+Planifie un redémarrage de ce nœud après un court délai et renvoie immédiatement.
+
+Le boot_id_before renvoyé identifie le démarrage actuel, afin qu’un appelant sache que le nœud est revenu en lisant un autre ID de démarrage. La commande refuse un nœud qui exécute le plan de contrôle Homelab, un nœud où apt ou dpkg détient son verrou ou où une mise à jour d’hôte s’exécute, et un nœud qui ne peut pas démarrer sans surveillance (volumes dans /etc/crypttab nécessitant une phrase secrète, ou absence d’apt).
+
+À la fin du délai, un garde vérifie de nouveau, attend jusqu’à 15 minutes qu’une opération de paquet se termine, et demande le redémarrage en détenant les verrous dpkg. Un nœud qui reste occupé n’est pas redémarré ; son ID de démarrage reste identique.
+
+```bash
+stackkit host reboot [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--delay` | duration | `30s` | Délai avant le début du redémarrage (1s à 5m) |
+| `--json` | bool | — | Émet le résultat stackkit.host-maintenance/v1 en JSON lisible par machine |
+| `--yes` | bool | — | Confirme que ce nœud peut redémarrer |
+
+**Exemples**
+
+```bash
+# Reboot this node in 30 seconds
+sudo stackkit host reboot --yes
+
+# Reboot in two minutes and report the boot ID to compare against
+sudo stackkit host reboot --yes --delay 2m --json
+```
+
+## stackkit host remediate
+
+Montre ou exécute les corrections de ce qu’a trouvé le prévol de l’hôte.
+
+Liste les corrections qui répondent aux constats de prévol de cet hôte, ou en exécute une.
+
+Sans `--apply`, rien n’est modifié : la commande mesure l’hôte et imprime ce que ferait chaque correction, si elle peut être annulée et si elle exige root.
+
+Avec `--apply` &lt;id&gt; `--yes`, la correction nommée s’exécute, et le contrôle qui la justifiait est mesuré de nouveau ensuite afin que le résultat énonce ce qui a réellement changé plutôt qu’une tentative.
+
+```bash
+stackkit host remediate [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--apply` | string | — | Exécute la résolution nommée (exige `--yes`) |
+| `--auto-reversible` | bool | — | Exécute chaque correction annulable pouvant s’exécuter sans surveillance (exige `--yes`) |
+| `--json` | bool | — | Émet le plan ou l’enregistrement de remédiation en JSON lisible par machine |
+| `--policy` | string | — | Politique de prévol utilisée pour trouver les constats : strict ou warn (par défaut) |
+| `--yes` | bool | — | Confirme que la résolution nommée peut modifier cet hôte |
+
+**Exemples**
+
+```bash
+# List the fixes for this host's preflight findings without changing anything
+stackkit host remediate
+
+# Carry out one fix by the ID the list printed
+stackkit host remediate --apply <resolution-id> --yes
+
+# Carry out every undoable fix that may run unattended
+stackkit host remediate --auto-reversible --yes
+```
+
+## stackkit host security
+
+Vérifie et répare la base de sécurité de l’hôte avec des preuves versionnées.
+
+Observe ce nœud par rapport à la base de sécurité d’hôte StackKits, et restaure ce qui a dérivé sans couper le chemin de gestion.
+
+« verify » ne modifie jamais l’hôte. Il produit stackkit.host-security-evidence/v1 pour le pare-feu, sshd, la protection contre la force brute, les mises à jour de sécurité automatiques et en attente, l’état de redémarrage, les paramètres du noyau, les écouteurs exposés et l’expiration des certificats, ainsi que pour la confiance du CA SSH et le certificat d’hôte livrés à ce nœud (« host ssh apply ») une fois enregistrés. Chaque contrôle est compliant, drifted, unknown ou une exception approuvée par le propriétaire, et les preuves expirent : une observation obsolète est inconnue, et un contrôle inconnu n’est jamais considéré comme conforme.
+
+Il fonctionne seul (mode Standard, sans compte) et via la CLI épinglée lorsque Homelab gère le déploiement (`--mode` advanced).
+
+```bash
+stackkit host security [flags]
+```
+
+Sous-commandes : [`stackkit host security network`](#stackkit-host-security-network), [`stackkit host security repair`](#stackkit-host-security-repair), [`stackkit host security status`](#stackkit-host-security-status), [`stackkit host security verify`](#stackkit-host-security-verify)
+
+### stackkit host security network
+
+Admet les destinations de conteneurs de la cohorte Full Local vérifiée.
+
+```bash
+stackkit host security network [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--apply` | bool | — | Installe et relit indépendamment la politique de destination limitée |
+| `--local-node` | string | — | **Obligatoire.** Nœud local exact dans ce plan |
+| `--resolved-plan` | string | — | **Obligatoire.** ResolvedPlan Full Local canonique vérifié |
+
+### stackkit host security repair
+
+Restaure les contrôles de base dérivés sans couper le chemin de gestion.
+
+Planifie, ou avec `--apply` exécute, la restauration des contrôles dérivés.
+
+Sans `--apply`, rien n’est modifié : la commande mesure l’hôte et imprime ce que ferait chaque réparation. Avec `--apply`, seuls les contrôles nommés (`--control`) ou dérivés sont touchés, et chaque changement est vérifié d’abord :
+
+```text
+  - the firewall always keeps admitting the ssh sessions in use and every
+    --management-source on every sshd port, and a policy that would not is
+    refused before it is loaded;
+  - password logins are disabled only when an account holds an authorized key;
+    without one they stay on, the step is refused with reason no_authorized_key
+    and the rest of the baseline is still repaired. The previous sshd and
+    firewall configuration is restored if the new one does not validate or does
+    not take effect;
+  - fail2ban never bans the management path.
+```
+
+Un contrôle qui ne peut pas être observé, ou pour lequel le propriétaire a approuvé une exception, n’est pas touché. Le pare-feu et la connexion root d’un site Cloud sont restaurés par « stackkit apply ». Chaque étape enregistre le contrôle avant et après, et une réparation répétée d’un contrôle conforme ne change rien.
+
+```bash
+stackkit host security repair [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--apply` | bool | — | Exécute la réparation ; sans elle, la commande ne fait que planifier |
+| `--control` | stringArray | — | Restreint la réparation à cet ID de contrôle (répétable) |
+| `--declared-port` | stringArray | — | Port de service déclaré comme tcp/443 ou udp/5353 (répétable) |
+| `--exceptions` | string | `/etc/stackkit/host-security/exceptions.json` | Fichier d’exceptions contrôlé par le propriétaire (chaque exception exige un propriétaire et une expiration) |
+| `--freshness` | duration | `15m0s` | Durée pendant laquelle les preuves peuvent être prises pour acquises avant expiration (1m à 24h) |
+| `--host-name` | stringArray | — | Nom que le certificat d’hôte SSH livré doit porter (répétable ; par défaut : le nom d’hôte système) |
+| `--json` | bool | — | Émet le résultat en JSON lisible par machine |
+| `--kit` | string | — | Slug de kit à enregistrer (par défaut : le kit du StackSpec de l’espace de travail) |
+| `--local-node` | string | — | Nœud local exact dans le ResolvedPlan fourni |
+| `--management-source` | stringArray | — | Réseau qui doit toujours joindre ssh, en CIDR (répétable) |
+| `--mode` | string | `standard` | Mode de cycle de vie à enregistrer : standard, ou advanced lorsque Homelab gère ce déploiement |
+| `--no-record` | bool | — | N’écrit pas les preuves post-réparation sous .stackkit/ |
+| `--resolved-plan` | string | — | ResolvedPlan canonique vérifié dont les écouteurs déclarés servent à juger l’exposition |
+| `--site-kind` | string | — | Type de site de cet hôte : home ou cloud (par défaut : déduit du kit ; modern-homelab en a besoin) |
+
+**Exemples**
+
+```bash
+# See what would be repaired
+sudo stackkit host security repair --site-kind home
+
+# Restore only the firewall, keeping a jump host reachable
+sudo stackkit host security repair --apply --control firewall.default_inbound --management-source 198.51.100.0/24
+```
+
+### stackkit host security status
+
+Lit les preuves stockées telles qu’elles sont maintenant, sans observer l’hôte.
+
+Lit les preuves que « verify » a enregistrées en dernier dans cet espace de travail et les juge à l’heure actuelle. Des preuves au-delà de leur budget de fraîcheur sont inconnues : une observation ancienne ne prouve rien sur l’hôte maintenant.
+
+```bash
+stackkit host security status [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--drift-scope` | string | `all` | Contrôles qui décident `--fail-on-drift` : all, ou enforced (seulement les contrôles que la base applique elle-même ; le retard des correctifs, le redémarrage en attente, l’exposition et les certificats sont tout de même observés et signalés) |
+| `--fail-on-drift` | bool | — | Quitte avec 5 lorsque l’hôte est dérivé et 6 lorsque son état est inconnu |
+| `--json` | bool | — | Émet les preuves en JSON lisible par machine |
+
+### stackkit host security verify
+
+Observe la base de sécurité de l’hôte et écrit des preuves versionnées.
+
+Observe chaque contrôle de base sur ce nœud et produit stackkit.host-security-evidence/v1. Rien n’est modifié sur l’hôte.
+
+La plupart des contrôles exigent root pour être observés ; un contrôle qui ne peut pas être observé est signalé inconnu avec son motif, pas comme un échec. Les preuves sont écrites dans .stackkit/host-security-evidence.json dans l’espace de travail sauf si `--no-record` est fourni, et elles expirent après `--freshness`.
+
+```bash
+stackkit host security verify [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--declared-port` | stringArray | — | Port de service déclaré comme tcp/443 ou udp/5353 (répétable) |
+| `--drift-scope` | string | `all` | Contrôles qui décident `--fail-on-drift` : all, ou enforced (seulement les contrôles que la base applique elle-même ; le retard des correctifs, le redémarrage en attente, l’exposition et les certificats sont tout de même observés et signalés) |
+| `--exceptions` | string | `/etc/stackkit/host-security/exceptions.json` | Fichier d’exceptions contrôlé par le propriétaire (chaque exception exige un propriétaire et une expiration) |
+| `--fail-on-drift` | bool | — | Quitte avec 5 lorsque l’hôte est dérivé et 6 lorsque son état est inconnu |
+| `--freshness` | duration | `15m0s` | Durée pendant laquelle les preuves peuvent être prises pour acquises avant expiration (1m à 24h) |
+| `--host-name` | stringArray | — | Nom que le certificat d’hôte SSH livré doit porter (répétable ; par défaut : le nom d’hôte système) |
+| `--json` | bool | — | Émet le résultat en JSON lisible par machine |
+| `--kit` | string | — | Slug de kit à enregistrer (par défaut : le kit du StackSpec de l’espace de travail) |
+| `--local-node` | string | — | Nœud local exact dans le ResolvedPlan fourni |
+| `--management-source` | stringArray | — | Réseau qui doit toujours joindre ssh, en CIDR (répétable) |
+| `--mode` | string | `standard` | Mode de cycle de vie à enregistrer : standard, ou advanced lorsque Homelab gère ce déploiement |
+| `--no-record` | bool | — | N’écrit pas les preuves sous .stackkit/ |
+| `--resolved-plan` | string | — | ResolvedPlan canonique vérifié dont les écouteurs déclarés servent à juger l’exposition |
+| `--site-kind` | string | — | Type de site de cet hôte : home ou cloud (par défaut : déduit du kit ; modern-homelab en a besoin) |
+
+**Exemples**
+
+```bash
+# Verify this host and record the evidence
+sudo stackkit host security verify
+
+# Machine-readable, advanced mode, exit non-zero on any drifted control
+sudo stackkit host security verify --mode advanced --json --fail-on-drift
+
+# What the Homelab host pre-step runs: only the controls the baseline enforces decide the exit code; patch lag, pending reboot, exposure and certificates are still observed and reported
+sudo stackkit host security verify --mode advanced --json --fail-on-drift --drift-scope enforced
+
+# Judge exposure against the ports the verified plan declares
+sudo stackkit host security verify --resolved-plan plan.json --local-node node-1
+```
+
+## stackkit host ssh
+
+Accès par certificat SSH livré à ce nœud.
+
+```bash
+stackkit host ssh [flags]
+```
+
+Sous-commandes : [`stackkit host ssh apply`](#stackkit-host-ssh-apply)
+
+### stackkit host ssh apply
+
+Applique une livraison scellée de confiance de CA SSH, de révocation ou de certificat d’hôte depuis stdin.
+
+Lit sur stdin une enveloppe scellée ssh-ca-trust, ssh-ca-revoke ou ssh-host-certificate, signée par l’autorité de livraison épinglée, et l’applique au sshd de ce serveur :
+
+```text
+  - ssh-ca-trust installs the owner's user CA keys as TrustedUserCAKeys
+    (/etc/ssh/stackkit/trusted_user_ca_keys) and one AuthorizedPrincipalsFile
+    per local user (/etc/ssh/stackkit/principals/<user>). Root is never a
+    target. An empty key list revokes like ssh-ca-revoke.
+  - ssh-ca-revoke removes that trust. Revocations take effect at once and are
+    never rolled back; one sshd cannot reload for is recorded as cleanup
+    pending and finished by 'host security repair'.
+  - ssh-host-certificate installs a host certificate beside the host key it
+    certifies, only if it names every --host-name (default: the system
+    hostname) and is currently valid.
+```
+
+sshd est rechargé uniquement après que « sshd -t » accepte la nouvelle configuration. Un octroi d’observation en échec est signalé séparément et n’annule pas une confiance de CA d’administration valide. L’état souhaité est enregistré dans la garde du propriétaire, de sorte que « host security verify » signale la dérive et « host security repair » la réinstalle.
+
+```bash
+stackkit host ssh apply [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--host-name` | stringArray | — | Nom qu’un certificat d’hôte doit porter comme principal (répétable ; par défaut : le nom d’hôte système) |
+| `--owner-approve` | bool | — | Autorise la modification de l’accès SSH de ce serveur |
+| `--tenant-ref` | string | — | Tenant auquel la livraison scellée doit être adressée |
+
+**Exemples**
+
+```bash
+sudo stackkit host ssh apply --tenant-ref "$TENANT" --owner-approve < envelope.json
+```
+
+## stackkit host updates
+
+Planifie et applique les mises à jour de paquets du système d’exploitation sur ce nœud.
+
+Planifie et applique les mises à jour de paquets du système d’exploitation sur ce nœud Debian ou Ubuntu.
+
+Le runtime de conteneurs (docker.io, docker-ce\*, containerd\*, runc) est retenu : il figure dans le plan mais n’est jamais installé par apply, car sa mise à niveau redémarre chaque workload. Apply ne supprime jamais de paquets, n’exécute jamais autoremove et ne redémarre jamais ; utilisez « stackkit host reboot » pour cela.
+
+```bash
+stackkit host updates [flags]
+```
+
+Sous-commandes : [`stackkit host updates apply`](#stackkit-host-updates-apply), [`stackkit host updates plan`](#stackkit-host-updates-plan)
+
+### stackkit host updates apply
+
+Installe exactement le plan de mise à jour examiné.
+
+Installe exactement l’ensemble de paquets qu’un « stackkit host updates plan » examiné a signalé.
+
+L’ensemble en attente est d’abord simulé de nouveau ; lorsque son condensé diffère de `--plan-digest`, rien n’est installé (plan_stale). apt s’exécute de façon non interactive dans une unité systemd transitoire (kombify-host-update-\*), en conservant les fichiers de configuration existants, de sorte qu’un délai d’expiration de CLI ou d’agent arrête seulement l’attente et jamais dpkg. Le résultat enregistre la version de chaque paquet avant et après et si le nœud exige maintenant un redémarrage.
+
+```bash
+stackkit host updates apply [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet le résultat stackkit.host-maintenance/v1 en JSON lisible par machine |
+| `--plan-digest` | string | — | **Obligatoire.** plan_digest du plan examiné (sha256:&lt;hex&gt;) |
+| `--yes` | bool | — | Confirme que les paquets planifiés peuvent être installés |
+
+**Exemples**
+
+```bash
+# Apply the plan you reviewed
+sudo stackkit host updates apply --plan-digest sha256:<digest> --yes
+```
+
+### stackkit host updates plan
+
+Actualise l’index des paquets et montre les mises à jour en attente.
+
+Actualise l’index des paquets et montre ce que « stackkit host updates apply » installerait.
+
+Le résultat liste chaque paquet en attente avec sa version actuelle et sa nouvelle version, les paquets de runtime de conteneurs retenus, les paquets qu’apt garde en retrait, si un redémarrage est probable (noyau, bibliothèque C ou systemd) et les problèmes dpkg. plan_digest lie l’ensemble exact de paquets ; apply refuse lorsqu’il ne correspond plus.
+
+```bash
+stackkit host updates plan [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet le résultat stackkit.host-maintenance/v1 en JSON lisible par machine |
+
+**Exemples**
+
+```bash
+# Show the pending updates of this node
+sudo stackkit host updates plan
+
+# Machine-readable plan with its plan_digest
+sudo stackkit host updates plan --json
+```
+
+

@@ -1,0 +1,210 @@
+---
+title: "stackkit fleet"
+description: "Admet et joint les hôtes membres d’un StackInstance. Référence de la commande stackkit fleet : utilisation, options et exemples."
+sidebarTitle: "fleet"
+---
+Admet et joint les hôtes membres d’un StackInstance.
+
+Lie un hôte physique à un nœud membre existant de ce StackInstance.
+
+Le propriétaire Home sur le nœud de fondation signe une admission de membre pour un nœud non contrôleur activé sur un Site Cloud. L’hôte membre la vérifie par rapport à la clé Home épinglée, recompile le même plan depuis le StackSpec et l’Inventory admis, et conserve une garde de membre en vérification seule : aucune inscription, signature, émission d’identifiants ni ControlAuthority. Les deux hôtes doivent exécuter la même version StackKits.
+
+Join génère aussi une clé de preuve de membre et écrit un fichier de requête. Le propriétaire Home la certifie avec certify-member-key ; après import-member-key, le membre applique et vérifie uniquement son propre tuple Site/nœud/canal et signe cette preuve avec la clé certifiée.
+
+Le nœud de fondation épingle la première clé qu’il certifie pour un nœud membre et refuse toute autre clé jusqu’à ce que revoke-member-key l’ait révoquée ; un remplacement exige alors la passkey du propriétaire, et une clé révoquée n’est plus jamais approuvée. Un membre joint passe à une admission plus récente de son propre tuple avec update-plan.
+
+```bash
+stackkit fleet [flags]
+```
+
+Sous-commandes : [`stackkit fleet admit-member`](#stackkit-fleet-admit-member), [`stackkit fleet authorize-member-removal`](#stackkit-fleet-authorize-member-removal), [`stackkit fleet certify-member-key`](#stackkit-fleet-certify-member-key), [`stackkit fleet import-member-key`](#stackkit-fleet-import-member-key), [`stackkit fleet join`](#stackkit-fleet-join), [`stackkit fleet revoke-member-key`](#stackkit-fleet-revoke-member-key), [`stackkit fleet sign-member-recipient`](#stackkit-fleet-sign-member-recipient), [`stackkit fleet update-plan`](#stackkit-fleet-update-plan)
+
+## stackkit fleet admit-member
+
+Signe par le propriétaire une admission de membre pour un nœud edge Cloud.
+
+Signe par le propriétaire l’admission d’un nœud membre sous le StackSpec actuel.
+
+Avec `--candidate-spec`, l’admission porte plutôt un candidat de relocalisation : le changement exact de placement de ce StackSpec qui déplace des applications vers le membre. Home continue d’exécuter le StackSpec actuel jusqu’à relocate-finish, afin que le membre puisse recevoir d’abord l’application. Toute autre différence entre le candidat et le StackSpec actuel est refusée.
+
+```bash
+stackkit fleet admit-member [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--candidate-spec` | string | — | StackSpec candidat de relocalisation qui déplace des applications vers ce membre |
+| `--capability` | string | — | Nœud géré : capacité Homelab receive pour ce candidat de relocalisation exact |
+| `--inventory` | string | — | Inventory déclarant les deux canaux d’exécution (sinon un fichier d’inventaire conventionnel est sélectionné) |
+| `--node` | string | — | ID de nœud membre issu du StackSpec (un worker ou edge activé sur un Site Cloud) |
+| `--output` | string | — | Sortie d’admission confinée à l’espace de travail (par défaut .stackkit/fleet/member-admissions/&lt;node&gt;.json) |
+| `--valid-for` | duration | `24h0m0s` | Fenêtre de jonction de l’admission (24 h au maximum) |
+
+**Exemples**
+
+```bash
+# On the Foundation Node, admit the Cloud edge declared in the plan
+stackkit fleet admit-member --node cloud-edge
+
+# Admit the member under a candidate from backup relocate-candidate
+stackkit fleet admit-member --node cloud-edge --candidate-spec relocated.yaml
+```
+
+## stackkit fleet authorize-member-removal
+
+Signe par le propriétaire le retrait d’une application d’un membre Cloud.
+
+Signe, sur le nœud de fondation, l’approbation de Home pour retirer une application d’un membre Cloud.
+
+Le membre ne détient aucune clé du propriétaire. Cet octroi nomme le membre, l’application, le plan sous lequel Home a admis le membre en dernier et si ses données sont conservées ou supprimées ; il est valable 15 minutes. Le membre exécute « stackkit remove `--workload` &lt;ref&gt; `--home-authorization` &lt;grant&gt; » et vérifie l’octroi par rapport à la clé Home épinglée à l’adhésion fleet. Un membre dont Home a mis fin à l’accès peut encore retirer ses applications et, en dernier, son cœur (cloud-core). Un nœud que Home n’a jamais admis est refusé avec member_removal_not_admitted.
+
+```bash
+stackkit fleet authorize-member-removal [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--delete-data` | bool | — | Approuve la suppression des volumes de données de l’application (par défaut ils sont conservés) |
+| `--node` | string | — | ID du nœud membre sur lequel s’exécute l’application |
+| `--output` | string | — | Sortie d’octroi confinée à l’espace de travail (par défaut .stackkit/fleet/member-removals/&lt;node&gt;-&lt;workload&gt;.json) |
+| `--workload` | string | — | Référence exacte du workload de l’application à retirer |
+
+**Exemples**
+
+```bash
+# On the Foundation Node; relay member-removal.json to the Cloud host
+stackkit fleet authorize-member-removal --node cloud-edge --workload wiki --output member-removal.json
+```
+
+## stackkit fleet certify-member-key
+
+Certifie par le propriétaire la clé de preuve d’un membre joint pour son propre tuple.
+
+Certifie la clé de preuve de membre qu’un membre joint a générée à l’adhésion.
+
+Le certificat permet au membre de signer les preuves Apply et Verify pour son propre tuple Site/nœud/canal d’exécution et rien d’autre : aucune inscription, signature d’identité, émission d’identifiants, ControlAuthority ni autorité de propriétaire. Le nœud de fondation enregistre chaque certificat qu’il émet et laisse ensuite les cibles d’exécution locales de ce membre au membre.
+
+La première clé certifiée d’un nœud membre est épinglée (pinned-first-contact) ; la même clé est certifiée de nouveau pour un nouveau plan, toute autre clé est refusée avec member_key_pinned. Après revoke-member-key, une nouvelle clé n’est certifiée que lorsque le propriétaire approuve « Remplacer la clé de &lt;node&gt; » avec une passkey dans le Hub (pinned-owner-confirmed) ; une clé révoquée est refusée avec member_revoked.
+
+```bash
+stackkit fleet certify-member-key <request-file> [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--candidate-spec` | string | — | Candidat de relocalisation sous lequel ce membre a été admis avec admit-member `--candidate-spec`, pendant que Home exécute encore le StackSpec actuel |
+| `--inventory` | string | — | Inventory déclarant les deux canaux d’exécution (sinon un fichier d’inventaire conventionnel est sélectionné) |
+| `--output` | string | — | Sortie de certificat supplémentaire confinée à l’espace de travail à relayer au membre |
+| `--valid-for` | duration | `720h0m0s` | Validité du certificat (2160 h au maximum) |
+
+**Exemples**
+
+```bash
+# On the Foundation Node, with the request file the member relayed
+stackkit fleet certify-member-key member-evidence-key-request.json --output member-evidence-key.json
+```
+
+## stackkit fleet import-member-key
+
+Importe le certificat du propriétaire Home pour la clé de preuve de ce membre.
+
+```bash
+stackkit fleet import-member-key <certificate-file> [flags]
+```
+
+**Exemples**
+
+```bash
+# On the Cloud host, with the certificate the Foundation Node returned
+stackkit fleet import-member-key member-evidence-key.json
+```
+
+## stackkit fleet join
+
+Joint cet hôte comme membre en vérification seule nommé par une admission.
+
+```bash
+stackkit fleet join <admission-file> [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--home-key-id` | string | — | ID de clé du propriétaire Home issu d’admit-member, comparé hors bande |
+
+**Exemples**
+
+```bash
+# On the Cloud host, in an empty deployment directory
+stackkit fleet join member-admission.json --home-key-id <homeKeyId>
+```
+
+## stackkit fleet revoke-member-key
+
+Révoque la clé de preuve d’un membre Cloud sur le nœud de fondation.
+
+Met fin à la confiance du nœud de fondation dans la clé de preuve d’un nœud membre.
+
+L’épinglage de clé passe à revoked, le lien inter-sites du membre est fermé aussitôt (son ensemble de pairs est vidé et son bail effacé) et son entrée de serveur joint est supprimée, de sorte que Home refuse ensuite cette clé pour la certification, ses lectures d’état d’identité et le lien. Une clé révoquée n’est plus jamais approuvée ; une nouvelle clé exige la passkey du propriétaire lors de sa certification. Le membre reste l’exécuteur de ses propres cibles d’exécution. Lorsque le lien ne peut pas être fermé, la clé reste révoquée et la commande échoue ; l’exécuter de nouveau ferme le lien, termine une révocation interrompue et rapporte already-revoked.
+
+L’épinglage et le registre des serveurs joints sont des fichiers locaux à Home : restaurer le nœud de fondation depuis une sauvegarde prise avant une révocation ramène la clé révoquée, de sorte que exécutez de nouveau revoke-member-key après une telle restauration.
+
+```bash
+stackkit fleet revoke-member-key [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--node` | string | — | ID du nœud membre dont l’épinglage de clé est révoqué |
+
+**Exemples**
+
+```bash
+# On the Foundation Node
+stackkit fleet revoke-member-key --node cloud-edge
+```
+
+## stackkit fleet sign-member-recipient
+
+Contresigne la clé destinataire d’un membre Cloud sur Home.
+
+Contresigne la déclaration de destinataire du serveur Cloud d’un Modern Homelab.
+
+Le serveur Cloud ne détient aucune clé du propriétaire. Il imprime une déclaration de sa clé destinataire signée par sa propre clé de membre (« stackkit backup target recipient » sur le serveur Cloud). Sur Home, cette commande vérifie cette déclaration par rapport à la clé de membre que Home a épinglée et certifiée pour ce serveur, et uniquement lorsque la personne a confirmé le serveur Cloud à domicile (état d’épinglage pinned-owner-confirmed). Elle imprime ensuite la déclaration ordinaire de destinataire d’hôte pour ce serveur, signée par la clé du propriétaire de Home, à laquelle une autorité de livraison scelle le stockage hors site. Aucun secret ne transite par Home.
+
+Refus : member_not_confirmed (pas encore confirmé à domicile), member_revoked, member_key_pinned, member_recipient_other_node, member_recipient_invalid.
+
+```bash
+stackkit fleet sign-member-recipient <statement-file|-> [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--challenge` | string | — | Défi de l’autorité de livraison auquel la déclaration du membre répond |
+
+**Exemples**
+
+```bash
+# On Home, with the statement the Cloud server printed
+stackkit fleet sign-member-recipient cloud-recipient.json --challenge "$CHALLENGE"
+```
+
+## stackkit fleet update-plan
+
+Déplace ce membre joint vers une admission plus récente de son propre tuple.
+
+Remplace le plan de ce membre par une admission plus récente signée par le propriétaire.
+
+L’admission doit être signée par la clé Home épinglée, se trouver dans sa fenêtre de jonction, nommer la même instance StackInstance, le même membre et le même tuple d’autorité et le même format d’Inventory, et être émise après l’admission que ce membre détient. Le membre recompile le plan admis, remplace le StackSpec (compare-and-swap sur l’admission détenue), l’Inventory puis sa garde en dernier, et écrit une nouvelle demande de clé de preuve de membre que le nœud de fondation doit certifier.
+
+```bash
+stackkit fleet update-plan <admission-file> [flags]
+```
+
+**Exemples**
+
+```bash
+# On the Foundation Node: stackkit fleet admit-member --node cloud-edge On the Cloud host, with the new admission
+stackkit fleet update-plan member-admission.json
+```
+
+

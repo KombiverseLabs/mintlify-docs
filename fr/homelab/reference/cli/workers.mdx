@@ -1,0 +1,279 @@
+---
+title: "homelab api workers"
+description: "Référence générée pour les commandes homelab api workers"
+sidebarTitle: "workers"
+release: "v0.64.2"
+---
+<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+
+## homelab api workers approve
+
+Approuve un worker en attente.
+
+```bash
+homelab api workers approve <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/approve` |
+| Modifie l’état | Oui |
+| Outil MCP | `approve_worker` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+
+## homelab api workers identity upgrade approve
+
+Approuve la clé proposée par un serveur hérité.
+
+Lie la clé en attente nommée par `key_thumbprint`, ce qui rend le worker lié à une clé (les requêtes en Bearer seul sont ensuite refusées). Nécessite le propriétaire et une connexion multifacteur récente (300 secondes au plus). Le sujet et l’heure d’approbation sont enregistrés avec l’identité et journalisés. 409 `identity_upgrade_not_pending` lorsqu’aucune clé en attente non expirée ne porte cette empreinte.
+
+```bash
+homelab api workers identity upgrade approve <id> [flags]
+```
+
+<Warning>Confirmation requise : cette opération décide quelle clé peut commander le serveur ; approuvez uniquement une clé dont l’empreinte est journalisée par Guard sur le serveur. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/identity/upgrade/approve` |
+| Modifie l’état | Oui |
+| Outil MCP | `approve_worker_identity_upgrade` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+| `--key-thumbprint` | string | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api workers identity upgrade reject
+
+Écarte la clé proposée par un serveur hérité.
+
+Réinitialisation du propriétaire lorsque la clé en attente n’appartient pas au serveur : la proposition est écartée et doit être refaite. La rotation de l’identifiant du serveur met fin à l’accès du détenteur au point de terminaison de liaison.
+
+```bash
+homelab api workers identity upgrade reject <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/identity/upgrade/reject` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+
+## homelab api workers identity upgrade-status
+
+Indique si un serveur a encore besoin que sa clé d’identité soit approuvée.
+
+Pour le propriétaire du worker. `identity_binding=legacy_bearer` avec `code=guard_identity_upgrade_required` signifie que le serveur s’authentifie avec son identifiant Bearer seul et est en observation seule ; `pending` porte l’empreinte de la clé proposée par le serveur, que le propriétaire compare à l’empreinte journalisée par Guard sur le serveur. Un worker d’un autre tenant ou propriétaire donne 404.
+
+```bash
+homelab api workers identity upgrade-status <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/identity/upgrade` |
+| Modifie l’état | Non |
+| Outil MCP | `get_worker_identity_upgrade` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+
+## homelab api workers identity upgrades
+
+Liste les serveurs du propriétaire qui attendent l’approbation d’une clé d’identité.
+
+Pour le propriétaire. Chaque entrée est un de ses serveurs qui a proposé une clé et est en observation seule jusqu’à ce que cette clé exacte soit approuvée avec `approveWorkerIdentityUpgrade` (connexion multifacteur récente requise). Les entrées portent le nom d’hôte et l’empreinte de clé à comparer à celle journalisée par Guard sur le serveur. Le listage n’accorde rien.
+
+```bash
+homelab api workers identity upgrades [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/identity-upgrades` |
+| Modifie l’état | Non |
+| Outil MCP | `list_worker_identity_upgrades` |
+
+## homelab api workers list
+
+Liste les workers enregistrés (filtrés par propriétaire).
+
+```bash
+homelab api workers list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers` |
+| Modifie l’état | Non |
+| Outil MCP | `list_workers` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--page` | integer | Numéro de page (par défaut 1). |
+| `--per-page` | integer | Nombre d’éléments par page (par défaut 20, maximum 100). |
+
+## homelab api workers outcomes list
+
+Liste les issues d’opération non résolues d’un kombify Guard.
+
+Liste les opérations d’un worker possédé dont l’issue est inconnue : le kombify Guard a enregistré que l’effet a pu ou non se produire et aucune observation ne l’a tranché. Chacune verrouille les modifications ultérieures sur le serveur. `state` vaut `reconciling` tant que Guard essaie encore de trancher et `needs_operator` une fois que l’issue reste non résolue au-delà du temps configuré (`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`, 30 minutes par défaut). Le temps ne change que l’affichage de l’issue ; il ne libère jamais le verrou. Un worker d’un autre tenant ou propriétaire donne 404.
+
+```bash
+homelab api workers outcomes list <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/outcomes` |
+| Modifie l’état | Non |
+| Outil MCP | `list_guard_unresolved_outcomes` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+
+## homelab api workers outcomes resolve
+
+Libère l’issue d’une opération kombify Guard non résolue.
+
+Valide une révision de résolution opérateur en ajout seul pour une opération dont l’issue est inconnue et libère le verrou du worker. `disposition` vaut `verified_applied` (l’effet est en place), `verified_not_applied` (rien ne s’est produit) ou `accept_unknown` (libération sans issue vérifiée) ; `note` enregistre ce qui a été vérifié. L’acteur est le sujet authentifié et est enregistré avec la révision ; un Guard ne peut pas valider ces dispositions. La session propre de la personne exige une connexion multifacteur récente (300 secondes au plus) ; un agent agissant pour la personne n’en a pas besoin. `expected_revision` doit être la révision renvoyée par la liste, sinon 409 `outcome_revision_stale`. Le corps est décodé strictement : clés exactes, aucun champ inconnu.
+
+```bash
+homelab api workers outcomes resolve <id> <command-id> [flags]
+```
+
+<Warning>Confirmation requise : cette opération libère le verrou d’une opération dont l’issue n’a jamais été tranchée, de sorte que des modifications conflictuelles peuvent s’exécuter sur le serveur. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/outcomes/{command_id}/resolve` |
+| Modifie l’état | Oui |
+| Outil MCP | `resolve_guard_unresolved_outcome` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+| `<command-id>` | string | **Obligatoire.** |
+| `--disposition` | string | **Obligatoire.** L’un de `verified_applied`, `verified_not_applied`, `accept_unknown`. |
+| `--expected-revision` | integer | **Obligatoire.** |
+| `--note` | string | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api workers security-updates set
+
+Définit l’autorisation de mises à jour de sécurité d’un serveur.
+
+Stocke le niveau de substitution du serveur pour le propriétaire du worker et enregistre le changement avec son acteur dans le journal d’audit ; `inherit` retire la substitution afin que le serveur suive la valeur par défaut du tenant. Réversible. Stocker un niveau ne lance aucune action sur le serveur.
+
+```bash
+homelab api workers security-updates set <id> <tier> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/workers/{id}/security-update-policy` |
+| Modifie l’état | Oui |
+| Outil MCP | `set_server_security_update_policy` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+| `<tier>` | string | **Obligatoire.** L’un de `off`, `advisory_only`, `automatic_checked_fixes`, `inherit`. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api workers security-updates show
+
+Lit l’autorisation de mises à jour de sécurité d’un serveur.
+
+Pour le propriétaire du worker : la valeur par défaut du tenant, la substitution du serveur, le niveau effectif et le verdict du garde d’action distante pour ce serveur (un serveur sans preuve récente vaut `unknown` et est refusé avec `node_unknown`). Les niveaux : `off` (par défaut ; c’est aussi le sens d’une politique absente ou illisible : kombify n’effectue aucune action de mise à jour de sécurité pour le compte du client), `advisory_only` (le correctif vérifié est proposé en un clic) et `automatic_checked_fixes` (correctifs vérifiés dans la fenêtre de maintenance, §4.5 Automatic). `opt_out_cvss7` et `break_glass` sont modélisés mais pas proposés et ne peuvent pas être stockés. La politique est étagée : stocker un niveau ne lance rien, et le garde d’action distante refuse chaque niveau jusqu’à ce que son texte de Conditions dispose d’une approbation juridique enregistrée (`remote_action`). Les avis sont affichés et notifiés dans chaque niveau.
+
+```bash
+homelab api workers security-updates show <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/security-update-policy` |
+| Modifie l’état | Non |
+| Outil MCP | `get_server_security_update_policy` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+
+## homelab api workers tenant-handoff confirm
+
+Confirme la transmission des preuves de commande d’un serveur retiré.
+
+Le propriétaire, en tant que dépositaire d’un serveur détaché ou retiré, confirme que les preuves de commande détenues par son Guard (entrées de journal, issues et état d’identité) peuvent quitter le serveur via `export` (une archive que l’opérateur retire du serveur) ou `quarantine` (un répertoire réservé à root hors de l’état de Guard). La réponse affiche un `confirmation` à usage unique exactement une fois, valable 72 heures. Il est lié à la clé d’hôte utilisée par le worker. L’opérateur le transmet à `homelab agent handoff `--server` --confirmation-file`, qui fait vérifier ce reçu par le plan de contrôle pour la clé de ce serveur, puis déplace et supprime de façon sécurisée les preuves et enregistre un reçu. L’appairage d’un serveur dont la clé d’hôte a servi un autre tenant, ou qui déclare les preuves d’un autre tenant, est refusé (409 `tenant_handoff_required`) jusqu’à ce qu’un reçu de ce tenant soit consommé. Un reçu est consommé une fois, par l’appairage qui prouve la clé confirmée, avant son expiration ; seul cet appairage peut le répéter dans les 15 minutes (409 `tenant_handoff_invalid` sinon). Nécessite le propriétaire et une connexion multifacteur récente (300 secondes au plus). 409 `tenant_handoff_worker_active` tant que le worker n’est pas révoqué ou rejeté, 409 `tenant_handoff_unbindable` pour un worker qui n’a jamais lié de clé d’hôte. Un worker d’un autre tenant ou propriétaire donne 404.
+
+```bash
+homelab api workers tenant-handoff confirm <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/tenant-handoff` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+| `--disposition` | string | **Obligatoire.** L’un de `export`, `quarantine`. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api workers updates set
+
+Définit le réglage de mise à jour d’un serveur.
+
+Stocke le réglage de mise à jour du serveur (`ask`, `automatic` ou `with_stackkits_releases`) pour le propriétaire du worker et enregistre le changement avec son acteur dans le journal d’audit. Un `application_window` non nul n’est accepté qu’avec `automatic`. La requête remplace le réglage ; omettre la fenêtre ou fournir null l’efface. Les versions StackKits conservent leur comportement existant. Réversible.
+
+```bash
+homelab api workers updates set <id> <behavior> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/workers/{id}/stackkits-update/behavior` |
+| Modifie l’état | Oui |
+| Outil MCP | `set_server_update_setting` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+| `<behavior>` | string | **Obligatoire.** L’un de `ask`, `automatic`, `with_stackkits_releases`. |
+| `--application-window` | string | — |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api workers updates show
+
+Lit le réglage de mise à jour d’un serveur et la version StackKits en attente.
+
+Pour le propriétaire du worker. `behavior` est l’unique réglage de mise à jour du serveur pour sa version StackKits et les applications qu’elle gère (D-2026-11-12-06) : `ask` (par défaut ; les versions d’application vérifiées sont proposées en un clic), `automatic` (les versions StackKits démarrent sans clic ; les versions d’application vérifiées s’appliquent dans la fenêtre de maintenance une fois cette action disponible) ou `with_stackkits_releases` (les applications changent uniquement avec une version StackKits). Les correctifs de sécurité sont proposés dans chaque réglage. Les faits par application se trouvent sur le service `version`. Une fenêtre d’application configurée s’applique aux mises à jour individuelles vérifiées d’applications. L’exécution automatique des applications reste inactive jusqu’à ce que la qualification du nœud soit terminée.
+
+```bash
+homelab api workers updates show <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/stackkits-update` |
+| Modifie l’état | Non |
+| Outil MCP | `get_server_update_setting` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<id>` | string | **Obligatoire.** ID de ressource. |
+

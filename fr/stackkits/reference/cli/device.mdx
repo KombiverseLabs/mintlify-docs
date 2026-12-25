@@ -1,0 +1,131 @@
+---
+title: "stackkit device"
+description: "Amorçage d’inscription, appareils, avis et révocation à l’autorité (console locale du propriétaire). Référence de la commande stackkit device : utilisation et options."
+sidebarTitle: "device"
+---
+Amorçage d’inscription, appareils, avis et révocation à l’autorité (console locale du propriétaire).
+
+Chaque personne inscrit ses propres appareils : le client d’appareil les connecte avec leur passkey et inscrit sa propre clé, automatiquement à domicile via l’écouteur d’inscription LAN et confirmé à distance par leur appareil inscrit ou le propriétaire. Ces commandes sont la console du propriétaire à l’autorité : afficher l’amorçage d’inscription, lier la confiance Home, lister les appareils et les avis, annuler une inscription et révoquer tout appareil.
+
+```bash
+stackkit device [flags]
+```
+
+Sous-commandes : [`stackkit device bootstrap`](#stackkit-device-bootstrap), [`stackkit device list`](#stackkit-device-list), [`stackkit device notices`](#stackkit-device-notices), [`stackkit device overlay`](#stackkit-device-overlay), [`stackkit device revoke`](#stackkit-device-revoke), [`stackkit device signer`](#stackkit-device-signer), [`stackkit device trust`](#stackkit-device-trust), [`stackkit device undo`](#stackkit-device-undo)
+
+## stackkit device bootstrap
+
+Imprime l’amorçage d’inscription LAN qu’un client d’appareil scanne (URL de l’écouteur, nom TLS, empreinte racine).
+
+Imprime où se trouve l’écouteur d’inscription LAN, quel nom de serveur porte son certificat et l’empreinte racine step-ca qu’un appareil épingle, en JSON et sous forme d’URI stackkit-enroll, ainsi que l’adresse d’inscription Companion : l’origine du Hub avec l’empreinte de clé du propriétaire (#okf=), qu’une personne saisit dans Companion afin qu’il fasse confiance à l’écouteur signé par le propriétaire et à la racine même lorsque le Hub est atteint via une edge. Ne contient aucun secret : un appareil ne s’inscrit qu’avec la connexion par passkey de sa propre personne.
+
+```bash
+stackkit device bootstrap [flags]
+```
+
+## stackkit device list
+
+Liste chaque appareil de chaque compte Homelab : inscrit, en attente et révoqué.
+
+```bash
+stackkit device list [flags]
+```
+
+## stackkit device notices
+
+Liste les avis d’inscription : inscriptions à domicile avec leur annulation de 24 heures et inscriptions à distance en attente.
+
+```bash
+stackkit device notices [flags]
+```
+
+## stackkit device overlay
+
+Joint les appareils inscrits au module complémentaire VPN WireGuard optionnel.
+
+Le module complémentaire VPN n’est jamais la valeur par défaut : le propriétaire l’active en plus des chemins d’accès standard, et chaque requête qui le traverse porte encore la connexion et la preuve d’appareil exigées par sa route. Le nœud génère sa clé privée WireGuard dans la garde locale ; elle n’est jamais imprimée ni rendue. Chaque appareil génère sa propre paire de clés et n’enregistre que sa clé publique. Les appareils révoqués ou expirés disparaissent de la configuration rendue de l’interface. Aucun compte kombify n’est impliqué.
+
+```bash
+stackkit device overlay [flags]
+```
+
+Sous-commandes : [`stackkit device overlay bind`](#stackkit-device-overlay-bind), [`stackkit device overlay render`](#stackkit-device-overlay-render), [`stackkit device overlay up`](#stackkit-device-overlay-up)
+
+### stackkit device overlay bind
+
+Enregistre la clé publique WireGuard d’un appareil inscrit et attribue son adresse de superposition.
+
+```bash
+stackkit device overlay bind <device-id> [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--public-key` | string | — | **Obligatoire.** la clé publique WireGuard base64 de l’appareil (générée sur l’appareil) |
+
+### stackkit device overlay render
+
+Rend la configuration wg-quick du nœud (clés publiques uniquement ; la clé privée est chargée depuis la garde).
+
+```bash
+stackkit device overlay render [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--out` | string | — | écrit la configuration dans ce fichier au lieu de stdout |
+
+### stackkit device overlay up
+
+Crée ou resynchronise l’interface de superposition WireGuard du nœud et l’active au démarrage (exige root).
+
+Installe la configuration rendue sous /etc/wireguard/wg-stackkit.conf, démarre et active wg-quick@wg-stackkit afin que l’interface revienne après un redémarrage, ou resynchronise sur place les pairs d’une interface en cours d’exécution. Échoue de façon fermée lorsque le module du noyau, wireguard-tools ou systemd manquent. Sûr à répéter.
+
+```bash
+stackkit device overlay up [flags]
+```
+
+## stackkit device revoke
+
+Révoque définitivement toute clé d’appareil et tout ce qu’elle détient.
+
+Révoque une clé d’appareil en tant que propriétaire : ses renouvellements cessent aussitôt, les vérificateurs refusent ses identifiants dans le rafraîchissement de révocation, son pair du module VPN est retiré (et une superposition en cours est resynchronisée) et la sortie liste chaque artefact du registre de révocation. La clé ne peut plus jamais s’inscrire.
+
+```bash
+stackkit device revoke <device-id> [flags]
+```
+
+## stackkit device signer
+
+Exécute le signataire d’identité côté hôte de l’autorité pour le cœur Basement (Apply l’installe comme service systemd).
+
+L’espace de travail identité du cœur Basement ne détient que la garde de vérification. Ce processus garde la garde du propriétaire, la racine step-ca et la clé d’administration Pocket ID sur l’hôte : il maintient à jour la confiance Home signée par le propriétaire, l’enregistrement public de l’autorité, les groupes du foyer et les avis de récupération, et répond au cœur via un socket Unix que seul le compte du serveur cœur peut utiliser : un certificat pour les noms propres de l’écouteur d’inscription LAN, et les routes de récupération des appareils du propriétaire. stackkit apply l’installe et le démarre comme stackkit-identity-signer.service.
+
+```bash
+stackkit device signer [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--peer-uid` | int | `-1` | Le seul compte autre que root qui peut appeler le signataire (par défaut : l’uid du stackkit-server du cœur) |
+| `--socket` | string | — | Chemin du socket Unix (par défaut : .stackkit/identity-signer/signer.sock dans l’espace de travail) |
+
+## stackkit device trust
+
+Lie la confiance Home signée par le propriétaire au PocketID actif et enregistre le client de connexion des appareils.
+
+Enregistre le client PocketID stackkit-home-device à la première utilisation (un client PKCE public pour les groupes Homelab qui exige une passkey à chaque connexion), lit l’émetteur actif, les clés de signature et le sujet du propriétaire, et les lie comme confiance Home signée par le propriétaire pour 24 heures, en gardant révoqué chaque compte révoqué ou supprimé. L’écouteur d’inscription LAN l’actualise toutes les heures ; exécutez-le une fois après la configuration ou pour le réparer.
+
+```bash
+stackkit device trust [flags]
+```
+
+## stackkit device undo
+
+Annule une inscription à domicile dans les 24 heures, ou refuse une inscription en attente, en révoquant son appareil.
+
+```bash
+stackkit device undo <notice-id> [flags]
+```
+
+

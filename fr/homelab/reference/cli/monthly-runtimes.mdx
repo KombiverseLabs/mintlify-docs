@@ -1,0 +1,336 @@
+---
+title: "homelab api monthly-runtimes"
+description: "Référence générée pour les commandes homelab api monthly-runtimes"
+sidebarTitle: "monthly-runtimes"
+release: "v0.64.2"
+---
+<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+
+## homelab api monthly-runtimes cleanup-readback
+
+Lit les faits caviardés d’état de nettoyage d’une exécution gérée.
+
+Renvoie les faits d’état, limités au tenant et au propriétaire, pour la génération exacte actuelle de la ressource de contrôle fournisseur du bail. Ce point de terminaison en lecture seule n’appelle jamais de fournisseur ni d’agent d’exécution et ne renvoie jamais de handles de ressources fournisseur, de commandes, de documents de preuve ni d’identifiants. Une opération terminale ne s’exécute plus, mais ne prouve pas à elle seule un nettoyage réussi : l’absence chez le fournisseur exige absence_evidence_ref, et la libération de capacité exige capacity_released.
+
+```bash
+homelab api monthly-runtimes cleanup-readback <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monthly-runtimes/{lease_id}/cleanup-readback` |
+| Modifie l’état | Non |
+| Outil MCP | `get_monthly_runtime_cleanup_readback` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+
+## homelab api monthly-runtimes creation-pause
+
+Indique si la création de nouveaux serveurs gérés est suspendue.
+
+Renvoie la protection de création du compte connecté pour un fournisseur géré et une région : ready, paused après des échecs fournisseur qualifiants répétés (avec le nombre d’échecs, la classe du dernier échec et l’heure de reprise de la création), ou held tant qu’une création est en cours ou en cours de réconciliation. Seule la création est retenue ; la lecture, l’arrêt et la suppression des serveurs existants restent disponibles.
+
+```bash
+homelab api monthly-runtimes creation-pause [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/runtime/creation-pauses` |
+| Modifie l’état | Non |
+| Outil MCP | `get_managed_creation_pause` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--provider-id` | string | **Obligatoire.** |
+| `--region` | string | Placement demandé, une région parmi `provider_regions` des `locations` de l’offre ; omis pour celle par défaut. |
+| `--offering-id` | string | Offre d’exécution gérée optionnelle vérifiée par rapport à la marge disponible du fournisseur en direct. |
+
+## homelab api monthly-runtimes decommission
+
+Décommissionne le bail d’exécution mensuel.
+
+```bash
+homelab api monthly-runtimes decommission <lease-id> [flags]
+```
+
+<Warning>Confirmation requise : cette opération décommissionne l’exécution mensuelle et dissout ses ressources fournisseur. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/decommission` |
+| Modifie l’état | Oui |
+| Outil MCP | `decommission_monthly_runtime` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+| `--force-query` | boolean | Demande une réconciliation fournisseur exacte liée à la génération lorsque l’exécution est injoignable. Force n’est accepté que lorsque le plan de contrôle peut prouver une garde durable tolérante au redémarrage et fermée HA avant d’annuler le bail. Accepté aussi sous forme de corps JSON &#123;"force": true&#125;. Une requête vide vaut false par défaut. Valeur par défaut : `false`. |
+| `--expected-resource-generation-digest` | string | Revendication de concurrence optimiste optionnelle. Le démontage fournisseur est refusé avec 409 sauf si ce condensé identifie encore la génération de ressource actuelle du bail. |
+| `--force` | boolean | Valeur par défaut : `false`. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api monthly-runtimes export
+
+Demande le bundle d’export Managed-vers-auto-hébergé pendant la fenêtre d’export.
+
+Limité au propriétaire, uniquement pendant que la fenêtre d’export est ouverte. Journalise la demande et enregistre sa première heure sur la retenue de facturation du serveur, puis renvoie le manifeste du bundle : la spécification de pile (lue via la route d’export de pile), le disque du serveur arrêté conservé chez le fournisseur et les instantanés de sauvegarde dans le stockage objet géré de la pile, chacun conservé jusqu’à export_window_ends_at. Les octets du bundle sont livrés depuis le stockage objet, jamais par cette API : la réponse porte une page bornée de liens GET présignés de courte durée (15 minutes) vers le stockage objet pour les sauvegardes de la pile, émis avec le jeton de stockage propre à la pile. Paginez avec continuation_token jusqu’à ce que backup_truncated vaille false. Répéter la demande conserve la première heure de demande et émet de nouveaux liens.
+
+```bash
+homelab api monthly-runtimes export <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/export` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+| `--continuation-token` | string | Curseur opaque issu de backup_next_continuation_token de la page précédente. |
+| `--max-keys` | integer | Liens par page ; 0 ou absent vaut 100. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api monthly-runtimes export-window
+
+Lit la fenêtre d’export d’une exécution gérée suspendue ou terminée.
+
+Limité au propriétaire. Lorsque l’abonnement derrière un serveur géré se termine ou que son paiement est contesté, le serveur est arrêté sur place et la fenêtre d’export de 30 jours de l’article 17.2 s’ouvre (état open, closed après export_window_ends_at). Un serveur sans une telle retenue rapporte l’état none. N’exige aucune habilitation d’exécution gérée, qu’un compte suspendu a perdue. Ne renvoie jamais d’octets d’archive ; les composants nomment où chaque partie du bundle d’export est conservée.
+
+```bash
+homelab api monthly-runtimes export-window <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monthly-runtimes/{lease_id}/export-window` |
+| Modifie l’état | Non |
+| Outil MCP | `get_monthly_runtime_export_window` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+
+## homelab api monthly-runtimes get
+
+Récupère l’état de l’exécution mensuelle.
+
+```bash
+homelab api monthly-runtimes get <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monthly-runtimes/{lease_id}` |
+| Modifie l’état | Non |
+| Outil MCP | `get_monthly_runtime_status` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+
+## homelab api monthly-runtimes offerings
+
+Liste les offres d’exécution mensuelle.
+
+Renvoie les offres d’abonnement avec le forfait que chaque fournisseur approvisionne et l’ordre par défaut des fournisseurs. Premium et Large nécessitent All You Need. Chaque fournisseur propose chaque offre. `locations` nomme chaque lieu où le compte peut commander un serveur, le lieu par défaut en premier ; la taille et son prix sont identiques partout. Un compte soumis à la résidence des données UE obtient uniquement les lieux situés dans l’UE. La possibilité de prendre un serveur maintenant dans un lieu s’exprime par `GET /api/v1/runtime/creation-pauses` avec le fournisseur et sa région à cet endroit.
+
+```bash
+homelab api monthly-runtimes offerings [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monthly-runtimes/offerings` |
+| Modifie l’état | Non |
+| Outil MCP | `list_monthly_runtime_offerings` |
+
+## homelab api monthly-runtimes operations
+
+Liste l’historique des opérations d’exécution mensuelle.
+
+```bash
+homelab api monthly-runtimes operations <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monthly-runtimes/{lease_id}/operations` |
+| Modifie l’état | Non |
+| Outil MCP | `list_monthly_runtime_operations` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+| `--limit` | integer | Nombre maximal d’événements d’opération à renvoyer. Valeur par défaut : `50`. |
+
+## homelab api monthly-runtimes reconnect
+
+Récupère la session Guard d’une exécution gérée.
+
+Sonde l’agrégat canonique ; lorsqu’il ne peut prouver une connexion Guard, redémarre Guard sur le canal d’exécution épinglé pour un propriétaire habilité d’un serveur en cours d’exécution et ré-observe la connexion dans une fenêtre bornée, puis fait converger l’inscription vers enrolled. Une exécution arrêtée est refusée (managed_runtime_stopped). Aucune ressource fournisseur n’est touchée.
+
+```bash
+homelab api monthly-runtimes reconnect <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/reconnect` |
+| Modifie l’état | Oui |
+| Outil MCP | `reconnect_monthly_runtime` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+
+## homelab api monthly-runtimes recreate
+
+Recrée une génération de serveur géré entièrement libérée.
+
+Approvisionne explicitement la génération N+1 pour le même emplacement d’exécution neutre vis-à-vis du fournisseur après que la génération N dispose d’un état de bail et de serveur canonique terminal, d’un état d’opération fournisseur terminal, de preuves opaques d’absence natives du fournisseur et d’une libération exacte de capacité. L’intention immuable de fournisseur, région, offre, rôle, StackKit et service est récupérée depuis l’ancien bail limité au propriétaire ; les clients ne peuvent la remplacer. Le point de terminaison délègue à la même autorité d’expansion d’exécution gérée que Add Node, de sorte que l’inscription, les preuves Guard, les points de terminaison et le déploiement StackKit passent par le flux Creation complet. Un Idempotency-Key standard est obligatoire et rejoue en toute sécurité la génération acceptée.
+
+```bash
+homelab api monthly-runtimes recreate <lease-id> [flags]
+```
+
+<Warning>Confirmation requise : cette opération remplace le serveur fournisseur de l’exécution par un nouveau serveur approvisionné et est facturée. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/recreate` |
+| Modifie l’état | Oui |
+| Outil MCP | `recreate_monthly_runtime` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+| `--confirmed` | boolean | **Obligatoire.** Reconnaissance explicite que Recreate approvisionne et facture une nouvelle génération de serveur géré. L’un de `true`. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api monthly-runtimes resolve-custody
+
+Archive un enregistrement de garde hérité ou non lié après le nettoyage fournisseur.
+
+Retire un bail hérité ou non lié non exécutable du tableau de bord actif uniquement après que le propriétaire a confirmé que sa ressource fournisseur était déjà supprimée. Cette opération ne contacte ni ne supprime jamais de ressource fournisseur et est rejetée pour les générations contrôlées par un fournisseur Homelab.
+
+```bash
+homelab api monthly-runtimes resolve-custody <lease-id> [flags]
+```
+
+<Warning>Confirmation requise : cette opération enregistre que les ressources fournisseur ont été nettoyées et libère la garde du bail. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/resolve-custody` |
+| Modifie l’état | Oui |
+| Outil MCP | `resolve_monthly_runtime_custody` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+| `--provider-cleanup-confirmed` | boolean | **Obligatoire.** L’un de `true`. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api monthly-runtimes ssh disable
+
+Désactive l’accès SSH du propriétaire pour cette génération.
+
+Retire du nœud toutes les clés autorisées par le propriétaire tout en conservant la clé du canal d’exécution de Kombify, et enregistre l’habilitation désactivée afin que les nouvelles clés du propriétaire soient refusées jusqu’à ce que SSH soit réactivé.
+
+```bash
+homelab api monthly-runtimes ssh disable <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/disable-ssh` |
+| Modifie l’état | Oui |
+| Outil MCP | `disable_monthly_runtime_ssh` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+
+## homelab api monthly-runtimes ssh enable
+
+Active l’accès SSH du propriétaire pour cette génération.
+
+Réactive l’habilitation SSH du propriétaire liée à la génération sur le canal d’exécution épinglé et réinstalle les clés que le propriétaire a autorisées pour cette génération. Les nouvelles clés ne sont autorisées que par la route d’accès au serveur réauthentifiée.
+
+```bash
+homelab api monthly-runtimes ssh enable <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/enable-ssh` |
+| Modifie l’état | Oui |
+| Outil MCP | `enable_monthly_runtime_ssh` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+
+## homelab api monthly-runtimes ssh get
+
+Récupère les informations de connexion SSH pour un bail d’exécution mensuel.
+
+```bash
+homelab api monthly-runtimes ssh get <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monthly-runtimes/{lease_id}/ssh` |
+| Modifie l’état | Non |
+| Outil MCP | `get_monthly_runtime_ssh_info` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+
+## homelab api monthly-runtimes start
+
+Démarre un serveur géré arrêté de la même génération.
+
+Admet une réconciliation de contrôle fournisseur liée à la génération vers l’état running. La mise sous tension fournisseur s’exécute une fois sous une revendication au plus une fois ; une requête répétée pendant la convergence rejoue la même opération. Nécessite l’habilitation d’exécution gérée avant tout appel fournisseur.
+
+```bash
+homelab api monthly-runtimes start <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/start` |
+| Modifie l’état | Oui |
+| Outil MCP | `start_monthly_runtime` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+
+## homelab api monthly-runtimes stop
+
+Arrête un serveur géré sans le détruire.
+
+Admet une réconciliation de contrôle fournisseur liée à la génération vers l’état stopped. centron utilise son action d’arrêt gracieux de l’invité ; IONOS éteint l’invité sur le canal d’exécution, car l’arrêt fournisseur IONOS libère l’IPv4 DHCP liée. Le serveur conserve son disque, son adresse, son bail, sa réservation de capacité et sa facturation mensuelle.
+
+```bash
+homelab api monthly-runtimes stop <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/stop` |
+| Modifie l’état | Oui |
+| Outil MCP | `stop_monthly_runtime` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatoire.** ID du bail d’exécution mensuel. |
+

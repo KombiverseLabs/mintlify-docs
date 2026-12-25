@@ -1,0 +1,122 @@
+---
+title: "homelab api registry"
+description: "Référence générée pour les commandes homelab api registry"
+sidebarTitle: "registry"
+release: "v0.64.2"
+---
+<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+
+## homelab api registry services delete
+
+Supprime une copie de service archivée du registre.
+
+Retire la ligne de registre d’une copie de service qu’un déplacement terminé a laissée à l’état archivé. Tout autre état est refusé avec 409 ; aucun workload ni serveur n’est touché. Le stockage d’inventaire canonique répond actuellement 503 `service_control_server_fence_unavailable`.
+
+```bash
+homelab api registry services delete <service-id> [flags]
+```
+
+<Warning>Confirmation requise : cette opération retire la copie de service archivée du registre ; l’enregistrement ne peut pas être restauré. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/registry/services/{id}` |
+| Modifie l’état | Oui |
+| Outil MCP | `delete_registry_service` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<service-id>` | string | **Obligatoire.** ID d’exécution canonique du service. |
+
+## homelab api registry services import
+
+Enregistre un service non géré qui s’exécute déjà sur un serveur possédé.
+
+Ajoute une ligne de service observé (non géré) pour un serveur d’une pile possédée. La ligne est indexée par pile, serveur et nom de service, de sorte que répéter l’appel met à jour la même ligne. Rien n’est déployé ni sondé. `name` ou `service_id` est obligatoire et est normalisé en clé minuscule. Une pile que l’appelant ne possède pas répond exactement comme une pile ou un serveur inconnu, avec 404.
+
+```bash
+homelab api registry services import [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/import` |
+| Modifie l’état | Oui |
+| Outil MCP | `import_registry_service` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--display-name` | string | — |
+| `--name` | string | Nom du service ; utilisé lorsque `service_id` n’est pas défini. |
+| `--port` | integer | — |
+| `--server-id` | string | **Obligatoire.** ID du serveur (nœud) du registre de la pile. |
+| `--service-id` | string | Clé de service ; utilisée uniquement lorsque `name` n’est pas défini. |
+| `--stack-id` | string | **Obligatoire.** |
+| `--type` | string | Type de service, par exemple `media` ; par défaut `custom`. |
+| `--url` | string | — |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api registry services import-home-assistant
+
+Lie une instance Home Assistant existante en lecture seule.
+
+Sonde une instance Home Assistant depuis un exécuteur local avec le jeton d’accès de longue durée détenu dans l’élément kombify Vault `token_wallet_item_id` (un élément kombify Vault attribué à Homelab, ou un élément de clé d’API ou de jeton OAuth kombify Vault intégré dont l’URL nomme cette instance ; résolu dans Homelab, jamais renvoyé) et enregistre un service observé en lecture seule. Ce contrat n’accepte aucun jeton. Le jeton est utilisé pour cette sonde uniquement et n’est jamais stocké dans la ligne du registre. Installations auto-hébergées uniquement (503 `lan_executor_unavailable` sinon). L’appel est idempotent : une instance déjà liée renvoie `existing: true` sans nouvelle sonde.
+
+```bash
+homelab api registry services import-home-assistant [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/import` |
+| Modifie l’état | Oui |
+| Outil MCP | `import_home_assistant_service` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--installation-method` | string | **Obligatoire.** L’un de `haos`, `container`. |
+| `--server-id` | string | **Obligatoire.** |
+| `--stack-id` | string | **Obligatoire.** |
+| `--token-wallet-item-id` | string | **Obligatoire.** Élément kombify Vault contenant le jeton d’accès de longue durée Home Assistant. |
+| `--url` | string | **Obligatoire.** Point de terminaison Home Assistant local. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api registry services list
+
+Liste les services possédés avec leur catalogue et leur placement canonique.
+
+Les enregistrements d’exécution utilisent la même projection d’état, de capacités, de version et de verrou propriétaire que le détail du service. Les enregistrements historiques restent lisibles avec un état observé inconnu et aucune capacité d’action non mesurée.
+
+```bash
+homelab api registry services list [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/registry/services` |
+| Modifie l’état | Non |
+| Outil MCP | `list_registry_services` |
+
+## homelab api registry services probe-home-assistant
+
+Valide un point de terminaison Home Assistant et exécute sa sonde de capacités en lecture seule.
+
+La moitié hors garde du flux guidé de connexion Home Assistant : valide le point de terminaison et sonde l’instance sans stocker d’identifiant et sans créer ni modifier de ligne de registre. Un corps contenant uniquement une URL valide et normalise le point de terminaison (`validated: true`) et ne contacte jamais l’instance. Un corps qui nomme aussi l’élément kombify Vault `token_wallet_item_id` (un élément kombify Vault attribué à Homelab, ou un élément de clé d’API ou de jeton OAuth kombify Vault intégré dont l’URL nomme cette instance ; résolu dans Homelab, jamais renvoyé) lit en plus les capacités de l’instance ; nommer ensemble un `token` en ligne et un élément Vault est refusé avec 400. L’identifiant est utilisé pour cet appel uniquement et n’est jamais stocké. La sonde s’exécute sur un exécuteur local, de sorte qu’une installation hébergée répond 503 `lan_executor_unavailable`. Rien ne change, donc l’appel n’exige aucune clé d’idempotence.
+
+```bash
+homelab api registry services probe-home-assistant [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/probe` |
+| Modifie l’état | Non |
+| Outil MCP | `probe_home_assistant_service` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--token` | string | Jeton d’accès de longue durée à usage unique pour cette sonde uniquement ; jamais stocké. |
+| `--token-wallet-item-id` | string | Élément kombify Vault contenant le jeton d’accès de longue durée Home Assistant. |
+| `--url` | string | **Obligatoire.** Point de terminaison Home Assistant local. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+

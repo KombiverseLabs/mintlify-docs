@@ -1,0 +1,171 @@
+---
+title: "stackkit network"
+description: "Déplace ce serveur vers un autre réseau : status, re-bind, WiFi et watcher. Référence de la commande stackkit network : utilisation, options et exemples."
+sidebarTitle: "network"
+---
+Déplace ce serveur vers un autre réseau : status, re-bind, WiFi et watcher.
+
+Opérations pour transporter ce serveur d’un réseau à un autre.
+
+Avant le déménagement, prépare le WiFi de destination (stackkit network wifi add). Après le déménagement, le serveur obtient une nouvelle adresse du DHCP de destination ; le guetteur réseau (stackkit network watch enable, installé par stackkit apply) remarque que l’adresse de site enregistrée est obsolète et relie de nouveau la pile de lui-même.
+
+```bash
+stackkit network [flags]
+```
+
+Sous-commandes : [`stackkit network rebind`](#stackkit-network-rebind), [`stackkit network status`](#stackkit-network-status), [`stackkit network watch`](#stackkit-network-watch), [`stackkit network wifi`](#stackkit-network-wifi)
+
+## stackkit network rebind
+
+Relie la pile à la nouvelle adresse réseau de ce serveur.
+
+Après que le serveur a déménagé vers un autre réseau, réémet l’enregistrement de résolveur LAN signé pour la nouvelle adresse et régénère puis applique la pile afin que les écouteurs s’y lient. Rien ne se produit si le serveur n’a pas déménagé.
+
+L’identité du propriétaire, les secrets, les autorités de certification et les données ne sont pas touchés ; l’enregistrement précédent du résolveur est conservé sous .stackkit/custody/backups. Les clients LAN et le DNS du routeur doivent ensuite pointer vers la nouvelle adresse du résolveur.
+
+```bash
+stackkit network rebind [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--auto` | bool | — | Exécution sans surveillance pour le guetteur réseau : silencieuse lorsqu’ils ne bougent pas, une exécution à la fois, temporisation après un échec |
+| `--json` | bool | — | Émet le résultat en JSON |
+| `--no-apply` | bool | — | Réémet uniquement l’enregistrement du résolveur ; ne régénère ni n’applique |
+| `--yes` | bool | — | Relie sans demander confirmation |
+
+**Exemples**
+
+```bash
+stackkit network rebind --yes
+stackkit network rebind --yes --json
+stackkit network rebind --no-apply
+```
+
+## stackkit network status
+
+Indique si ce serveur a déménagé vers un autre réseau.
+
+Compare l’adresse actuelle de ce serveur avec l’adresse enregistrée dans la garde du résolveur LAN et dans .stackkit/inventory.yaml. Le verdict est « in-place » lorsqu’elles correspondent, « moved » lorsqu’une adresse enregistrée est obsolète, et « unknown » lorsqu’il n’y a rien à comparer. La commande se termine toujours avec 0.
+
+```bash
+stackkit network status [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet l’observation en JSON |
+
+**Exemples**
+
+```bash
+stackkit network status
+stackkit network status --json
+```
+
+## stackkit network watch
+
+Relie automatiquement après le déménagement du serveur (minuterie systemd).
+
+Installe une minuterie systemd qui exécute « stackkit network rebind `--yes` `--auto` » chaque minute et peu après le démarrage. Elle est silencieuse tant que le réseau est inchangé, exécute une liaison à la fois et attend cinq minutes après une tentative en échec. stackkit apply l’active sur les hôtes systemd ; définissez STACKKIT_NETWORK_WATCH=off ou exécutez « stackkit network watch disable » pour vous en passer.
+
+```bash
+stackkit network watch [flags]
+```
+
+Sous-commandes : [`stackkit network watch disable`](#stackkit-network-watch-disable), [`stackkit network watch enable`](#stackkit-network-watch-enable), [`stackkit network watch status`](#stackkit-network-watch-status)
+
+### stackkit network watch disable
+
+Arrête et retire la minuterie du guetteur réseau.
+
+```bash
+stackkit network watch disable [flags]
+```
+
+### stackkit network watch enable
+
+Installe et démarre la minuterie du guetteur réseau.
+
+```bash
+stackkit network watch enable [flags]
+```
+
+### stackkit network watch status
+
+Indique si la minuterie du guetteur réseau est installée et en cours d’exécution.
+
+```bash
+stackkit network watch status [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet l’état en JSON |
+
+## stackkit network wifi
+
+Prépare le WiFi de destination avant de déplacer le serveur.
+
+Prépare les réseaux WiFi dans la configuration réseau propre de l’hôte afin que le serveur se joigne de lui-même au WiFi de destination après le déplacement. NetworkManager est utilisé lorsqu’il s’exécute, sinon netplan. La connexion DHCP filaire n’est pas touchée et les phrases secrètes sont écrites uniquement dans la configuration réseau du système (root uniquement, mode 0600) ; elles ne sont jamais imprimées ni stockées par StackKits.
+
+```bash
+stackkit network wifi [flags]
+```
+
+Sous-commandes : [`stackkit network wifi add`](#stackkit-network-wifi-add), [`stackkit network wifi list`](#stackkit-network-wifi-list), [`stackkit network wifi remove`](#stackkit-network-wifi-remove)
+
+### stackkit network wifi add
+
+Prépare un réseau WiFi auquel se joindre automatiquement lorsqu’il est à portée.
+
+```bash
+stackkit network wifi add [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--apply-now` | bool | — | Applique le changement immédiatement (netplan apply) au lieu du prochain démarrage |
+| `--force` | bool | — | Prépare le réseau même lorsque cet hôte n’a pas d’interface sans fil |
+| `--open` | bool | — | Prépare un réseau sans phrase secrète |
+| `--password` | string | — | Phrase secrète (visible dans la liste des processus ; préférez `--password-stdin`) |
+| `--password-stdin` | bool | — | Lit la phrase secrète depuis la première ligne de stdin |
+| `--priority` | int | — | Priorité de connexion ; la plus élevée l’emporte (NetworkManager uniquement) |
+| `--ssid` | string | — | Nom du réseau WiFi |
+
+**Exemples**
+
+```bash
+# Read the passphrase from stdin so it never appears in the process list
+printf '%s' "$WIFI_PASSPHRASE" | sudo stackkit network wifi add --ssid OfficeNet --password-stdin
+
+# Prefer this network over others staged on the host
+sudo stackkit network wifi add --ssid OfficeNet --password-stdin --priority 20 < passphrase.txt
+```
+
+### stackkit network wifi list
+
+Liste les réseaux WiFi préparés (jamais leurs phrases secrètes).
+
+```bash
+stackkit network wifi list [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Émet la liste en JSON |
+
+### stackkit network wifi remove
+
+Retire un réseau WiFi préparé.
+
+```bash
+stackkit network wifi remove [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--apply-now` | bool | — | Applique le changement immédiatement (netplan apply) |
+| `--ssid` | string | — | Nom du réseau WiFi à retirer |
+
+

@@ -1,0 +1,165 @@
+---
+title: "Exploiter un StackKit"
+description: "Inspectez un espace de travail StackKits en cours d’exécution, puis ajoutez ou retirez un workload avec la CLI publiée"
+sidebarTitle: "Opérations"
+icon: wrench
+---
+
+Commencez le travail quotidien avec les commandes en lecture seule de la même CLI publiée qui a créé l’espace de travail :
+
+```bash
+stackkit verify --json
+stackkit drift detect --json
+stackkit logs list --json
+```
+
+Conservez leur sortie avec l’espace de travail afin de comparer l’état observé actuel avec le dernier apply réussi.
+
+## Superviser la pile
+
+Ces contrôles de cycle de vie constituent la façon prise en charge d’évaluer la pile elle-même. StackKits conserve localement les preuves d’observation et de vérification et n’a besoin d’aucun service de supervision hébergé.
+
+Le module [Uptime Kuma](/fr/stackkits/apps/uptime-kuma) publié n’est pas sélectionné par le StackSpec v2 natif initial, de sorte qu’un Basement Kit ou un Cloud Kit neuf n’a aucune adresse de supervision générée. Si vous exploitez un moniteur séparé, ajoutez uniquement des contrôles pour les routes que vous êtes autorisé à surveiller. Les routes protégées nécessitent un point de terminaison de santé intentionnel ou une réponse d’authentification attendue ; affaiblir la protection d’une route pour obtenir un HTTP 200 n’est pas une configuration de supervision valide.
+
+## Avant un changement
+
+1. Mettez à jour le StackSpec, jamais les artefacts générés.
+2. Exécutez `stackkit validate` et `stackkit generate`.
+3. Inspectez `stackkit plan --json` et arrêtez-vous à tout blocage de préparation.
+4. Examinez la sortie et obtenez l’approbation du propriétaire local avant une commande modificatrice.
+5. Exécutez `stackkit verify --http --json` après le changement.
+
+## Ajouter un workload à un espace de travail existant
+
+La sélection d’un nouveau workload n’exige pas de relancer `stackkit init` ni de remplacer le StackSpec initial. Modifiez le bloc `workloads` du StackSpec existant, puis établissez la garde des secrets avant de régénérer :
+
+```bash
+stackkit validate
+stackkit secrets materialize
+stackkit generate
+stackkit apply
+```
+
+`stackkit secrets materialize` crée les mots de passe dont la nouvelle application a besoin. N’écrivez pas vous-même les mots de passe dans le fichier. Pour ajouter une application sans modifier le fichier, utilisez `stackkit use-cases add <name>` au lieu des deux premières commandes.
+
+## Retirer un workload appliqué
+
+`stackkit remove` retire un workload appliqué exact avec l’approbation du propriétaire local :
+
+```bash
+stackkit remove --workload photos
+stackkit remove --workload photos --auto-approve --json
+```
+
+La CLI vérifie le plan actuel, la génération, le résultat d’apply et l’autorité du propriétaire, puis distribue une demande de retrait signée par le propriétaire qui reste valable cinq minutes via le canal d’exécution Standard épinglé par condensé. Le succès exige une relecture `absent` pour l’exigence, l’instance et le condensé d’artefact appliqué exacts. La demande, le résultat et les preuves terminales bornées sont persistés sous `.stackkit/evidence/removal/`.
+
+### Cibler un placement sur un résultat multi-nœuds
+
+Le résumé d’apply vérifié expose `planHash`, `appliedRequestDigest` et une liste `appliedWorkloads` sans secret. Chaque entrée est une identité déterministe liée par hachage qui lie le workload, le propriétaire d’exécution, les placements, le canal d’exécution et les condensés d’artefacts référencés. Utilisez-la pour identifier ce que doit cibler un retrait ultérieur ; elle ne constitue ni une autorisation de retrait ni une preuve d’absence à elle seule.
+
+Lorsque le résultat d’apply a placé un workload sur plus d’un Site ou nœud, nommez le placement exact unique que ce retrait prend en charge. Prenez les valeurs dans l’entrée `appliedWorkloads` :
+
+```bash
+stackkit remove --workload photos \
+  --local-site <site-ref> \
+  --local-node <node-ref> \
+  --local-execution-channel <channel-ref>
+```
+
+Le placement nommé doit correspondre exactement à une entrée du résultat d’apply vérifié. Chaque reçu d’absence local à un nœud reste corrélé au même apply d’origine via l’`appliedRequestDigest` partagé.
+
+Ajoutez `--terminal-evidence-json` lorsque vous avez besoin d’un enregistrement de retrait lisible par machine sur stdout.
+
+## Prendre soin de la sauvegarde
+
+La sauvegarde automatique fait partie de chaque homelab et n’exige aucun forfait. Un forfait ajoute simplement une copie hors site à un autre endroit. Ces commandes ne changent rien et indiquent si la sauvegarde, la copie sur un disque et les photos sont à jour :
+
+```bash
+stackkit status
+sudo stackkit drive status
+sudo stackkit backup photos status
+```
+
+Un [disque de sauvegarde (EN)](https://docs.kombify.io/guides/stackkits/back-up-and-restore#keep-a-second-copy-on-a-drive) connecté conserve une seconde copie chiffrée. Il contient les données ainsi que les réglages et les clés du serveur. Dans un homelab comportant plusieurs serveurs, chaque serveur joint scelle lui-même la copie de son disque à la clé de récupération du propriétaire. Cette clé est configurée une fois, sur le serveur qui détient la connexion, et ouvre la copie du disque de n’importe quel serveur. Seule sa moitié publique est partagée.
+
+### Ramener un foyer perdu depuis son disque de sauvegarde
+
+Sur un nouveau serveur avec Docker, dans un répertoire vide, avec le disque du serveur perdu et la clé de récupération :
+
+```bash
+sudo stackkit drive restore <drive-id> --preview --key-file recovery-key.txt
+sudo stackkit drive restore <drive-id> --owner-approve --key-file recovery-key.txt
+sudo stackkit generate
+sudo stackkit apply
+```
+
+`--preview` montre le foyer stocké sans rien changer. `--owner-approve` restaure les applications, les données, les photos, les réglages et les comptes, et déplace les adresses locales du foyer vers le nouveau serveur. Tous les appareils sont déconnectés et chaque autre personne reste suspendue jusqu’à ce que vous activiez de nouveau le compte. La passkey existante du propriétaire continue de fonctionner. Faites-le uniquement lorsque l’ancien serveur a disparu ou est éteint pour de bon.
+
+Avec plusieurs serveurs, un foyer entier ne revient que depuis le disque du serveur qui détenait la connexion. Depuis le disque d’un serveur joint, vous relisez les fichiers.
+
+Pour relire uniquement les fichiers, sans toucher aux applications en cours d’exécution :
+
+```bash
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file recovery-key.txt
+```
+
+Les étapes complètes sont dans
+[Restaurer le foyer entier sur un nouveau serveur (EN)](https://docs.kombify.io/guides/stackkits/back-up-and-restore#restore-the-whole-home-from-a-drive).
+
+## Flux de travail courants
+
+### Inspecter une mise à niveau avant de modifier le serveur
+
+Utilisez une version publique spécifique afin que l’inspection et la mise à niveau sélectionnent la même version. Remplacez `<release-tag>` par le tag d’une [version StackKits](https://github.com/kombifyio/StackKits/releases) publique, par exemple la version recommandée nommée dans [Compatibilité des systèmes d’exploitation](/fr/stackkits/reference/os-compatibility) :
+
+1. Exécutez `stackkit version` et notez la version installée.
+2. Exécutez `stackkit verify --http --json` et résolvez tout échec existant.
+3. Exécutez `stackkit upgrade --dry-run --to <release-tag>` pour inspecter cette cible.
+
+La [commande de mise à niveau publiée](/fr/stackkits/reference/cli/upgrade) vérifie l’archive, le SBOM SPDX, l’attestation GitHub et la racine de confiance en cache avant d’installer une version. Son dry run génère la cible dans un espace de travail miroir borné et montre les différences de plan et d’artefacts sans l’appliquer. La version liste aussi la somme de contrôle de chaque ressource téléchargée dans sa ressource `checksums.txt`. Comparez une archive téléchargée manuellement avec la ligne correspondant exactement à ce nom de fichier et à cette version ; une somme de contrôle d’une autre version ne correspond pas.
+
+Examinez les différences ainsi que les limites de compatibilité et de récupération de la version. Les nouvelles mises à niveau doivent être admises par la politique de kit intégrée ; lorsque cette politique exige l’approbation du propriétaire, la mise à niveau n’est admise qu’avec `--owner-approve`. Si le dry run échoue ou si la version n’est pas admise, arrêtez-vous et conservez la version installée. Ne remplacez pas le binaire et ne modifiez pas la politique pour forcer une mise à niveau.
+
+Lorsque l’inspection réussit et que vous avez l’intention d’effectuer le changement, exécutez `stackkit upgrade --to <release-tag> --owner-approve`, puis `stackkit verify --http --json`.
+
+Chaque application est indisponible pendant environ 1 à 5 minutes durant la mise à niveau : la commande l’arrête pour l’instantané et la redémarre sur la nouvelle version. Choisissez un moment où personne n’a besoin des applications.
+
+Chaque service doit être en cours d’exécution avant de commencer la mise à niveau. Elle refuse un homelab comportant un service arrêté. Démarrez chaque service que vous avez arrêté :
+
+```bash
+stackkit service start <service> --owner-approve
+```
+
+Si vous avez effectué la mise à niveau avec l’ancienne commande `stackkit`, cette commande est encore la version précédente et refuse le homelab mis à niveau. Mettez-la à jour et transportez la sauvegarde avant de vérifier :
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+stackkit backup ensure
+```
+
+La mise à niveau crée un instantané Kopia et un point de contrôle de récupération de l’exécuteur signé par le propriétaire, prépare les données de rollback, puis exécute la transaction de génération, d’apply et de vérification cible. Conservez l’ID d’opération et son résultat.
+
+### Récupérer une mise à niveau interrompue
+
+Exécutez de nouveau la même commande de mise à niveau pour terminer la mise à niveau interrompue.
+
+Lorsque la sortie de la commande le demande, reprenez l’opération exacte signalée par la CLI avec `stackkit upgrade --recover <operation-id>`. Remplacez l’espace réservé par l’ID de cette opération.
+
+Cela suit le journal signé et le point de contrôle existants. Ce n’est pas une commande de rétrogradation générale. Avant l’Apply cible, une transaction en échec peut restaurer et vérifier l’exécuteur précédent. Après Apply, redémarrer l’exécution précédente exige une activation vérifiée des données précédentes ; préparer une sauvegarde seule ne l’autorise pas. Suivez [Sauvegarder et restaurer (EN)](https://docs.kombify.io/guides/stackkits/back-up-and-restore) et le résultat de récupération de la version exacte avant de redémarrer une exécution plus ancienne.
+
+<CardGroup cols={2}>
+  <Card title="Modifier l’intention StackSpec (EN)" icon="sliders" href="https://docs.kombify.io/guides/stackkits/configure-stack-spec">
+    Modifiez l’intention publiée et régénérez la sortie gouvernée.
+  </Card>
+  <Card title="Sauvegarder et restaurer (EN)" icon="clock-rotate-left" href="https://docs.kombify.io/guides/stackkits/back-up-and-restore">
+    Créez un instantané idempotent et pratiquez une récupération préparée.
+  </Card>
+</CardGroup>
+
+La surface de commandes exacte est versionnée avec la version. Utilisez `stackkit --help` et l’aide propre à la commande pour la version installée avant d’effectuer une sauvegarde, une restauration, une mise à niveau ou un retrait.
+
+<Warning>
+  StackKits ne fournit pas de flux de travail d’opérations hébergées sans surveillance en mode Standard. Traitez chaque commande modificatrice comme une opération locale sur un hôte que vous contrôlez.
+</Warning>
+
+Pour un flux de travail connecté à un agent, voir le [connecteur MCP](/fr/stackkits/reference/mcp-connector).

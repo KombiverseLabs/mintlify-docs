@@ -1,0 +1,68 @@
+---
+title: "stackkit migrate"
+description: "Classe un StackSpec v1 et émet son rapport de migration. Référence de la commande stackkit migrate : utilisation, options et exemples."
+sidebarTitle: "migrate"
+---
+Classe un StackSpec v1 et émet son rapport de migration.
+
+Classe un StackSpec sans perte et exécute l’adaptateur borné de migration v1 vers v2. Le résultat inclut toujours le rapport de migration complet et, uniquement lorsque c’est déterministe, une projection de migration limitée à l’architecture.
+
+IMPORTANT : sans `--complete-with`, la projection n’est PAS un StackSpec v2 valide CUE, n’est PAS un ResolvedPlan et n’autorise PAS la génération ni le déploiement. Terminez les actions manuelles signalées et passez d’abord un StackSpec v2 complet par la résolution CUE.
+
+`--complete-with` accepte un StackSpec v2 complet explicite, jamais une superposition partielle. Il réconcilie les liaisons héritées déterministes de Site, nœud et matériel, puis utilise l’autorité Architecture v2 gouvernée intégrée. Un résultat terminé contient le candidat canonique explicite et son hachage ResolvedPlan. L’éligibilité du générateur est rapportée indépendamment de la validité CUE et suit la préparation du ResolvedPlan.
+
+`--inventory` fournit l’Inventory observé par rapport auquel la complétion résout. Un Kit dont le plan lie des faits de nœud (Basement lie l’adresse node-site de son écouteur LAN) ne peut pas résoudre sans lui, et la complétion ne les invente jamais.
+
+`--spec-output` écrit le StackSpec v2 canonique terminé exact en JSON déterministe. Il n’est valide qu’avec `--complete-with`, ne choisit jamais par défaut une réécriture sur place, et refuse de remplacer une cible canonique existante ; le remplacement canonique exige un flux explicite de rédaction de StackSpec autorisé par CAS.
+
+Un résultat prêt pour une résolution miroir se termine avec succès. Un résultat bloqué est tout de même émis comme sortie lisible par machine, puis la commande se termine en échec. Le contexte associe uniquement la localité héritée et le matériel Pi ; il ne sélectionne jamais de Kit.
+
+```bash
+stackkit migrate [v1-spec-file] [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--admin-console-policies` | bool | — | Déplace les politiques d’accès initiales Marketplace (Coolify), Runtipi et Dokploy d’avant le changement du privilège user vers admin |
+| `--bootstrap-level` | bool | — | Passe un StackSpec v2 au install.bootstrapLevel requis : bare ou applicationDefault manual deviennent clean ; on-demand, automatic ou omis deviennent identity (source upgrade_migrated). Les politiques d’accès des routes de connexion Cloud Kit pour lesquelles le propriétaire a opté passent du privilège identity à sign-in |
+| `--complete-with` | string | — | StackSpec v2 candidat complet explicite à réconcilier et résoudre avec l’autorité intégrée (jamais une superposition partielle) |
+| `--force` | bool | — | Remplace atomiquement une sortie de résultat de migration existante ; la sortie StackSpec canonique exige un nouveau chemin |
+| `--format` | string | `json` | Format de sortie lisible par machine : json ou yaml |
+| `--in-place` | bool | — | Avec `--bootstrap-level` ou `--admin-console-policies` : fait un instantané de la spécification sous .stackkit/migration-backups et la remplace atomiquement sous le verrou de mutation du cycle de vie |
+| `--inventory` | string | — | Chemin du document Inventory observé par rapport auquel la complétion résout (exige `--complete-with`) |
+| `--output, -o` | string | — | Écrit le résultat de migration sous le répertoire de travail au lieu de stdout |
+| `--spec-output` | string | — | Écrit le StackSpec v2 canonique terminé en JSON déterministe sous le répertoire de travail (exige `--complete-with`) |
+| `--target-kit` | string | — | KitProfile cible explicite pris en charge par l’autorité (jamais déduit du contexte) |
+
+**Exemples**
+
+```bash
+# Classify a StackSpec v1 and print its migration report
+stackkit migrate stack-spec.yaml
+
+# Report the migration toward an explicit target Kit
+stackkit migrate legacy.yaml --target-kit cloud-kit
+
+# Reconcile with a full StackSpec v2 and write the completed canonical spec
+stackkit migrate legacy.yaml --target-kit basement-kit --complete-with explicit-v2.yaml --spec-output stack-spec.v2.json
+
+# Resolve the completion against an observed Inventory
+stackkit migrate legacy.yaml --target-kit basement-kit --complete-with explicit-v2.yaml --inventory inventory.yaml
+
+# Print the report as YAML
+stackkit migrate legacy.yaml --format yaml
+
+# Write the report to a file beneath the working directory
+stackkit migrate legacy.yaml --output .stackkit/migration-result.json
+
+# Cut a pre-cutover StackSpec v2 over to install.bootstrapLevel (stdout only)
+stackkit migrate stack-spec.yaml --bootstrap-level
+
+# Move pre-change Marketplace, Runtipi and Dokploy initial access policies from user to admin
+stackkit migrate stack-spec.yaml --admin-console-policies --in-place
+
+# Replace the spec in place after a backup snapshot, then generate and apply
+stackkit migrate stack-spec.yaml --bootstrap-level --in-place
+```
+
+

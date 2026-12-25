@@ -1,0 +1,72 @@
+---
+title: "stackkit vpn"
+description: "Le module complémentaire VPN optionnel : l’activer avec WireGuard, Headscale, Tailscale ou Pangolin, lister ses pairs, le désactiver."
+sidebarTitle: "vpn"
+---
+Le module complémentaire VPN optionnel : l’activer avec WireGuard, Headscale, Tailscale ou Pangolin, lister ses pairs, le désactiver.
+
+Le module complémentaire VPN n’est jamais une valeur par défaut dans aucun mode ni kit : le propriétaire l’active à l’autorité, en plus des chemins d’accès standard, avec l’un des quatre outils. Chaque appareil inscrit et non révoqué reçoit alors son pair depuis le service de pairs sur l’adresse de site du nœud (port 9444) avec son identifiant d’appareil, lors de la même inscription ; révoquer l’appareil ou retirer sa personne supprime le pair, et le réconciliateur l’applique à l’interface active ou au serveur de coordination de l’outil en quelques secondes. Un pair atteint uniquement l’adresse de site du nœud, et chaque requête le traversant porte encore la connexion et la preuve d’appareil exigées par sa route.
+
+```bash
+stackkit vpn [flags]
+```
+
+Sous-commandes : [`stackkit vpn disable`](#stackkit-vpn-disable), [`stackkit vpn enable`](#stackkit-vpn-enable), [`stackkit vpn reconcile`](#stackkit-vpn-reconcile), [`stackkit vpn status`](#stackkit-vpn-status)
+
+## stackkit vpn disable
+
+Désactive le module complémentaire VPN : retire chaque pair, l’exécution de l’outil et le service de pairs (exige root).
+
+```bash
+stackkit vpn disable [flags]
+```
+
+## stackkit vpn enable
+
+Active le module complémentaire VPN avec un outil (exige root à l’autorité).
+
+Enregistre l’adhésion du propriétaire, démarre l’outil (WireGuard via wireguard-tools de l’hôte ; Headscale, le nœud Tailscale et Newt comme leurs images amont épinglées), enregistre l’autorité comme nœud de l’outil qui route uniquement son adresse de site, et démarre stackkit-vpn.service : le service de pairs sur le port 9444 et le réconciliateur. Les secrets de l’outil sont lus depuis des fichiers dans la garde du module complémentaire et jamais imprimés.
+
+```text
+  wireguard  --endpoint host:port (UDP, forwarded to 51820; the peer service is host:9444)
+  headscale  --endpoint host:port (TCP, forwarded to 9444: the peer service carries the control endpoint; UDP 3478 for STUN)
+  tailscale  --tailnet <name> --oauth-client-file <json with clientId, clientSecret>
+  pangolin   --pangolin-endpoint https://… --pangolin-api https://…/v1 --pangolin-org <id> --pangolin-site <n> --newt-id <id> --newt-secret-file f --api-key-file f [--ca-file pem]
+```
+
+```bash
+stackkit vpn enable [flags]
+```
+
+| Option | Type | Par défaut | Description |
+| --- | --- | --- | --- |
+| `--api-key-file` | string | — | fichier contenant une clé d’API d’organisation qui gère les clients et les ressources de site (pangolin) |
+| `--ca-file` | string | — | PEM du CA d’un serveur Pangolin auto-hébergé avec certificat privé (pangolin) |
+| `--endpoint` | string | — | hôte:port public depuis lequel les appareils se connectent à distance (wireguard, headscale) |
+| `--newt-id` | string | — | l’ID Newt du site (pangolin) |
+| `--newt-secret-file` | string | — | fichier contenant le secret Newt du site (pangolin) |
+| `--oauth-client-file` | string | — | fichier JSON contenant clientId et clientSecret du client OAuth tailnet (tailscale) |
+| `--pangolin-api` | string | — | URL https de l’API Pangolin Integration, se terminant par /v1 (pangolin) |
+| `--pangolin-endpoint` | string | — | origine https du serveur Pangolin du propriétaire (pangolin) |
+| `--pangolin-org` | string | — | ID d’organisation Pangolin (pangolin) |
+| `--pangolin-site` | int | — | ID numérique du site Newt de cette autorité (pangolin) |
+| `--tailnet` | string | — | nom du tailnet du propriétaire (tailscale) |
+| `--tool` | string | — | **Obligatoire.** wireguard, headscale, tailscale ou pangolin (aucune valeur par défaut) |
+
+## stackkit vpn reconcile
+
+Applique une fois le registre des appareils à l’outil : retire les pairs des appareils révoqués, expirés et retirés (exige root).
+
+```bash
+stackkit vpn reconcile [flags]
+```
+
+## stackkit vpn status
+
+Montre l’outil sélectionné, le registre des pairs et les nœuds d’appareils actifs de l’outil.
+
+```bash
+stackkit vpn status [flags]
+```
+
+
