@@ -1,0 +1,30 @@
+---
+title: "الشبكة"
+description: "تعرّف على كيفية توجيه Traefik لأسماء مضيفي HTTPS إلى Cloudreve وPaperless-ngx الاختياري وEuro-Office الاختياري على منافذ داخلية خاصة."
+sidebarTitle: "الشبكة"
+icon: network-wired
+---
+
+## المكوّنات
+
+يحيل طقمك كل اسم مضيف خدمة إلى **Traefik**، الذي يُنهي تشفير HTTPS على المنفذ `443`، ويطبّق مصادقة **Access Gate** و**TinyAuth** الأمامية، ثم يعيد توجيه HTTP إلى الحاوية المطابقة على شبكة Docker داخلية. استبدل `example.org` بالنطاق الظاهر في [Node Hub](/ar/guides/stackkits/node-hub). عبر جميع الأطقم (Basement Kit وCloud Kit وModern Homelab)، يُعدّ الوصول `remote-private` (شهادة TLS وهوية Pocket ID ومفتاح مرور وجهاز مسجّل عبر `*.kombify.me` أو نطاقك الخاص، دون حاجة لتطبيق VPN) الوضع الافتراضي القياسي؛ بينما يُبقي وضع `local-only` الاختياري (`*.lab.home`) العناوين حصريًا داخل شبكتك المحلية، ويتطلب التعريض `public` دون مصادقة تفعيلًا صريحًا لكل خدمة.
+
+![ينهي Traefik تشفير HTTPS خلف Access Gate وTinyAuth، ثم يوجّه files.example.org إلى Cloudreve على المنفذ 5212 (أو Nextcloud على المنفذ 80 أو OpenCloud على المنفذ 9200)، ويوجّه documents.example.org الاختياري إلى Paperless-ngx على المنفذ 8000، وoffice.example.org الاختياري إلى Euro-Office على المنفذ 80.](/images/guides/files/files-routes.svg)
+
+| اسم المضيف | الواجهة الخلفية والمنفذ الداخلي | إعداد الأصل المرتبط | في حال الفشل |
+| --- | --- | --- | --- |
+| `files.example.org` | Cloudreve على `5212` (أو Nextcloud على `80`، أو OpenCloud على `9200`) | يضبط Cloudreve المتغير `CR_SETTING_siteURL` على عنوان الجذر HTTPS المُعلَن | افحص DNS المحلي وثقة TLS وسلامة حاوية Cloudreve. لا تُلحق `:5212` أبدًا في المتصفح. |
+| `documents.example.org` | Paperless-ngx على `8000` (حمل عمل `documents` اختياري) | يضبط Paperless المتغيرين `PAPERLESS_URL` و`PAPERLESS_CSRF_TRUSTED_ORIGINS` على أصل HTTPS هذا | تأكد من نشر `documents`، ووصول رد اتصال Pocket ID إلى `/accounts/oidc/pocketid/login/callback/`، وتطابق أصل CSRF مع رابط HTTPS الدقيق. |
+| `office.example.org` | Euro-Office على `80` (إضافة `files-office` اختيارية لـ Nextcloud) | استدعاءات خادم إلى خادم موقّعة بـ JWT من Nextcloud | تأكد من أن Nextcloud هو تطبيق `files` النشط وأن كليهما يتشارك سر JWT المحفوظ. |
+
+ترتبط منافذ الحاويات الداخلية (`5212` و`8000` و`9200` و`80`) داخل الطقم فقط (أو عنوان الاسترجاع المحلي)، وينبغي ألا تُكتب أبدًا في رابط متصفح أو تطبيق جوال. وتبقى حاويتا PostgreSQL وValkey على شبكات داخلية معزولة دون أي مسار عام.
+
+## التحقق
+
+1. على شبكة Wi-Fi المنزلية، افتح رابط HTTPS الخاص بـ Files (وDocuments إن كان مثبّتًا) من [Node Hub](/ar/guides/stackkits/node-hub) على هاتف أو حاسوب محمول. توقّف عند أي تحذير شهادة وتحقق من [DNS الجهاز وثقة الشهادة](/ar/guides/stackkits/daily-use).
+2. في مساحة عمل الطقم، شغّل `stackkit status --http --json` وقارن المسارات المُبلَّغ عنها بالروابط التي فتحتها في المتصفح.
+3. نزّل ملفًا مرفوعًا (أو أجرِ بحثًا في Paperless) لتأكيد نجاح كل من توجيه Traefik ومسار التخزين الخلفي.
+
+[عناوين العملاء](/ar/guides/stackkits/use-cases/documents-and-files/architecture/interfaces) · [الوصول](/ar/guides/stackkits/use-cases/documents-and-files/architecture/access)
+
+[التقنية](/ar/guides/stackkits/use-cases/documents-and-files/architecture) · [الملفات](/ar/guides/stackkits/use-cases/documents-and-files)

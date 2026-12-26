@@ -1,0 +1,52 @@
+---
+title: "الوكلاء"
+description: "افصل بين StackKits MCP لدورة الحياة وخادم /api/mcp الأصيل لـ Home Assistant، وتعريض الكيانات الصريح، والإجراءات المشروطة بالموافقة، والإشعارات الاختيارية."
+sidebarTitle: "الوكلاء"
+icon: plug
+---
+
+import { UseCaseGuide } from "/snippets/use-case-guide.jsx";
+
+## المكوّنات
+
+يفصل المنزل الذكي بين **عمليات الحزمة** و**الوصول إلى كيانات Home Assistant** فصلاً صارماً؛ ولا يخترع StackKits أبداً خادم MCP ثانياً لـ Home Assistant، بل يمتلك Home Assistant نفسه سطح MCP الأصيل الخاص به.
+
+| الطلب أو القدرة | السطح ونقطة النهاية | الصلاحية والحدود |
+| --- | --- | --- |
+| التحقق مما إذا كان المنزل الذكي يعمل أو فحص حالة الحزمة | **StackKits MCP** (`/mcp`، مصادق برمز) | يقرأ دورة حياة الحزمة والحالة وأدلة الإعداد، ولا يقرأ كيانات Home Assistant ولا يتحكم في الأجهزة. |
+| التحدث مع Companion على الأجهزة الصوتية وقراءة الحالات وتشغيل الأجهزة اليومية | **[kombify لـ Home Assistant](/ar/apps/companion/home-assistant)** (يعمل داخل Home Assistant باتصال صادر) | تؤكّد رمزاً مرةً واحدة؛ لا يغادر أي رمز Home Assistant المنزل. وتبقى الأقفال والإنذارات والصفارات والكراجات والبوابات للحالة فقط. |
+| قراءة الكيانات المكشوفة أو المناطق أو صياغة خطة أتمتة مع وكيل آخر | **Home Assistant MCP الأصيل** (`/api/mcp`، Streamable HTTP) | للقراءة فقط. يتطلب أن يفعّل المالك تكامل [Home Assistant MCP Server](https://www.home-assistant.io/integrations/mcp_server/) الرسمي ويختار الكيانات المكشوفة. |
+| قراءة الصحة أو لقطات الحالة أو الأحداث الحية | **Home Assistant REST** (`/api`) و**WebSocket** (`/api/websocket`) | حالة للقراءة فقط وحالة حية باستخدام مصادقة Home Assistant. |
+| تنفيذ استدعاء خدمة مُدقَّق على كيان مكشوف | **Home Assistant MCP الأصيل** (`/api/mcp`) أو واجهة منتج محدودة النطاق | **كتابة مقيّدة — تتطلب موافقة صريحة** للهدف والإجراء المحددين. ولا يمنح تحميل تكامل MCP وحده صلاحية الكتابة أو تحرير الأتمتات أو الوصول إلى Supervisor أو النسخ الاحتياطي. |
+| إرسال إشعار أتمتة قصير إلى موجز Companion | **`notify.kombify`** الاختياري (جسر مضيف خاص `:18741`) | متوقف افتراضياً (`kombify-notify: true`). يحمل **نص المؤلف القصير فقط** (بحد أقصى 280 محرفاً و30 إشعاراً/ساعة لكل عقدة) — ولا يرفق أبداً حالات الكيانات أو الأقفال أو الكاميرات أو الحضور أو سجل المستشعرات. |
+
+### حيازة الرموز والحدود
+
+- في نشر الحاوية الأصلي، يكتب StackKits قالب اتصال عميل (`.stackkit/agent/home-assistant.mcp.json`) يشير إلى `https://smart-home.<domain>/api/mcp`. أما النسخ الخارجية أو HAOS فتستخدم عنوانها المربوط الخاص بها بدلاً من ذلك.
+- تستخدم المصادقة على `/api/mcp` بروتوكول OAuth/IndieAuth في Home Assistant أو رمزاً طويل الأمد ينشئه المالك. ولا يحتاج Companion إلى أيهما عند ربط Home Assistant عبر [kombify لـ Home Assistant](/ar/apps/companion/home-assistant). **لا يكتب StackKits أبداً `HOMEASSISTANT_TOKEN` داخل ملفات `.stackkit/`**، وتبقى بيانات اعتماد الإعداد في الحيازة المحلية الخاصة فقط.
+- مصادقة الوكيل وتعريض الكيانات والإجراءات المسموحة هي **ثلاث منح صلاحيات منفصلة**. أبلغ عن القدرات المفقودة صراحةً بدلاً من افتراض توفّر كل خدمة أو خطوة اقتران في Home Assistant عبر MCP.
+- يبقى المنزل الذكي المالك لأتمتات الأجهزة؛ ويجب ألا يكرّر سير عمل الأتمتة العام جداوله.
+
+## التحقق
+
+اختبر ظهور الحزمة للقراءة فقط أولاً دون منح أي وصول إلى كيانات Home Assistant:
+
+<div id="sh-agents-check" dir="rtl" lang="ar" className="uc not-prose">
+<UseCaseGuide id="sh-agents-check" />
+
+<div className="uc-prompt">
+<img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="Kubi" width="40" height="40" />
+
+<div>
+<div className="uc-prompt-head"><strong>اسأل Companion</strong><button type="button" data-uc-copy="" data-done="تم النسخ" data-manual="حدد الاقتباس وانسخه"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 8h11v13H9z M15 5V3H4v13h2" /></svg>نسخ السؤال</button><small role="status"></small></div>
+<div><p className="uc-quote">اعرض حالة عبء عمل المنزل الذكي لدينا وما إذا كانت أي إضافات اختيارية لـ MQTT أو Zigbee أو ESPHome مفعّلة. لا تُجرِ أي تغييرات ولا تلمس أي أجهزة.</p></div>
+<div><small>الصقه في Companion بنفسك؛ لا يُرسل أي شيء من هنا.</small></div>
+</div>
+</div>
+</div>
+
+قارن الرد مع [Node Hub](/ar/guides/stackkits/node-hub) و[حالة الحزمة](/ar/stackkits/reference/cli/status). لا يمنح هذا الفحص أي وصول إلى كيانات Home Assistant ولا يرسل أي أمر لجهاز.
+
+[ربط MCP](/ar/stackkits/reference/mcp-connector) · [تكامل Home Assistant MCP](https://www.home-assistant.io/integrations/mcp_server/) · [المزيد من أسئلة المنزل الذكي](/ar/guides/stackkits/use-cases/smart-home/companion)
+
+[التقنية](/ar/guides/stackkits/use-cases/smart-home/architecture) · [المنزل الذكي (Smart Home)](/ar/guides/stackkits/use-cases/smart-home)

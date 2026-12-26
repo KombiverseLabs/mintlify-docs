@@ -1,0 +1,38 @@
+---
+title: "التشغيل"
+description: "حدّد حجم المضيف وافهم الحاويات وترتيب بدء التشغيل وفحوصات الصحة خلف Vaultwarden وPassbolt CE."
+sidebarTitle: "التشغيل"
+icon: server
+---
+
+## المكوّنات
+
+على **Standalone Compose**، يعمل **Vaultwarden** كحاوية واحدة دائمة التشغيل ومقيمة بذاكرة منخفضة مع قاعدة بيانات SQLite مدمجة داخل `/data`. أما **Passbolt CE** فيشغّل حاويتين: تبدأ `passbolt-mariadb` أولاً على `passbolt-internal`، وتنتظر `passbolt` جاهزية MariaDB على المنفذ `3306` قبل تقديم HTTP على المنفذ `8080`.
+
+![مقارنة التشغيل: يعمل Vaultwarden كحاوية واحدة خلف Traefik على المنفذ 80 مع فحص صحة /alive ووحدة تخزين واحدة في /data؛ بينما يشغّل Passbolt CE حاوية passbolt-mariadb على المنفذ 3306 قبل passbolt على المنفذ 8080 مع ثلاث وحدات تخزين دائمة.](/images/guides/vault/vault-runtime-compare.svg)
+
+- **Vaultwarden (`vaultwarden:1.37.2`):** يعتمد على Traefik (L2) للتوجيه، ويستمع داخلياً على منفذ HTTP `80`، ويتحقق من الجاهزية عبر `GET /alive`، ويحجز `64m` من الذاكرة بحد أقصى `512m`، ويحفظ كل شيء في `vaultwarden-data` (`/data`).
+- **Passbolt CE (`passbolt:5.16.0-1-ce-non-root` + `mariadb:11.8`):** تتهيأ `passbolt-mariadb` أولاً (فحص الصحة `healthcheck.sh --connect --innodb_initialized`، بحجز `256m` وحد `1g`) قبل بدء `passbolt` (`wait-for.sh` على `passbolt-mariadb:3306`، وفحص صحة HTTP `/healthcheck/status.json` على المنفذ `8080`، بحجز `256m` وحد `1g`) مع ثلاث وحدات تخزين (`passbolt-gpg` و`passbolt-jwt` و`passbolt-mariadb-database`).
+
+| الخدمة | أثناء الاستخدام العادي | ما تتحقق منه عند الفشل |
+| --- | --- | --- |
+| `vaultwarden` | تخدم خزنة الويب وواجهة API لعملاء Bitwarden ومزامنة TOTP باستخدام SQLite في `/data` | افحص حالة `GET /alive` وسجلات الحاوية ونقطة ربط `vaultwarden-data` والمساحة الفارغة على القرص قبل إعادة التشغيل. |
+| `passbolt-mariadb` | تخزّن موارد Passbolt المشفّرة والمستخدمين والصلاحيات | تحقّق من صحة InnoDB والمساحة الفارغة على `passbolt-mariadb-database` قبل تشخيص `passbolt`. |
+| `passbolt` | تخدم تطبيق ويب Passbolt وواجهته البرمجية خلف Traefik | تأكّد من سلامة `passbolt-mariadb` وافحص وحدتي `passbolt-gpg` و`passbolt-jwt`. |
+
+### تحديد السعة وملفات الحوسبة
+
+| الخيار | الحد الأدنى للمضيف | ملفات الحوسبة | ذاكرة الحاوية | ملاحظات |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | نواتان، 2 GB ذاكرة عشوائية، 10 GB قرص | `low` و`standard` و`high` | 64 MiB محجوزة، 512 MiB حد أقصى | ميزات الخزنة نفسها في الملفات الثلاثة؛ وتقل الذاكرة المقاسة في وضع الخمول بالتشغيلات القياسية عن 30 MiB. |
+| **Passbolt CE** | نواتان، 4 GB ذاكرة عشوائية، 20 GB قرص | `standard` و`high` | 256 MiB–1 GiB لكل حاوية (حاويتان) | يتطلب MariaDB إلى جانب خدمة الويب؛ غير متاح على ملف `low`. |
+
+تغطي الحدود الدنيا للقرص خط أساس المنصة. خصّص ميزانية منفصلة لمرفقات الملفات (إذا كان أفراد الأسرة يرفقون مستندات بعناصر الخزنة) وللاحتفاظ بنسخ Kopia الاحتياطية.
+
+## التحقق
+
+نفّذ `stackkit status --json` في مساحة عمل الحزمة وتأكّد من أن خدمة الخزنة تبلّغ عن حالة سليمة. وبعد إعادة تشغيل المضيف أو الحاوية، سجّل الدخول إلى خزنة الويب وافتح القفل بكلمة مرورك الرئيسية وافتح قيد اختبار قائماً؛ فاستجابة `/alive` السليمة تثبت عمل عملية الخادم فقط، لا نجاح فك تشفير العميل أو المزامنة.
+
+[حالة الخدمات](/ar/stackkits/reference/cli/status) · [مرجع Vaultwarden](/ar/stackkits/apps/vaultwarden)
+
+[التقنية](/ar/guides/stackkits/use-cases/vault/architecture) · [الخزنة](/ar/guides/stackkits/use-cases/vault)

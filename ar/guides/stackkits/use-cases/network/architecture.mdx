@@ -1,0 +1,41 @@
+---
+title: "التقنية"
+description: "كيف يعمل AdGuard Home الاختياري إلى جانب محلّل DNS المحلي في Basement Kit، من Traefik والمنفذ 53535 وصولاً إلى وحدتي config وwork."
+sidebarTitle: "التقنية"
+icon: layer-group
+keywords: ["الشبكة", "التقنية", "AdGuard Home", "Traefik", "المنفذ 53535", "Standalone Compose", "Kopia"]
+---
+
+![يرسل الجهاز المحدد وحده طلبات DNS إلى AdGuard Home، بينما تواصل الأجهزة الأخرى استخدام خدمة DNS الأصلية.](/images/guides/network/network-deployment.svg)
+
+## النشر
+
+يبقى خط الأساس الشبكي لحزمتك وحالة استخدام Network الاختيارية منفصلين بوضوح عبر ثلاث طبقات:
+
+- **الأجهزة الخارجية (خارج المضيف):** تواصل أجهزة الأسرة غير المحددة استخدام DHCP الخاص بجهاز التوجيه وDNS المحلي القياسي للحزمة على المنفذ `53`. ولا يرسل استعلامات DNS إلى منفذ الشبكة المحلية الاختياري `53535` (UDP/TCP) عند ضبط `lan-listener=true` إلا عميل اختبار خاص واحد تكوّنه صراحةً وتدرجه في `selectedClients`. ويفتح المالك واجهة الإدارة في المتصفح عبر HTTPS (`network.<domain>`).
+- **L2 خط أساس الحزمة:** ينهي **Traefik** و**المصادقة الممرّرة (forward-auth)** اتصال HTTPS ويمرّران حركة إدارة المالك إلى المنفذ HTTP الداخلي `8080`. ويواصل **محلّل DNS المحلي للحزمة** امتلاك `*.lab.home` على المنفذ `53` ويعمل بوصفه خادم DNS الأعلى الوحيد (`localResolver`) لـ AdGuard Home. وتأخذ **Kopia** لقطة لوحدة `config` فقط عند تشغيل النسخ الاحتياطي المحلي.
+- **L3 · AdGuard Home.** تحمّل حاوية واحدة على العقدة المنزلية السياسة من StackSpec عند كل بدء تشغيل، وتصفّي DNS للعملاء المحددين فقط. وتستخدم نقطة نهاية الشبكة المحلية الاختيارية المنفذ 53535.
+- **L1 أساس المضيف:** يشغّل مضيف Linux Docker يستوفي الحد الأدنى للسياسة (`2` نواتا معالج، `4 GB` ذاكرة عشوائية، `20 GB` قرص) الحاوية (بحجز ذاكرة `128m` وحد `256m`) ويخزّن `config` (مشمولة بالنسخ الاحتياطي) منفصلة عن `work` (مستثناة).
+
+## المكوّنات
+
+<div dir="rtl" lang="ar" className="uc not-prose">
+<div className="uc-index">
+<a href="/ar/guides/stackkits/use-cases/network/architecture/applications"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l8 3v6q0 7-8 11Q4 18 4 11V5z M8.7 11.6l2.4 2.4 4.7-5" /></svg><span><strong>التطبيقات</strong><small>AdGuard Home وخط أساس الحزمة والاتصال المخطّط</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/network/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>التشغيل</strong><small>حاوية واحدة وفحص الصحة وفئات الحوسبة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/network/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>التكوين</strong><small>dns-policy في StackSpec والحدود والتوليد عند البدء</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/network/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>الشبكة</strong><small>مسار HTTPS والمنفذ الاختياري 53535 وحدود NAT</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/network/architecture/access"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3" /></svg><span><strong>الوصول</strong><small>المصادقة الممرّرة وتسجيل دخول مالك واحد دون سجلات استعلام</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/network/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>الوكلاء</strong><small>MCP لدورة الحياة ومهارة dns-policy وحدود الموافقة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/network/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>العملاء</strong><small>متصفح الإدارة مقابل حدود عميل DNS على المنفذ 53535</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/network/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>اللوحة</strong><small>الظهور في Node Hub وأدلة CLI والحالة المخطّطة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/network/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>التخزين</strong><small>وحدتا config وwork وسلوك الاستعادة التصريحي</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/network/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>الصيانة</strong><small>التحديثات المثبّتة واكتشاف الانحراف والإزالة الآمنة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## التحقق
+
+[افحص السياسة](/ar/guides/stackkits/use-cases/network/adguard-home#ag-policy)، ثم قارن موقعاً مسموحاً وموقعاً مُصفّى وعنوان حزمة محلي على جهاز الاختبار وعلى جهاز لم يُعدَّل.
+
+[نظرة عامة على الشبكة](/ar/guides/stackkits/use-cases/network) · [دليل AdGuard Home](/ar/guides/stackkits/use-cases/network/adguard-home)

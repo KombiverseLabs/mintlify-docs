@@ -1,0 +1,43 @@
+---
+title: "التقنية"
+description: "كيف تصل المتصفحات إلى Open WebUI أو AnythingLLM على مضيف Linux Docker لديك، وكيف يتشارك الاثنان Ollama الداخلي وأين تُحفظ البيانات."
+sidebarTitle: "التقنية"
+icon: layer-group
+---
+
+![تتصل المتصفحات عبر HTTPS بـ Traefik على مضيف Linux Docker بحماية Access Gate وTinyAuth. يوجّه Traefik العنوان ai.example.org إما إلى Open WebUI الافتراضي على المنفذ 8080 أو البديل AnythingLLM على المنفذ 3001. ويتصل كلاهما بحاوية Ollama الداخلية المشتركة على المنفذ 11434 عبر private-ai-internal دون أي منفذ Ollama منشور على المضيف. وتُعدّ وحدتا الدردشة ومساحات العمل مصدرَي نسخ احتياطي معلنين لـ Kopia بينما تُستثنى ollama-models من النسخ الاحتياطي. ويتصل موصّل kombify AI الصادر الاختياري على private-ai بالخارج بـ kombify AI دون فتح أي منافذ واردة؛ وتُختار الإضافات الاختيارية بشكل منفصل.](/images/guides/personal-ai/ai-deployment.svg)
+
+## النشر
+
+تتصل المتصفحات على شبكتك المنزلية عبر HTTPS بـ **Traefik** على مضيف Linux Docker لديك، ويحمي **Access Gate** و**TinyAuth** مسارات المتصفح على الشبكة المحلية قبل أن يمرّر Traefik الحركة داخلياً:
+
+- **بديل `private-ai` الافتراضي (الصندوق المتصل):** يمرّر Traefik العنوان `ai.<domain>` إلى **Open WebUI `v0.11.3`** على المنفذ الداخلي `8080`. وتُحفظ المحادثات والإعدادات في `open-webui-data` (`/app/backend/data`، مصدر نسخ احتياطي معلن).
+- **خيار `anythingllm` البديل (الصندوق المتقطع):** يستبدل اختيار `ai=anythingllm` تطبيق Open WebUI على `ai.<domain>` بـ **AnythingLLM `1.16.2`** على المنفذ الداخلي `3001`. وتُحفظ مساحات العمل والملفات المحلَّلة وفهارس LanceDB في `anythingllm-storage` (`/app/server/storage`، مصدر نسخ احتياطي معلن).
+- **بيئة تشغيل الاستدلال الداخلية المشتركة:** يتصل كلا البديلين عبر شبكة `private-ai-internal` الخاصة بـ **Ollama `0.34.0`** على المنفذ الداخلي `11434`. لا ينشر Ollama أي منفذ على المضيف ولا يستخدم الوصول الصادر إلا لسحب النماذج المطلوبة. وتُحفظ أوزان النماذج في `ollama-models` (`/root/.ollama`) المستثناة من النسخ الاحتياطي.
+- **الموصّل الصادر والإضافات الاختيارية (الصناديق المتقطعة):** على `private-ai`، يفتح `kombify-ai-connector` (`cloudflared`) الاختياري نفقاً صادراً فقط إلى kombify AI دون كشف أي منفذ وارد. وتعمل الإضافات الاختيارية المنفصلة (SearXNG وApache Tika وDocling وQdrant وLiteLLM وComfyUI وHermes Agent وOpenHands وPaperclip) على مضيفك فقط عند اختيارها صراحةً.
+- **أساس الحزمة والمضيف (L1 وL2):** يتطلب Standalone Compose على مضيف Linux Docker ما لا يقل عن 4 أنوية معالج و12 GiB ذاكرة عشوائية و40 GiB قرص (ملف `standard` أو `high`؛ ويُستثنى `low`). وتغطي **Kopia** وحدات الدردشة/مساحات العمل المُعلنة وفق سياسة النسخ الاحتياطي، مع بقاء التحقق الآلي لدورة حياة الذكاء الاصطناعي معلقاً.
+
+يحفظ التبديل بين Open WebUI وAnythingLLM وحدة `ollama-models`، لكنه لا يرحّل أبداً سجل الدردشة أو مساحات العمل بين التطبيقين.
+
+## المكوّنات
+
+<div dir="rtl" lang="ar" className="uc not-prose">
+<div className="uc-index">
+<a href="/ar/guides/stackkits/use-cases/personal-ai/architecture/applications"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /></svg><span><strong>التطبيقات</strong><small>Open WebUI وAnythingLLM وOllama والإضافات الاختيارية</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/personal-ai/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>التشغيل</strong><small>الحاويات وحدود الذاكرة وملفات GPU</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/personal-ai/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>التكوين</strong><small>خيارات StackSpec والأسرار ومسار التطبيق</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/personal-ai/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>الشبكة</strong><small>مسار HTTPS وOllama الداخلي والنفق الصادر</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/personal-ai/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>الوصول</strong><small>حيازة المالك وتسجيل الدخول وسحب الصلاحيات</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/personal-ai/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>الوكلاء</strong><small>حالة MCP ونطاق الموصّل وإضافات الوكلاء</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/personal-ai/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>العملاء</strong><small>الوصول عبر المتصفح والتنزيلات الأصلية</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/personal-ai/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>اللوحة</strong><small>بطاقات Cloud والميزانيات وشريط Companion</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/personal-ai/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>التخزين</strong><small>الوحدات المقسّمة وتغطية النسخ الاحتياطي والحدود</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/personal-ai/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>الصيانة</strong><small>الترقيات وحدود الترحيل والتشخيص</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## التحقق
+
+افتح `ai.<domain>` في المتصفح، وسجّل الدخول بصفتك المالك، وتأكّد من استجابة نموذج صغير مُنزَّل صراحةً لمطالبة غير ضارة، ثم أعد التحميل للتحقق من بقاء المحادثة. يتحقق هذا من الحاويات قيد التشغيل؛ [راجع حدود النسخ الاحتياطي والاستعادة بشكل منفصل](/ar/guides/stackkits/use-cases/personal-ai/architecture/storage).
+
+[الذكاء الاصطناعي الشخصي](/ar/guides/stackkits/use-cases/personal-ai)

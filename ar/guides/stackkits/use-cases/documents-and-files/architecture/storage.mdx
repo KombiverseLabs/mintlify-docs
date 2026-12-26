@@ -1,0 +1,61 @@
+---
+title: "التخزين"
+description: "تعرّف على وحدات Cloudreve وPaperless-ngx المشمولة في النسخ الاحتياطية الافتراضية للمحتوى، والوحدات المستبعدة، وكيفية التحقق من الاستعادة."
+sidebarTitle: "التخزين"
+icon: database
+---
+
+## المكوّنات
+
+على خلاف الصور — حيث تتطلب الصور الأصلية تغطية `media` — يصنّف StackKits مخزن ملفات **Cloudreve** (`user-content`) وأرشيف **Paperless-ngx** (`documents` و`config` و`database`) ضمن تغطية النسخ الاحتياطي الافتراضية **`content`**. ومع ذلك، ستظل بحاجة إلى مستودع Kopia مُعدّ خارج المضيف وإلى لقطة مُتحقَّق منها.
+
+<div dir="rtl" lang="ar" className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo" src="/images/guides/files/marks/cloudreve.png" alt="" width="40" height="40" /><div><strong>cloudreve-data</strong><small>الملفات والتكوين وقاعدة SQLite</small></div><span>user-content</span></div>
+<div><img noZoom className="uc-logo uc-kombify" src="/images/guides/files/marks/paperless-ngx.png" alt="" width="40" height="40" /><div><strong>أرشيف Paperless + قاعدة البيانات</strong><small>media وconsume وdata وPostgres</small></div><span>documents · database</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>لقطة Kopia (المحتوى الافتراضي)</strong><small>تأكد من ظهور جميع الوحدات المطلوبة واحتفظ بوجهة خارج المضيف</small></div></div>
+</div>
+</div>
+
+### تغطية الوحدات والاستثناءات
+
+| التطبيق | الوحدة (مسار الربط) | فئة النسخ الاحتياطي | تغطية `content` الافتراضية | ملاحظات |
+| --- | --- | --- | --- | --- |
+| **Cloudreve** | `cloudreve-data` (`/cloudreve/data`) | `user-content` | مشمولة | تحتوي على الملفات المرفوعة والتكوين وقاعدة بيانات SQLite المدمجة. تستخدم خطاف إيقاف مؤقت للتهدئة أثناء اللقطات حتى تبقى SQLite وبيانات الملفات متسقة. |
+| **Paperless-ngx** | `paperless-postgres-database` (`/var/lib/postgresql`) | `database` | مشمولة | المستخدمون والوسوم والجهات المرسِلة والأذونات وبيانات المستندات الوصفية. |
+| **Paperless-ngx** | `paperless-data` (`/usr/src/paperless/data`) | `config` | مشمولة | فهرس البحث وبيانات التصنيف وحالة التشغيل. |
+| **Paperless-ngx** | `paperless-media` (`/usr/src/paperless/media`) | `documents` | مشمولة | الملفات الأصلية وملفات PDF المؤرشفة المولَّدة والصور المصغّرة. |
+| **Paperless-ngx** | `paperless-consume` (`/usr/src/paperless/consume`) | `documents` | مشمولة | مجلد الاستقبال للمستندات التي تنتظر الاستيعاب. |
+| **Paperless-ngx** | `paperless-export` (`/usr/src/paperless/export`) | — (`backup: false`) | **مستبعدة** | مجلد إسقاط للتصدير اليدوي؛ لا تخزّن نسختك الاحتياطية الوحيدة هنا أبدًا. |
+| **Paperless-ngx** | `paperless-valkey-cache` (`/data`) | — (`backup: false`) | **مستبعدة** | وسيط وذاكرة تخزين مؤقت عابرة؛ يُعاد بناؤها عند بدء التشغيل. |
+| **Nextcloud** (بديل) | `nextcloud-html` و`nextcloud-postgres-database` | `user-content` و`database` | مشمولة | تُستبعد `nextcloud-valkey-cache`. |
+| **OpenCloud** (بديل) | `opencloud-config` و`opencloud-data` | `config` و`user-content` | مشمولة | كلتا الوحدتين الدائمتين مشمولتان؛ ولا توجد حاوية SQL. |
+| **Euro-Office** (إضافة) | `euro-office-data` | `documents` | مشمولة | تُستبعد سجلات المحرر. |
+
+لا يتشارك Cloudreve وPaperless-ngx وحدات التخزين أبدًا. وتحافظ إزالة حمل العمل على وحدات بياناته الدائمة افتراضيًا؛ إذ يُعدّ حذف الوحدات خيارًا صريحًا منفصلًا.
+
+## التحقق
+
+`stackkit backup status --json`
+
+إذا لم يُعدّ مستودع Kopia بعد، فابدأ بـ [النسخ الاحتياطي والاستعادة](/ar/guides/stackkits/back-up-and-restore).
+
+- تأكد أن `data.ready` تساوي `true` وعالج أي `data.warning` قبل الاعتماد على جدول زمني.
+- افحص `data.coverage`: بالنسبة لـ Cloudreve، تأكد من ظهور `cloudreve-data`؛ وبالنسبة لـ Paperless-ngx، تأكد من ظهور `paperless-postgres-database` و`paperless-data` و`paperless-media` و`paperless-consume` جميعها وعدم إدراج أي منها ضمن الاستثناءات.
+- تأكد من وجود مستودع النسخ الاحتياطي خارج المضيف الذي يحتفظ بالبيانات الأساسية. يؤثر تغيير سياسة النسخ الاحتياطي في اللقطات المستقبلية فقط — فتحقق من اللقطة المكتملة التالية.
+
+<span id="recovery"></span>
+## الاستعادة
+
+استخدم [تمرين الاستعادة](/ar/guides/stackkits/back-up-and-restore) على **طقم اختبار منفصل** ببيانات قابلة للتخلص — وليس على خادم الأسرة الحي أبدًا.
+
+1. في Cloudreve على طقم الاختبار، ارفع ملفًا واحدًا غير حساس داخل مجلد باسم **Restore-Test** (أو في Paperless-ngx، أرشف ملف PDF تجريبيًا بوسم **Restore-Test**). واحتفظ بنسخة مستقلة من الملف الأصلي في مكان آخر.
+2. خذ لقطة جديدة، ثم أعد تسمية المجلد (أو الوسم) داخل التطبيق وتأكد من ظهور الاسم الجديد.
+3. هيّئ الاستعادة في المرحلة التمهيدية (stage) أولًا للتحقق من الاستخراج — يجب أن يظل المجلد المعاد تسميته ظاهرًا على النظام الحي أثناء التهيئة.
+4. فعّل الاستعادة المهيأة على طقم الاختبار فقط (يستبدل التفعيل كل وحدة مشمولة على ذلك الطقم، بما في ذلك التطبيقات الأخرى). وبعد التفعيل، سجّل الدخول مجددًا وتأكد من عودة **Restore-Test** ونزّل الملف وقارنه بايتًا ببايت مع نسختك المستقلة.
+
+في [نتائج التوافق المنشورة](/ar/stackkits/reference/application-delivery-compatibility)، اجتاز تشغيل دورة الحياة المستقل لـ Files (Cloudreve) اختبار النسخ الاحتياطي والاستعادة في آلة افتراضية جديدة؛ بينما لا توجد بعد شهادة استعادة آلية لـ Paperless-ngx أو Nextcloud أو OpenCloud. ولا يثبت التدريب قابلية الاستعادة إلا للطقم والإصدار واللقطة المحددة التي اختُبرت.
+
+[فحص نسخ Cloudreve الاحتياطي](/ar/guides/stackkits/use-cases/documents-and-files/cloudreve#cloudreve-backup) · [فحص نسخ Paperless-ngx الاحتياطي](/ar/guides/stackkits/use-cases/documents-and-files/paperless#paperless-backup) · [النسخ الاحتياطي والاستعادة](/ar/guides/stackkits/back-up-and-restore)
+
+[التقنية](/ar/guides/stackkits/use-cases/documents-and-files/architecture) · [الملفات](/ar/guides/stackkits/use-cases/documents-and-files)

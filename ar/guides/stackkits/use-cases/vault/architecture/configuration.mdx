@@ -1,0 +1,39 @@
+---
+title: "التكوين"
+description: "فعّل Vaultwarden في StackSpec، وأنشئ حيازة admin-token المحلية، وراجع الخطة وتحقّق من النشر."
+sidebarTitle: "التكوين"
+icon: sliders
+---
+
+## المكوّنات
+
+تنشر هذه الوصفة **Vaultwarden على Standalone Compose** في مساحة عمل قائمة ومُتحقّق منها لـ [Basement Kit](/ar/stackkits/kits/basement-kit) أو [Cloud Kit](/ar/stackkits/kits/cloud-kit). وهي تثبّت Passwords فقط — ولا يمكن اختيار أي من امتدادات أسرار الخدمات أو Bitcoin المخطّطة.
+
+| المرحلة | ما تُجهّزه StackKits | ما ينبغي أن تراه |
+| --- | --- | --- |
+| **1 · الاختيار** | يسجّل `vault` مع `alternative: vaultwarden` و`secretRefs.admin-token` في `stack-spec.yaml` | مرجع مبهم `secret://workloads/vault/admin-token` دون أي رمز نصي صريح في الملف. |
+| **2 · الحيازة** | ينشئ أو يعيد استخدام `admin-token` المرتبط بالمالك محلياً دون طباعته | تأكيد الحيازة؛ ويتوقف مغلقاً عند وجود حيازة غير صالحة أو أجنبية. |
+| **3 · التوليد والتخطيط** | يحدد `vaultwarden` ومسار Traefik وعميل Pocket ID ووحدة `vaultwarden-data` | التغييرات المتوقّعة فقط؛ مع بقاء أعباء العمل ومسارات التخزين غير المرتبطة سليمة. |
+| **4 · التطبيق والتحقق** | يشغّل الحاوية وينفّذ فحوصات الصحة ويتحقق من مسار HTTPS | يظهر عنوان كلمات المرور في Node Hub ويجتاز التحقق عبر HTTP. |
+| **5 · إعداد المالك** | يجهّز دعوة المالك مع إبقاء `SIGNUPS_ALLOWED=false` | يُكمل المالك تسجيل الحساب وإنشاء كلمة المرور الرئيسية في العميل. |
+
+### تفعيل Vaultwarden ونشره
+
+1. في ملف `stack-spec.yaml` القائم، اختر `vault` ضمن `workloads` مع `alternative: vaultwarden` و`runtimeAdapterRef: standalone-compose`. واضبط `secretRefs.admin-token` على المرجع المبهم `secret://workloads/vault/admin-token`. أبقِ التخزين والموضع القائمين لموقعك كما هما، واتّبع البنية الموضحة في [تكوين StackSpec](/ar/guides/stackkits/configure-stack-spec) (أو [إضافة حالة استخدام](/ar/stackkits/reference/cli/use-cases#stackkit-use-cases-add) مع `vault`).
+2. تحقّق من صحة الاختيار وأنشئ حيازة لـ `admin-token` قبل التوليد. ينشئ الأمر الصادر [`stackkit secrets materialize`](/ar/stackkits/reference/cli/secrets) السر المحلي المرتبط بالمالك أو يعيد استخدامه دون طباعته. نفّذ `stackkit validate`، ثم `stackkit secrets materialize`، ثم `stackkit generate` و`stackkit plan --json` بهذا الترتيب.
+
+   توقّف عند أي خطأ في التحقق أو الحيازة أو الجاهزية، ولا تكتب أبداً رمزاً نصياً صريحاً في `stack-spec.yaml` ولا تستبدل حيازة غير صالحة أو أجنبية لتمرير الخطة.
+3. راجع موضع `vault` ومساره ووحدة التخزين الدائمة `/data` في الخطة، ثم نفّذ `stackkit apply` متبوعاً بـ `stackkit verify --http --json`.
+4. افتح عنوان كلمات المرور المُولَّد من [Node Hub](/ar/guides/stackkits/node-hub) وأكمل [الاستخدام الأول لـ Vaultwarden](/ar/stackkits/apps/vaultwarden#الاستخدام-الأول) (أو جهّز الدعوة والتحقق من بريد Pocket ID عبر [أمر الإعداد في CLI](/ar/stackkits/reference/cli/setup)). وتأكّد من بقاء التسجيل بالدعوة فقط (`SIGNUPS_ALLOWED=false`)، وادعُ شخصاً واحداً، وأكمل تسجيل الحساب الشخصي وإعداد كلمة المرور الرئيسية في خزنة الويب أو عميل Bitwarden.
+
+لا تعدّل ملفات Docker Compose أو البيئة المُولَّدة على المضيف الهدف — أجرِ التغييرات عبر `stack-spec.yaml` وأوامر دورة حياة StackKits.
+
+## التحقق
+
+على مضيف جديد، [تحقّق من المتطلبات المسبقة](/ar/stackkits/reference/cli/prepare) قبل البدء. وبعد نجاح `stackkit verify --http --json`، سجّل حساباً واحداً واحفظ تسجيل دخول تجريبياً مؤقتاً (مثل **Example Shop**)، وأقفل الخزنة وافتحها وتأكّد من المزامنة؛ فالدعوة وحدها لا تعني خزنةً عاملة.
+
+**نطاق التحقق:** في [توافق تسليم التطبيقات](/ar/stackkits/reference/application-delivery-compatibility) و[توافق أنظمة التشغيل](/ar/stackkits/reference/os-compatibility)، صُنّف `vault` المستقل مع Vaultwarden بوصفه `supported` على الإصدار المدرج هناك ضمن تشغيلات دورة حياة على آلة افتراضية جديدة (install وinit وgenerate وapply وsetup-vault وverify وowner-activation وvault-email-verification وvault-restart وbackup وrestore). ولا تتحقق تلك التشغيلات الآلية من تسجيل عميل Bitwarden أو فك تشفير العميل ومزامنته بعد الاستعادة، ولا من Passbolt CE أو محوّل `coolify` أو آلة افتراضية على شبكة منزلية أو تثبيت [Cloud Kit](/ar/stackkits/kits/cloud-kit) منفصل.
+
+[مرجع Vaultwarden](/ar/stackkits/apps/vaultwarden) · [الشبكة](/ar/guides/stackkits/use-cases/vault/architecture/network) · [العمليات اليومية](/ar/stackkits/reference/day-2-operations)
+
+[التقنية](/ar/guides/stackkits/use-cases/vault/architecture) · [الخزنة](/ar/guides/stackkits/use-cases/vault)

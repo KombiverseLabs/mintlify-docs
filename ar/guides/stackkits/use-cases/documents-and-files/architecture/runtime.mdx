@@ -1,0 +1,44 @@
+---
+title: "التشغيل"
+description: "احسب حجم المضيف وتعرّف على مقارنة حاوية Cloudreve الواحدة ببدء التشغيل متعدد الخدمات في Paperless-ngx."
+sidebarTitle: "التشغيل"
+icon: server
+---
+
+## المكوّنات
+
+على **Standalone Compose**، يعمل **Cloudreve** بوصفه حاوية واحدة مع قاعدة بيانات SQLite مدمجة ودون حاوية قاعدة بيانات خارجية. وعند تفعيل حمل العمل الاختياري **Paperless-ngx** (`documents`)، يبدأ **PostgreSQL 18** و**Valkey 9** أولًا على الشبكة الداخلية `paperless-internal`، ويعتمد **Paperless-ngx 3.1.3** على كليهما قبل تقديم واجهة الويب وعامل OCR وفهرس البحث.
+
+![على Standalone Compose، يعمل Cloudreve كحاوية واحدة مع SQLite مدمجة وcloudreve-data. وعند تفعيل إضافة Documents الاختيارية، يبدأ PostgreSQL 18 وValkey 9 أولًا قبل بدء Paperless-ngx على المنفذ 8000 لواجهة الويب وطابور OCR والبحث.](/images/guides/files/paperless-runtime.svg)
+
+| الخدمة | حمل العمل | أثناء الاستخدام العادي | ما يُفحص عند الفشل |
+| --- | --- | --- | --- |
+| Cloudreve (`4.18.0`) | `files` (افتراضي) | يقدّم واجهة الويب وREST API وقاعدة SQLite والملفات المرفوعة على المنفذ `5212` | افحص ربط `cloudreve-data` والمساحة الفارغة على القرص وسلامة HTTP على `/` قبل إعادة إنشاء الحاوية. |
+| Paperless-ngx (`3.1.3`) | `documents` (اختياري) | يقدّم واجهة الويب وواجهة API ومعالجة OCR والبحث النصي الكامل على المنفذ `8000` | إذا بقيت الملفات المرفوعة في الطابور، فافحص سلامة Valkey وضغط الذاكرة قبل إعادة تشغيل Paperless. |
+| PostgreSQL (`18`) | `documents` (اختياري) | يخزّن مستخدمي Paperless والوسوم والجهات المرسِلة والأذونات وبيانات المستندات الوصفية | افحص سلامة `pg_isready` ومساحة `paperless-postgres-database` وحفظ `database-password`. |
+| Valkey (`9-alpine`) | `documents` (اختياري) | يشغّل وسيط طابور المهام وذاكرة التخزين المؤقت لاستيعاب Paperless وOCR | افحص سلامة `valkey-cli ping`؛ فقد يحمّل Paperless الصفحات بينما تتوقف معالجة OCR في الخلفية إذا كان Valkey متوقفًا. |
+
+### التحجيم
+
+يعكس الجدول أدناه الحدود الدنيا المعلنة للمضيف وحجوزات المكوّنات في [كتالوج StackKits](/ar/stackkits/reference/use-case-catalog).
+
+| الاختيار | الحد الأدنى للمضيف (المعالج، الذاكرة، القرص) | حجز ذاكرة الوحدة / حدود الحاوية | الخدمات |
+| --- | --- | --- | --- |
+| Cloudreve · `low` | نواتان، 2 GB RAM، قرص 10 GB | حجز مقاس ~192 MB (الحد 1 GB) | `cloudreve` (المزايا نفسها الموجودة في `standard` و`high`) |
+| Cloudreve · `standard` أو `high` | نواتان، 4 GB RAM، قرص 20 GB | حجز مقاس 128 MB (الحد 1 GB) | `cloudreve` (لا يضيف اختيار `high` تطبيق Nextcloud أو OCR) |
+| Paperless-ngx · `standard` أو `high` | نواتان، 4 GB RAM، قرص 20 GB | حجز 1.25 GB (حدود 2 GB للتطبيق + 1 GB لـ PostgreSQL + 512 MB لـ Valkey) | `paperless` و`paperless-postgres` و`paperless-valkey` |
+| Nextcloud · `standard` أو `high` | نواتان، 4 GB RAM، قرص 20 GB | حجز 768 MB (حدود 3 GB للتطبيق + 1 GB لـ PostgreSQL + 256 MB لـ Valkey) | `nextcloud` و`nextcloud-postgres` و`nextcloud-valkey` |
+| OpenCloud · `standard` أو `high` | نواتان، 4 GB RAM، قرص 20 GB | حجز 1 GB (حد 2 GB وحد 1 CPU) | `opencloud` (دون حاوية SQL) |
+| Euro-Office · `standard` أو `high` | نواتان، 4 GB RAM، قرص 20 GB | حجز 2 GB (حد 4 GB) | `euro-office` (يُضاف فوق Nextcloud) |
+
+تغطي الحدود الدنيا للقرص المنصة فقط. احسب على حدة مساحة الملفات المرفوعة ونسخ PDF/A المؤرشفة المولَّدة والصور المصغّرة وفهارس البحث ولقطات النسخ الاحتياطي. كما أن تشغيل Cloudreve وPaperless-ngx معًا على مضيف واحد يجمع احتياجاتهما من الذاكرة والتخزين.
+
+**مثال.** يتطلب تخزين 100 GB من مجلدات الأسرة في Cloudreve إضافةً إلى 3,000 ملف PDF ممسوح ضوئيًا في Paperless-ngx (مع احتفاظ كل مستند بالملف الأصلي وملف PDF مؤرشف عبر OCR وصورة مصغّرة وفهرس بحث) هامشًا كافيًا لكلتا الوحدتين بالإضافة إلى مساحة حرة لأعمال OCR المؤقتة ووجهة نسخ احتياطي منفصلة.
+
+## التحقق
+
+شغّل `stackkit status --json` في مساحة عمل الطقم. وبعد إعادة تشغيل الحاوية، نزّل ملفًا مرفوعًا سابقًا من Cloudreve؛ وإذا كان Paperless-ngx مثبّتًا، فابحث عن مستند مؤرشف أقدم وتأكد أن ملف PDF تجريبيًا مرفوعًا حديثًا يُكمل معالجة OCR. وإذا فشلت عمليات الرفع الجديدة فقط، فتحقق من المساحة الحرة على القرص قبل تعديل النشر.
+
+[حالة الخدمة](/ar/stackkits/reference/cli/status) · [مرجع Cloudreve](/ar/stackkits/apps/cloudreve)
+
+[التقنية](/ar/guides/stackkits/use-cases/documents-and-files/architecture) · [الملفات](/ar/guides/stackkits/use-cases/documents-and-files)

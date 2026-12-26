@@ -1,0 +1,30 @@
+---
+title: "التشغيل"
+description: "حدّد حجم مضيفك، وقارن بصمة حاويتي Roundcube وStalwart، وافهم متطلب عقدة Cloud الحصرية لـ Stalwart."
+sidebarTitle: "التشغيل"
+icon: server
+---
+
+## المكوّنات
+
+يعمل كلا عبئي عمل البريد القابلين للتنفيذ كخدمتين بحاوية واحدة عبر Standalone Compose (`beta`، جاهز للتطبيق، لم تُتحقّق دورة حياته بعد) ويُدرجان في فئات الحوسبة الثلاث جميعها (`low` و`standard` و`high`). لا يغيّر أي من عبئي العمل حجز ذاكرة حاويته بين الفئات، ولا تضيف فئة `high` خادم بريد تلقائياً.
+
+| عبء العمل والوحدة | بيئة تشغيل الحاوية والمخزن | حجز / حد الذاكرة | الحد الأدنى للمضيف (`low` / `standard` و`high`) | قاعدة موضع العقدة |
+| --- | --- | --- | --- | --- |
+| `mail` · `stackkits-roundcube-runtime` | Roundcube Apache + قاعدة SQLite محلية | `128 MiB` / `256 MiB` | نواتان، 2 GB ذاكرة، 10 GB قرص (`low`)؛ نواتان، 4 GB ذاكرة، 20 GB قرص (`standard` و`high`) | عقدة Basement أو Cloud مشتركة |
+| `mail-server` · `stackkits-stalwart-runtime` | ملف تنفيذي واحد بلغة Rust لـ Stalwart + RocksDB مدمج | `512 MiB` / `1 GiB` | نواتان، 2 GB ذاكرة، 10 GB قرص (`low`)؛ نواتان، 4 GB ذاكرة، 20 GB قرص (`standard` و`high`) | **عقدة Cloud حصرية**؛ لا أعباء عمل تطبيقات أخرى؛ العقد المنزلية مرفوضة |
+
+### بدء التشغيل وفحوصات الصحة والتصليب
+
+- **Roundcube (`roundcube` على `mail-internal`):** يبدأ عبر نص دخول مُدار، ويربط مفتاح تشفير الجلسة المشتق من الحيازة عبر متغيرات البيئة، ويكشف منفذ HTTP الداخلي `80` مع فحص صحة HTTP `/`، ويعمل بـ `noNewPrivileges` و`capDrop: ALL`، ويبقى خاملاً بين طلبات المتصفح.
+- **Stalwart (`stalwart` على `mail-server-internal`):** يكتب مؤشر RocksDB الخفيف في `/etc/stalwart/config.json`، ويحمّل سر مسؤول الاسترداد الاحتياطي بحيازة المالك (`admin-password`)، ويهيّئ تتبّع stdout ومستمع الإرسال TCP `587` عند البدء الأول عبر واجهة إدارة JMAP المحلية، ويقدّم جاهزية HTTP على `/healthz/ready` في المنفذ الداخلي `8080`. يعمل بـ `noNewPrivileges` و`capDrop: ALL` ويحجز `512 MiB` لذاكرة RocksDB المؤقتة وتصفية البريد المزعج المدمجة.
+- **عقد العقدة الحصرية لـ Stalwart:** تستوفي عقدة عاملة مخصّصة في Cloud Kit متعدد العقد — أو Cloud Kit أحادي العقدة عبء العمل التطبيقي الوحيد عليه هو `mail-server` — قاعدة العقدة الحصرية. وتبقى خدمات المنصة الأساسية (موجّه الحافة والمراقبة والنسخ الاحتياطي) على العقدة، بينما يجب وضع جميع أعباء عمل التطبيقات الأخرى على عُقد منفصلة.
+- **لماذا يحتاج mailcow إلى ذاكرة أكبر بكثير:** رغم كونه مسجّلاً فقط (غير تنفيذي)، تبدأ معمارية mailcow متعددة الحاويات (Nginx وPostfix وDovecot وRspamd وSOGo وPHP-FPM وMariaDB وRedis) من حد أدنى 6 GB ذاكرة عشوائية للمضيف مقارنةً بحجز `512 MiB` لـ Stalwart.
+
+## التحقق
+
+تأكّد من أن الحاوية تُبلغ عن حالة سليمة قبل تشغيل إعداد صندوق البريد أو النطاق للمالك: يجب أن يستجيب Roundcube برمز HTTP `200` على مسباره الداخلي `/`، ويجب أن يستجيب Stalwart بالجاهزية على `/healthz/ready` (المنفذ `8080`) على عقدة Cloud حصرية ذات مساحة قرص فارغة كافية لنمو صناديق البريد المتوقّع ولقطات Kopia. وافحص حالة المضيف عبر سير عمل [العمليات اليومية](/ar/stackkits/reference/day-2-operations).
+
+[التكوين](/ar/guides/stackkits/use-cases/mail/architecture/configuration) · [الشبكة](/ar/guides/stackkits/use-cases/mail/architecture/network)
+
+[التقنية](/ar/guides/stackkits/use-cases/mail/architecture) · [البريد (Mail)](/ar/guides/stackkits/use-cases/mail)

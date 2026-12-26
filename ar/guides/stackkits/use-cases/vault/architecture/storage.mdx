@@ -1,0 +1,52 @@
+---
+title: "التخزين"
+description: "تحقّق من وحدات التخزين الدائمة التي تحفظ بيانات الخزنة، وما تغطيه لقطات Kopia افتراضياً، وما يجب أن يبقى خارج الخادم."
+sidebarTitle: "التخزين"
+icon: database
+---
+
+## المكوّنات
+
+تتطلب استعادة خزنة كلمات المرور **نصفين منفصلين**: لقطة وحدة التخزين الدائمة على الخادم **و**مواد فك التشفير الخاصة بكل شخص والمحفوظة خارج الخادم. ولا تسمح استعادة وحدة الخادم وحدها لأي شخص بفتح خزنة دون كلمة المرور الرئيسية (أو مجموعة استرداد OpenPGP في Passbolt).
+
+<div dir="rtl" lang="ar" className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo uc-vw" src="/images/guides/vault/marks/vaultwarden.svg" alt="" width="40" height="40" /><div><strong>vaultwarden-data</strong><small>/data · قاعدة SQLite ومفاتيح RSA والمرفقات</small></div><span>secret-material</span></div>
+<div><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3" /></svg><div><strong>خارج الخادم</strong><small>كلمة المرور الرئيسية ورمز 2FA والتصدير غير المتصل</small></div><span>user-held</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>لقطة Kopia</strong><small>تشمل تغطية content الافتراضية secret-material؛ احتفظ بنسخة خارج المضيف أيضاً</small></div></div>
+</div>
+</div>
+
+| التطبيق | وحدات التخزين الدائمة | فئة النسخ الاحتياطي | مشمولة في تغطية `content` الافتراضية؟ | ما يبقى خارج نسخ الخادم الاحتياطية |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `vaultwarden-data` ← `/data` (قاعدة SQLite ومفاتيح RSA والمرفقات والتكوين) | `secret-material` | نعم (أكّد ذلك في `data.coverage`) | كلمة المرور الرئيسية لكل شخص، ورمز الاسترداد الثنائي، والتصدير JSON المشفّر خارج الإنترنت، وحيازة `admin-token` المحلية لدى المالك |
+| **Passbolt CE** | `passbolt-mariadb-database` (`/var/lib/mysql`)، `passbolt-gpg` (`/etc/passbolt/gpg`)، `passbolt-jwt` (`/etc/passbolt/jwt`) | `database` / `secret-material` | أكّد الوحدات الثلاث صراحةً | مجموعة استرداد OpenPGP لكل شخص (`passbolt_private.asc`) وعبارة المرور |
+
+تنطبق إعدادات التغطية على اللقطة **التالية** بعد سريان السياسة. وما زلت تحتاج إلى وجهة نسخ احتياطي مُعدّة، ولقطة مكتملة، ونسخة مستقلة محفوظة خارج المضيف كي لا يؤدي تعطل عتاد الخادم إلى ضياع الخزنة الحية ونسختها الاحتياطية الوحيدة معاً. وتُبقي إزالة عبء العمل وحدات البيانات افتراضياً ما لم تُمسح صراحةً.
+
+## التحقق
+
+`stackkit backup status --json`
+
+إذا لم يسبق إعداد مستودع Kopia على حزمتك، فابدأ بـ [النسخ الاحتياطي والاستعادة](/ar/guides/stackkits/back-up-and-restore).
+
+- تأكّد من أن `data.ready` مضبوط على `true` وعالج أي `data.warning` قبل المتابعة.
+- افحص `data.coverage` (`managedVolumeNames` و`applicationVolumes` و`dataClasses`) وتحقّق من إدراج `vaultwarden-data` (و`secret-material`) وعدم ورودها ضمن الاستثناءات. وفي Passbolt CE، أكّد ظهور الوحدات الثلاث جميعها.
+- تحقّق مما إذا كان `offHostRecovery` أو `applicationRecovery` يُبلّغ عن `unverified` — فاللقطة المحلية على القرص نفسه لا تنجو من تعطل المضيف.
+
+<span id="recovery"></span>
+
+## الاستعادة
+
+استخدم [تمرين الاستعادة](/ar/guides/stackkits/back-up-and-restore) على **حزمة اختبار منفصلة** ببيانات مؤقتة — ولا تتدرّب أبداً على التفعيل الهدّام على خادم خزنة أسرتك الحي.
+
+1. **فحص السياسة مقابل اللقطة:** أكّد التغطية عبر `stackkit backup status --json`، ثم أنشئ لقطة جديدة مع حفظ تسجيل دخول مؤقت باسم **Example Shop** في خزنة الاختبار.
+2. **الاستخراج المرحلي:** عدّل أو أعد تسمية **Example Shop** في خزنة الاختبار، ثم شغّل استعادة مرحلية معزولة. يستخرج التحضير المرحلي اللقطة دون استبدال الوحدات الحية — وينبغي أن يظل العنصر المُعاد تسميته ظاهراً على الحية حتى التفعيل.
+3. **التفعيل (على حزمة الاختبار فقط):** يستبدل التفعيل كل وحدة تخزين مشمولة على تلك الحزمة ويعيد تشغيل الخدمات، ما يؤثر في أعباء العمل الأخرى على الحزمة نفسها أيضاً.
+4. **فحص التطبيق العامل:** بعد التفعيل، سجّل الدخول إلى خزنة الويب أو عميل Bitwarden، وافتح القفل بكلمة مرورك الرئيسية، وتحقّق من عودة **Example Shop** بقيمه الأصلية وإمكانية قراءته بعد دورة قفل وفتح.
+
+**حدود التحقق:** تغطي فحوصات دورة الحياة المنشورة مراحل install وapply وsetup-vault وbackup وrestore لـ Vaultwarden المستقل على آلة افتراضية جديدة بنظام Ubuntu 24.04 (راجع [توافق تسليم التطبيقات](/ar/stackkits/reference/application-delivery-compatibility)). ولا تختبر تلك التشغيلات تسجيل عميل Bitwarden أو تسجيل الدخول أو مزامنة القيود المشفّرة بعد الاستعادة — أكمل الخطوة 4 بنفسك واحتفظ بتصدير مشفّر خارج الإنترنت قبل تخزين أسرار لا يمكن إعادة إنشائها.
+
+[دليل النسخ الاحتياطي للأسرة](/ar/guides/stackkits/use-cases/passwords) · [مرجع النسخ الاحتياطي لـ Vaultwarden](/ar/stackkits/apps/vaultwarden#ما-الذي-ينسخ-احتياطيا) · [النسخ الاحتياطي والاستعادة](/ar/guides/stackkits/back-up-and-restore)
+
+[التقنية](/ar/guides/stackkits/use-cases/vault/architecture) · [الخزنة](/ar/guides/stackkits/use-cases/vault)

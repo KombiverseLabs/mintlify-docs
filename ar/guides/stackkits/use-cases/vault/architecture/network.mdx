@@ -1,0 +1,35 @@
+---
+title: "الشبكة"
+description: "افهم عنوان HTTPS للخزنة وإنهاء TLS في Traefik والمنافذ الداخلية وقواعد الوصول remote-private."
+sidebarTitle: "الشبكة"
+icon: network-wired
+---
+
+## المكوّنات
+
+تحلّ حزمتك اسم مضيف الخزنة (مثلاً `vault.<base>.kombify.me` أو `vault.example.org` افتراضياً، أو `vault.lab.home` في وضع `local-only` الاختياري) إلى **Traefik**، الذي ينهي اتصال HTTPS (`TLS 1.2+`) عند الطبقة L2 ويمرّر HTTP عادياً داخلياً عبر شبكة توجيه Docker الخاصة بالحزمة. استبدل `example.org` دائماً بالعنوان الدقيق الظاهر في [Node Hub](/ar/guides/stackkits/node-hub).
+
+| الخدمة | مسار HTTPS الخارجي | المنفذ الداخلي | شبكات Docker الداخلية | تعريض منافذ المضيف |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `https://vault.<domain>` | `80` (HTTP) | `stackkit-routing` و`vaultwarden-internal` | حلقة الاسترجاع `127.0.0.1` فقط (غير مكشوف مباشرةً على LAN أو WAN) |
+| **Passbolt CE** | `https://vault.<domain>` | `8080` (HTTP) | `stackkit-routing` و`passbolt-internal` | حلقة الاسترجاع `127.0.0.1` فقط |
+| **Passbolt MariaDB** | لا يوجد (داخلي فقط) | `3306` (SQL) | `passbolt-internal` | لا يوجد |
+
+أبقِ منافذ الحاوية الداخلية (`80` أو `8080`) خارج كل إشارة مرجعية في المتصفح وحقل **Server URL** في Bitwarden — فالعملاء يتصلون دائماً بـ `https://vault.<domain>` عبر Traefik.
+
+### الوصول الافتراضي remote-private والأوضاع الاختيارية
+
+- **جميع الحِزَم (Basement Kit وCloud Kit وModern Homelab):** يُعدّ الوصول `remote-private` المحمي بشهادة TLS وAccess Gate وهوية Pocket ID ومفتاح المرور والجهاز المسجّل (عبر `*.kombify.me` أو نطاقك الخاص دون الحاجة إلى تطبيق VPN) هو الوضع الافتراضي القياسي. راجع [توافق أنظمة التشغيل](/ar/stackkits/reference/os-compatibility) لحالة التحقق الحالية الخاصة بكل إصدار.
+- **وضع `local-only` الاختياري:** عند اختياره صراحةً، يبقى العنوان المحلي مثل `vault.lab.home` محصوراً في شبكتك المنزلية دون نفق أو تسجيل `*.kombify.me` أو وصول للإنترنت، ويتطلب DNS على الجهاز وثقة بشهادة CA المنزلية (راجع [الاستخدام اليومي](/ar/guides/stackkits/daily-use)).
+- **التعريض `public` دون مصادقة:** ليس افتراضياً أبداً، ويتطلب اشتراكاً صريحاً لكل خدمة.
+- **قاعدة موجّه App-OIDC (Vaultwarden):** على المسارات المحمية بالمصادقة الممرّرة لـ Access Gate، يعرّف Traefik موجّهاً بأولوية أعلى للطلبات الحاملة لترويسة `Stackkit-App-OIDC`. يجرّد تلك الترويسة قبل التمرير إلى Vaultwarden (مع الحفاظ على رمز `Authorization: Bearer` الخاص بـ Vaultwarden) ويرفض `/admin` دائماً في جلسات app-OIDC.
+
+## التحقق
+
+1. من جهاز مسجّل (في المنزل أو خارجه عبر عنوان `remote-private` الافتراضي، أو على شبكتك المنزلية في وضع `local-only` الاختياري)، افتح `https://vault.<domain>` في المتصفح. توقّف فوراً إذا أظهر المتصفح تحذير شهادة ولا تتجاوزه أبداً، وراجع [DNS الجهاز والثقة](/ar/guides/stackkits/daily-use) عند استخدام `local-only`.
+2. في مساحة عمل الحزمة، نفّذ `stackkit status --http --json` وقارن مسار الخزنة النشط بالعنوان المُدخل في عميلك.
+3. تحقّق من وصولك إلى شاشة تسجيل الدخول وإتمام فحص مزامنة واحد. لا يؤكّد وصول شاشة تسجيل الدخول وحده قدرة تطبيق Bitwarden الأصلي على تجاوز المصادقة الممرّرة — راجع [العملاء](/ar/guides/stackkits/use-cases/vault/architecture/interfaces).
+
+[العملاء](/ar/guides/stackkits/use-cases/vault/architecture/interfaces) · [الوصول](/ar/guides/stackkits/use-cases/vault/architecture/access)
+
+[التقنية](/ar/guides/stackkits/use-cases/vault/architecture) · [الخزنة](/ar/guides/stackkits/use-cases/vault)

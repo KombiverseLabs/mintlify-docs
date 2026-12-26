@@ -1,0 +1,42 @@
+---
+title: "التشغيل"
+description: "افهم اعتماديات Home Assistant Container وحدود الإضافات الاختيارية وملكية الأجهزة الخارجية وتحديد حجم المضيف."
+sidebarTitle: "التشغيل"
+icon: server
+---
+
+## المكوّنات
+
+على **Standalone Compose**، يعمل **Home Assistant Container** كحاوية واحدة دائمة التشغيل مع مسجّل SQLite مدمج داخل `/config` — دون الحاجة إلى حاوية قاعدة بيانات أو ذاكرة مؤقتة منفصلة. ولا تُنشر الإضافات الاختيارية (**Eclipse Mosquitto** و**Zigbee2MQTT** و**ESPHome**) إلا عند اختيارها صراحةً.
+
+![يعمل Home Assistant Container مستقلاً مع وحدة /config الدائمة. وتبقى الإضافات الاختيارية منفصلة: ينضم Mosquitto إلى شبكة Home Assistant الخاصة فقط مع تفعيل home-assistant-link؛ ويعتمد Zigbee2MQTT على محوّل USB حقيقي في /dev/zigbee ووسيط MQTT وحيازة سر مشتركة؛ ويعمل ESPHome مستقلاً لبرامج ESP32 وESP8266 الثابتة.](/images/guides/smart-home/smart-home-bridges.svg)
+
+| الخدمة | متى تعمل | فحص الصحة والتخزين | ما تتحقق منه عند الفشل |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | دائماً عندما يستخدم `smart-home` الخيار الافتراضي `home-assistant` | HTTP `/` على المنفذ الداخلي `8123`؛ و`/config` الدائم (`home-assistant-config`) | افحص مسار Traefik ونقطة ربط `/config` والمساحة الفارغة على القرص قبل إعادة التشغيل. |
+| **Eclipse Mosquitto** | فقط عند اختيار `smart-home-mqtt` | مسبار HTTP الداخلي systree (`:8080`) + MQTT مصادق (`:1883`)؛ و`/mosquitto/data` | تأكّد من حيازة سر العقدة لـ `mqtt-password` وتفعيل `home-assistant-link` إذا تعذّر على HA الوصول إليه. |
+| **Zigbee2MQTT** | فقط عند اختيار `smart-home-zigbee` | HTTP `/` على المنفذ الداخلي `8080`؛ و`/app/data` | تأكّد من مسار محوّل USB المادي (`/dev/zigbee`) وإمكانية الوصول إلى وسيط MQTT وسر الوسيط المشترك. |
+| **ESPHome** | فقط عند اختيار `smart-home-esphome` | HTTP `/` على المنفذ الداخلي `6052`؛ و`/config` (`esphome-config`) | ترفع ترجمة البرامج الثابتة استهلاك الذاكرة والمعالج؛ افحص الذاكرة المتاحة إذا فشلت عمليات البناء. |
+| **HAOS / القائمة / المستوردة** | عند اختيار بديل خارجي | فحص العقد (`home-assistant-instance`)؛ الضيف/المضيف مملوك خارجياً | شخّص المشكلة مباشرةً على الجهاز الخارجي أو مضيف Proxmox؛ إذ لا يدير StackKits بيئة تشغيل ضيفه. |
+
+### تحديد السعة وبصمة الموارد
+
+يُعدّ Home Assistant عبء عمل دائم التشغيل ونشط الإقامة. خطّط لهامش موارد على المضيف لخدمات الحزمة الأساسية بالإضافة إلى أي جسور اختيارية تختارها:
+
+| المكوّن | الحجز / الحد المُعلن للحاوية | ملفات الحوسبة | ملاحظات |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | حجز 512 MiB · حد 2 GiB | `low` و`standard` و`high` | يقارب خط الأساس المقاس في الخمول ~420–440 MiB ذاكرة عشوائية على مضيفين محدودين بنواتي معالج قبل إضافة سجلات كبيرة أو تكاملات. |
+| **Eclipse Mosquitto** | حجز 32 MiB · حد 128 MiB | `low` و`standard` و`high` | وسيط خفيف؛ يحفظ ملف الاستمرارية الرسائل المحتفظ بها عبر عمليات إعادة التشغيل الهادئة. |
+| **Zigbee2MQTT** | حجز 128 MiB · حد 512 MiB | `standard` و`high` | يتطلب تمرير جهاز USB تسلسلي حقيقي من المضيف إلى عبء العمل. |
+| **ESPHome** | حجز 256 MiB · حد 2 GiB | `standard` و`high` | تحدث قفزات في الذاكرة أثناء ترجمة البرامج الثابتة للوحات ESP32/ESP8266. |
+| **آلة Home Assistant OS الافتراضية** | ضيف جهاز مخصّص (الحد الأدنى نواتا معالج و4 GiB ذاكرة و32 GiB قرص) | `standard` | يُحدّد حجمه ويستضيفه مالك التجهيز الخارجي (راجع [Home Assistant على kombify](/ar/guides/stackkits/home-assistant-os)). |
+
+بما أن مضيفي ملف `low` يملكون ذاكرة محدودة، أبقِ الجسور الإضافية (`zigbee2mqtt` و`esphome`) والتكاملات الثقيلة على مضيفي `standard` أو `high`.
+
+## التحقق
+
+افحص حالة الحاوية والمسار باستخدام [مرجع الحالة](/ar/stackkits/reference/cli/status) المعتمد و[Node Hub](/ar/guides/stackkits/node-hub). وبعد إعادة تشغيل مخطّط لها، تحقّق من احتفاظ [مساعد التبديل الافتراضي](/ar/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) غير الضار بحالته بدلاً من اختبار العتاد المادي. وبالنسبة إلى Mosquitto، تحقّق من النشر/الاشتراك المصادق ورفض الوصول المجهول بشكل منفصل — فمسبار صحة HTTP وحده لا يثبت تسليم MQTT.
+
+[التطبيقات](/ar/guides/stackkits/use-cases/smart-home/architecture/applications) · [توافق أنظمة التشغيل](/ar/stackkits/reference/os-compatibility)
+
+[التقنية](/ar/guides/stackkits/use-cases/smart-home/architecture) · [المنزل الذكي (Smart Home)](/ar/guides/stackkits/use-cases/smart-home)

@@ -1,0 +1,49 @@
+---
+title: "التقنية"
+description: "كيف تصل أجهزة التلفاز والهواتف والمتصفحات إلى Jellyfin وEmby وNavidrome وAudiobookshelf على خادمك المنزلي، بدءًا من Traefik والهوية وحتى التخزين للقراءة فقط."
+sidebarTitle: "التقنية"
+icon: layer-group
+---
+
+![نشر الوسائط على Basement Kit باستخدام Standalone Compose: تتصل أجهزة التلفاز والهواتف والمتصفحات المنزلية عبر HTTPS (TLS 1.2+) بخادم Traefik في الطبقة L2، محميةً بواسطة Access Gate وTinyAuth، مع Pocket ID OIDC لتسجيل الدخول الموحّد في متصفح Jellyfin وفي Audiobookshelf. وداخل شبكات Docker في الطبقة L1، يوجّه Traefik النطاق media.domain إلى Jellyfin (الافتراضي) أو Emby على المنفذ الداخلي 8096، وmedia-music.domain الاختياري إلى Navidrome على المنفذ 4533، وmedia-audiobooks.domain الاختياري إلى Audiobookshelf على المنفذ 80. وتغطي لقطات Kopia وحدات تكوين التطبيقات وبياناتها والبيانات الوصفية، بينما تبقى مكتبات الوسائط للقراءة فقط في عهدة المالك خارج نسخ StackKits الاحتياطية.](/images/guides/media/media-deployment.svg)
+
+## النشر
+
+اقرأ المخطط من الأعلى إلى الأسفل لترى ما يعمل على أجهزتك، وما يوفّره الطقم في الطبقة L2، وما يعمل داخل شبكات Docker في الطبقة L1 على مضيف بملف **Standard** أو **High**:
+
+- **خارج الخادم (أجهزة الأسرة):** تتصل أجهزة التلفاز وأجهزة البث ومشغّلات الجوال ومتصفحات الويب عبر HTTPS (`TLS 1.2+`). يجري فك ترميز الفيديو وتشغيله على كل عميل ما لم يقم الخادم بإعادة الترميز صراحةً.
+- **L2 · حافة الطقم والهوية:** يُنهي **Traefik** تشفير TLS ويوجّه حسب اسم المضيف (`media.<domain>` و`media-music.<domain>` و`media-audiobooks.<domain>`)، محميًا بمصادقة **Access Gate** و**TinyAuth** الأمامية على مسارات المتصفح المحلية. يوفّر **Pocket ID** تسجيل دخول OIDC عبر المتصفح لـ Jellyfin (عبر إضافة SSO المدمجة) وAudiobookshelf؛ بينما يستخدم Emby وNavidrome حسابات محلية داخل التطبيق.
+- **L3 · حمل العمل الرئيسي `media` (المربع المتصل):** يستمع **Jellyfin** (الافتراضي) أو **Emby** (البديل) داخليًا على منفذ HTTP `8096`. يختار تفعيل الوسائط تطبيق Jellyfin ما لم تختر Emby صراحةً.
+- **L3 · الإضافات الاختيارية (المربعات المتقطعة):** يُختار **Navidrome** (`media-music`، المنفذ الداخلي `4533`) و**Audiobookshelf** (`media-audiobooks`، المنفذ الداخلي `80`) على نحو مستقل؛ إذ لا يؤدي تفعيل الوسائط أبدًا إلى تثبيتهما تلقائيًا.
+- **L1 · حدود التخزين والنسخ الاحتياطي:** تُدرَج وحدات حالة التطبيقات (`jellyfin-config` أو `emby-config` و`navidrome-data` و`audiobookshelf-config` و`audiobookshelf-metadata`) في لقطات **Kopia** باستخدام خطاف إيقاف مؤقت للتهدئة. بينما تُربَط مجلدات الوسائط (`/media` و`/music` و`/audiobooks`) **للقراءة فقط (`:ro`)** وتبقى مستبعدة من نسخ StackKits الاحتياطية، إلى جانب مجلد `/cache` المؤقت في Jellyfin.
+
+| إذا كنت تريد… | ما يتغير |
+| --- | --- |
+| [مقارنة التطبيقات والإضافات](/ar/guides/stackkits/use-cases/media/architecture/applications) | يحلّ Emby محل Jellyfin على `media.<domain>`. بينما يضيف Navidrome وAudiobookshelf مسارين وحاويتين منفصلين. |
+| [تحجيم المضيف](/ar/guides/stackkits/use-cases/media/architecture/runtime) | تتطلب الوسائط ملف حوسبة Standard أو High؛ إذ يستبعد الملف Low الوسائط. |
+| [تكوين التخزين والنشر](/ar/guides/stackkits/use-cases/media/architecture/configuration) | وجّه `storage.mediaRoot` إلى مجلد موجود على المضيف أو احتفظ بوحدة مكتبة مُدارة قبل التطبيق. |
+| [التحقق من التشغيل على العملاء](/ar/guides/stackkits/use-cases/media/architecture/interfaces) | تحقّق من التنزيلات الأصلية لأجهزة التلفاز والهواتف والمتصفح وعناوين HTTPS الدقيقة. |
+| [حماية مجموعتك](/ar/guides/stackkits/use-cases/media/architecture/storage) | احتفظ بنسخة مستقلة خارج المضيف من ملفات الوسائط إلى جانب نسخ Kopia الاحتياطية للتكوين. |
+
+## المكوّنات
+
+<div dir="rtl" lang="ar" className="uc not-prose">
+<div className="uc-index">
+<a href="/ar/guides/stackkits/use-cases/media/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/media/marks/jellyfin.svg" alt="" width="40" height="40" /><span><strong>التطبيقات</strong><small>Jellyfin وEmby وNavidrome وAudiobookshelf</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/media/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>التشغيل</strong><small>الحاويات وفحوصات السلامة والتحجيم</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/media/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>التكوين</strong><small>StackSpec ومسارات الوسائط وإعداد المالك</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/media/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>الشبكة</strong><small>أسماء المضيفين وTLS والمنافذ والعملاء</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/media/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>الوصول</strong><small>TinyAuth وPocket ID ومستخدمو الأسرة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/media/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>الوكلاء</strong><small>حالة MCP والمهارات المحلية والحدود</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/media/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>العملاء</strong><small>أجهزة التلفاز والهواتف وسطح المكتب والويب</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/media/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>اللوحة</strong><small>صفحة الوسائط والبطاقات وشاشات الأسرة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/media/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>التخزين</strong><small>تغطية النسخ الاحتياطي والاستثناءات والاستعادة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/media/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>الصيانة</strong><small>الترقيات والأعراض وحدود التراجع</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## التحقق
+
+شغّل فيديو قصيرًا واحدًا (أو مقطعًا صوتيًا لإضافة مفعّلة) من عميل أسري حقيقي، ثم أوقفه مؤقتًا في المنتصف وتأكد من ظهور موضع الاستئناف على جهاز ثانٍ. يثبت ذلك سلامة المسار الحي وربط التخزين. [اختبر استعادة النسخ الاحتياطي على حدة](/ar/guides/stackkits/use-cases/media/architecture/storage#recovery).
+
+[الوسائط](/ar/guides/stackkits/use-cases/media)

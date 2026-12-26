@@ -1,0 +1,34 @@
+---
+title: "الشبكة"
+description: "كيف يوجّه Traefik عنوان الذكاء الاصطناعي إلى Open WebUI أو AnythingLLM، ولماذا يبقى Ollama خاصاً وكيف يعمل الموصّل الصادر الاختياري."
+sidebarTitle: "الشبكة"
+icon: network-wired
+---
+
+## المكوّنات
+
+تحلّ حزمتك `ai.<domain>` إلى **Traefik**، الذي ينهي HTTPS على المنفذ `443` ويطبّق المصادقة الممرّرة لـ **Access Gate** و**TinyAuth** (`remote-private` افتراضياً عبر جميع الحِزَم عبر TLS وPocket ID ومفتاح المرور والجهاز المسجّل دون تطبيق VPN؛ ووضع `local-only` اختياري؛ و`public` بالاشتراك الصريح)، ويمرّر HTTP داخلياً إلى واجهة الدردشة النشطة لديك. استبدل `example.org` بالنطاق الظاهر في [Node Hub](/ar/guides/stackkits/node-hub).
+
+![تصل حركة HTTPS الواردة على المنفذ 443 إلى Traefik وAccess Gate اللذين يوجّهان ai.example.org إلى Open WebUI على المنفذ 8080 أو AnythingLLM على المنفذ 3001. ويتحدث كلاهما مع Ollama على http://ollama:11434 داخل private-ai-internal دون أي منفذ منشور على المضيف. ويستخدم Ollama الخروج الصادر فقط لسحب النماذج المطلوبة. ويتصل موصّل kombify AI الاختياري على private-ai بالخارج عبر Cloudflare Tunnel ويمرّر مسارات سرد النماذج وإكمال الدردشة فقط.](/images/guides/personal-ai/ai-routes.svg)
+
+| الخدمة | التعريض | المنفذ / العنوان الداخلي | الوصول الصادر |
+| --- | --- | --- | --- |
+| **Open WebUI** (`private-ai`) | HTTPS موجّه `ai.<domain>` خلف تسجيل دخول الحزمة | `:8080` ← `http://ollama:11434` | أعلام عدم الاتصال مفعّلة (`OFFLINE_MODE=true`، `HF_HUB_OFFLINE=1`) |
+| **AnythingLLM** (`anythingllm`) | HTTPS موجّه `ai.<domain>` خلف تسجيل دخول الحزمة | `:3001` ← `http://ollama:11434` | التتبع معطّل (`DISABLE_TELEMETRY=true`) |
+| **Ollama** | **غير منشور** (`private-ai-internal` فقط) | `:11434` | جسر صادر لتنزيلات النماذج التي يطلبها المالك |
+| **موصّل kombify AI** (اختياري، `private-ai`) | **لا منفذ أو مسار وارد**؛ القياسات على `127.0.0.1:20241` | يتصل بـ `http://ollama:11434` | نفق Cloudflare صادر إلى kombify AI (السرد والتفاصيل وإكمالات الدردشة فقط) |
+| **الإضافات الداخلية** (`SearXNG` و`Tika` و`Docling` و`Qdrant`) | **لا مسار أولي**؛ داخلية افتراضياً مع وصول اختياري `local` أو `remote-private` | `:8080`، `:9998`، `:5001`، `:6333` | يرسل `SearXNG` وحده استعلامات بحث الويب للخارج؛ ولا يملك `Qdrant` خروجاً صادراً |
+| **LiteLLM** (`ai-gateway`) | HTTPS خاص (`local` أو `remote-private`)؛ تصادق التطبيقات مباشرةً مع LiteLLM بمفتاحه الرئيسي | `:4000` | لا يوجد وصول صادر |
+| **إضافات المتصفح** (`ComfyUI` و`Hermes` و`OpenHands` و`Paperclip`) | مسارات HTTPS خاصة خلف تسجيل دخول الحزمة عند اختيارها | `:8188`، `:9119`، `:8000`، `:3100` | لا يملك Paperclip وصولاً صادراً، ويعطّل ComfyUI عقد API الخارجية افتراضياً |
+
+### لماذا يبقى Ollama غير منشور
+
+لا تملك واجهة Ollama HTTP API مصادقة مستخدمين مدمجة. إبقاء Ollama محصوراً على `private-ai-internal` دون منفذ منشور على المضيف يمنع الأجهزة الأخرى على شبكتك المحلية أو الإنترنت من استدعاء `:11434` مباشرةً. وإذا احتجت إلى نقطة نهاية API متوافقة مع OpenAI ومصادَق عليها للأدوات المحلية في شبكتك، فقيّم إضافة **LiteLLM** (`ai-gateway`) القابلة للاختيار بشكل منفصل والمحمية بمفتاحها الرئيسي في الحيازة بدلاً من نشر Ollama.
+
+## التحقق
+
+افتح `https://ai.<domain>` على شبكتك المنزلية وتحقّق من قفل HTTPS صالح دون تجاوز شهادة. وتأكّد من جهاز آخر على شبكتك المحلية من تعذّر الوصول إلى المنفذ `11434` على المضيف. وإذا فعّلت موصّل kombify AI الاختياري، فاستخدم **Check connection** في **Settings ← AI access** للتحقق من حالة النفق الصادر.
+
+[حدود الوصول](/ar/guides/stackkits/use-cases/personal-ai/architecture/access) · [الاستخدام اليومي والثقة المحلية](/ar/guides/stackkits/daily-use#use-it-from-a-phone-or-another-computer)
+
+[التقنية](/ar/guides/stackkits/use-cases/personal-ai/architecture) · [الذكاء الاصطناعي الشخصي](/ar/guides/stackkits/use-cases/personal-ai)

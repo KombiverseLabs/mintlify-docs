@@ -1,0 +1,50 @@
+---
+title: "التقنية"
+description: "كيف يتصل البريد الخاص (Roundcube) بصندوق بريد قائم، وكيف يعمل خادم البريد الخاص الاختياري (Stalwart) على عقدة Cloud مخصّصة."
+sidebarTitle: "التقنية"
+icon: layer-group
+---
+
+![طوبولوجيا نشر البريد التي توضح عبئي عمل مستقلّين في StackKits: البريد الخاص (Roundcube) على Basement Kit أو Cloud Kit خلف Traefik متصلاً بالخارج عبر IMAP وSMTP بمزوّد خارجي قائم مع نسخ Kopia احتياطياً لتفضيلات SQLite ونقاط نهاية الخادم؛ وخادم البريد الخاص الاختياري (Stalwart) على عقدة Cloud مخصّصة بعنوان IPv4 عام ثابت وإدارة ويب Traefik وتمرير TLS-ALPN-01 على المنفذ 443 ومنافذ TCP المنشورة 25 و465 و587 و993 و4190 وسجلات DNS وPTR التي ينشرها المالك ومرحّل TLS صادر اختياري ونسخ Kopia احتياطياً لمخزن RocksDB الكامل الخاص بـ Stalwart.](/images/guides/mail/mail-deployment.svg)
+
+## النشر
+
+اقرأ المخطط كعمودين مستقلّين من الأعلى إلى الأسفل. يثبّت تفعيل **البريد الخاص** (`mail`) الجانب الأيسر فقط؛ أما **خادم البريد الخاص بك** (`mail-server`) فهو خيار منفصل على عقدة Cloud مخصّصة على الجانب الأيمن:
+
+- **العملاء والشبكات الخارجية (خارج المضيفين):** تتصل المتصفحات وتطبيقات البريد الأصلية عبر HTTPS (`mail.<domain>`) بـ Roundcube أو عبر IMAPS/الإرسال المشفّر بمزوّدك أو بـ Stalwart. وتبقى سجلات DNS الخارجية (`A` و`MX` و`SPF` و`DKIM` و`DMARC` و`SRV` الاختياري) وDNS العكسي لدى مزوّد الخادم (`PTR`) دائماً خارج StackKits.
+- **L2 · حافة الحزمة:** ينهي **Traefik** اتصال TLS لـ `mail.<domain>` (ممرّراً منفذ HTTP `80` داخل `mail-internal` إلى Roundcube مع حماية المصادقة الممرّرة)، وعلى عقدة بريد Cloud مخصّصة يوجّه إدارة ويب `mail-server.<domain>` إلى المنفذ `8080` مع تمرير تحديات شهادات TLS-ALPN-01 فقط على المنفذ `443` إلى Stalwart.
+- **L3 · البريد الخاص (`mail`، العمود الأيسر):** يعمل **Roundcube Webmail** على Basement Kit أو Cloud Kit عبر ملفات الحوسبة `low` و`standard` و`high` (حجز ذاكرة `128 MiB` وقاعدة SQLite)، ولا يفتح منفذ SMTP عاماً، ولا يمسّ DNS، ويتصل بالخارج بخادمي IMAP وSMTP القائمين لديك مع تقديم مستندات إعداد الأجهزة.
+- **L3 · خادم البريد الخاص (`mail-server`، العمود الأيمن، اختياري):** يعمل **Stalwart Mail Server** حصرياً على عقدة Cloud مخصّصة (حجز ذاكرة `512 MiB` ومخزن RocksDB) بعنوان IPv4 عام ثابت ومنافذ TCP منشورة `25` و`465` و`587` و`993` و`4190`. وتُرفض العقد المنزلية. ويغادر البريد الصادر مباشرةً على المنفذ `25` أو عبر مرحّل TLS مُتحقّق منه اختياري.
+- **L1 · حدود التخزين والنسخ الاحتياطي:** تنسخ **Kopia** احتياطياً وحدتي `roundcube-database` و`roundcube-mailbox` الخاصتين بـ Roundcube (لا رسائل مزوّدك الخارجي)، وعلى عقدة Stalwart تنسخ احتياطياً كامل وحدة `stalwart-data` لـ RocksDB (صناديق البريد والحسابات ومفاتيح DKIM والإعدادات) باستخدام خطاف إيقاف هادئ (quiesce-stop).
+
+| إذا كنت تريد… | ما الذي يتغير |
+| --- | --- |
+| [مقارنة خيارات البريد](/ar/guides/stackkits/use-cases/mail/architecture/applications) | قارن Roundcube وStalwart مع mailcow المسجّل فقط وPaperwork المُدار. |
+| [تحديد حجم المضيف أو العقدة](/ar/guides/stackkits/use-cases/mail/architecture/runtime) | يناسب كلا عبئي العمل فئات `low` و`standard` و`high`، لكن Stalwart يتطلب عقدة Cloud حصرية. |
+| [مراجعة الإعداد والأسرار](/ar/guides/stackkits/use-cases/mail/architecture/configuration) | توفّر ملفات إعداد المالك الخاصة بيانات اعتماد صندوق البريد أو النطاق مرةً واحدة دون تخزين كلمات المرور في StackSpec أو الحزم. |
+| [فحص المنافذ وDNS والمرحّلات](/ar/guides/stackkits/use-cases/mail/architecture/network) | لا يحتاج Roundcube إلى أي تغييرات في DNS؛ بينما ينشر Stalwart خمسة منافذ بريد ويتطلب A وMX وSPF وDKIM وDMARC وPTR. |
+| [عرض عدد الرسائل غير المقروءة على لوحة التحكم](/ar/guides/stackkits/use-cases/mail/architecture/dashboard) | تقرأ بطاقة Mail في Cloud من Paperwork أو Stalwart JMAP أو IMAP العام وتفرض خصوصية العدد فقط على العروض المشتركة. |
+| [فحص نطاق النسخ الاحتياطي والاستعادة](/ar/guides/stackkits/use-cases/mail/architecture/storage) | افصل بين حالة العميل فقط (Roundcube) وبين حيازة صناديق البريد المرجعية (Stalwart). |
+
+## المكوّنات
+
+<div dir="rtl" lang="ar" className="uc not-prose">
+<div className="uc-index">
+<a href="/ar/guides/stackkits/use-cases/mail/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/mail/marks/roundcube.svg" alt="" width="40" height="40" /><span><strong>التطبيقات</strong><small>Roundcube وStalwart وmailcow وPaperwork</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/mail/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>التشغيل</strong><small>فئات الحوسبة والذاكرة والعقد الحصرية</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/mail/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>التكوين</strong><small>أعباء العمل وأسرار الحيازة وإعداد المالك</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/mail/architecture/network"><img noZoom className="uc-logo uc-traefik" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>الشبكة</strong><small>المسارات ومنافذ البريد وDNS وPTR والمرحّلات</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/mail/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>الوصول</strong><small>حراسة المسار وتسجيل الدخول الأصلي وظهور الإدارة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/mail/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>الوكلاء</strong><small>المهارات وMCP وواجهة JMAP وموافقة الإرسال</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/mail/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>العملاء</strong><small>التطبيقات وروابط الإعداد وظهور Cloud</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/mail/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>اللوحة</strong><small>مصادر بطاقة Mail وأحجامها وخصوصيتها</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/mail/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>التخزين</strong><small>الوحدات والحيازة وحدود الاستعادة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/mail/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>الصيانة</strong><small>الحالة التجريبية وفحوصات التسليم والتحديثات</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## التحقق
+
+تحقّق من مسارك النشط من جهاز مستقل قبل الاعتماد عليه: في Roundcube افتح رسالة واحفظ مسوّدة دون إرسالها؛ وفي Stalwart أكّد سجلات DNS وPTR وشهادة TLS الموثوقة ورسالة اختبار يدوية ثنائية الاتجاه قبل توجيه سجل MX لنطاق حي. وبما أنه لم يُجرَ تشغيل اختبار دورة حياة آلي لأي من عبئي العمل بعد، [تحقّق من النسخ الاحتياطي والاستعادة](/ar/guides/stackkits/use-cases/mail/architecture/storage) على بيانات مؤقتة أولاً.
+
+[البريد (Mail)](/ar/guides/stackkits/use-cases/mail)

@@ -1,0 +1,42 @@
+---
+title: "الشبكة"
+description: "قارن بصمة Roundcube المعتمدة على HTTPS فقط أمام منافذ البريد المنشورة وعنوان IPv4 الثابت وDNS العكسي وتمرير TLS-ALPN-01 والمرحّل الصادر في Stalwart."
+sidebarTitle: "الشبكة"
+icon: network-wired
+---
+
+## المكوّنات
+
+تمثّل الشبكة أوضح حد فاصل بين البريد الخاص وخادم البريد الخاص بك؛ فلا يحتاج Roundcube إلا إلى مسار ويب HTTPS عادي واتصالات صادرة إلى مزوّدك الخارجي، بينما يتطلب Stalwart عقدة Cloud مخصّصة بمستمعات بريد عامة مباشرة، وتطابق DNS الأمامي والعكسي، ومسار SMTP صادر سليم.
+
+| الحد | البريد الخاص (`mail` / Roundcube) | خادم البريد الخاص (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| مسار الويب (HTTPS) | `https://mail.<domain>` ← Traefik ← HTTP `80` (`mail-internal`) | `https://mail-server.<domain>` ← Traefik ← HTTP `8080` (`mail-server-internal`) |
+| منافذ البريد المنشورة | **لا يوجد** | TCP `25` (SMTP) و`465` (SMTPS) و`587` (Submission/STARTTLS) و`993` (IMAPS) و`4190` (ManageSieve) |
+| مسار الشهادات | HTTPS قياسي للحزمة عبر Traefik | إدارة الويب عبر Traefik؛ وTLS للبريد عبر Let’s Encrypt **TLS-ALPN-01** (يمرّر Traefik فقط `acme-tls/1` على TCP `443` إلى Stalwart) |
+| متطلب عنوان IP | يعمل خلف NAT المنزلي أو IP السحابي | **يتطلب IPv4 عاماً ثابتاً**؛ وتُرفض العقد التي تعتمد IPv6 فقط كي لا تُفقد رسائل المرسلين عبر IPv4 فقط |
+| أهلية الحزمة المنزلية | مدعوم (`local` و`remote-private` و`public`) | **مرفوض** (تنشر الحِزَم المنزلية للخارج عبر نسيج وصول وتفتقر إلى IPv4 مباشر وارد لـ MX وتمرير TLS-ALPN-01) |
+| الحركة الصادرة | IMAP صادر (`993`/`143`) وSMTP صادر (`465`/`587`) إلى مزوّدك | SMTP صادر مباشر (`25`) **أو** مرحّل TLS مُتحقّق منه اختياري (`587` STARTTLS / `465` SSL) |
+| سجلات DNS وPTR | **لا يوجد** | ينشر المالك `A` و`MX` و`SPF` و`DKIM` و`DMARC` و`SRV` اختيارياً، بالإضافة إلى `PTR` لـ IPv4 لدى مزوّد الخادم |
+
+### نقاط نهاية الإعداد التلقائي التي يقدّمها Roundcube
+
+بعد أن يحفظ إعداد المالك نقطتي نهاية IMAP وSMTP، يقدّم `https://mail.<domain>` ثلاث نقاط نهاية لإعداد الأجهزة خالية من الأسرار (تُرسل جميعها مع `Cache-Control: no-store` و`X-Content-Type-Options: nosniff`):
+
+- `/mail/config-v1.1.xml?emailaddress=<address>` (و`/.well-known/autoconfig/mail/config-v1.1.xml`) — ملف Mozilla autoconfig XML لمرجع Thunderbird وFairEmail.
+- `/mail.mobileconfig?email=<address>` — ملف تعريف تكوين Apple غير موقّع لأجهزة iPhone وiPad وMac.
+- `/autodiscover/autodiscover.xml` — نقطة نهاية Outlook POX autodiscover.
+
+وبما أن تطبيقات البريد تستعلم عن الإعداد التلقائي تحت نطاق مزوّدك الخارجي لا نطاق حزمتك، فإن الاكتشاف التلقائي عبر DNS خارج نطاق البريد الخاص؛ فتفتح رابط ملف التعريف مباشرةً أو تنسخ الإعدادات يدوياً.
+
+### ملاحظات IONOS Cloud المُدارة والمنفذ الصادر 25
+
+عندما يجهّز Homelab عقدة بريد IONOS Cloud مُدارة من kombify، يهيّئ عنوان IPv4 عاماً محجوزاً وسجل DNS عكسياً (`PTR`) عبر واجهة IONOS DNS reverse-record API وقواعد جدار حماية NIC تفتح منافذ TCP `25` و`465` و`587` و`993` و`4190` و`443`. أما فتح المنفذ الصادر `25` لدى مزوّد سحابي معيّن أو عقدة مُدارة فيعتمد على سياسة المزوّد الفعلية؛ وإذا كان المنفذ `25` محجوباً، فأضف مرحّل smarthost عبر TLS مُتحقّقاً منه في الإعداد وضمّن مزوّد المرحّل في سجل SPF لنطاقك.
+
+## التحقق
+
+بالنسبة إلى Roundcube، تأكّد من تحميل `https://mail.<domain>` عبر TLS ومن أن نقطة نهاية autoconfig تُرجع اسمي مضيفي IMAP وSMTP المحفوظين دون كشف أي كلمة مرور. وبالنسبة إلى Stalwart، تحقّق من تطابق استعلامي `A` و`PTR` الخارجيين مع `mail-server.<domain>`، وتأكّد من وصول منافذ TCP `25` و`465` و`587` و`993` و`4190` و`443` إلى عقدة Cloud، ومن استبدال شهادة Let’s Encrypt بشهادة البريد الموقّعة ذاتياً الأولية قبل تبديل سجلات MX.
+
+[متطلبات DNS والخادم](/ar/guides/stackkits/use-cases/mail/dns) · [العملاء](/ar/guides/stackkits/use-cases/mail/architecture/interfaces)
+
+[التقنية](/ar/guides/stackkits/use-cases/mail/architecture) · [البريد (Mail)](/ar/guides/stackkits/use-cases/mail)

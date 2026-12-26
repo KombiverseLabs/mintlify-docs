@@ -1,0 +1,37 @@
+---
+title: "الشبكة"
+description: "تعرّف على كيفية توجيه Traefik للمنزل الذكي والإضافات الاختيارية عبر HTTPS، ولماذا يبقى MQTT وnotify.kombify خاصّين، وأين تتصل النسخ الخارجية."
+sidebarTitle: "الشبكة"
+icon: network-wired
+---
+
+## المكوّنات
+
+يحلّ DNS أسماء مضيفي حزمتك إلى [Basement Kit](/ar/stackkits/kits/basement-kit). وينهي [Traefik](/ar/stackkits/apps/traefik) اتصال HTTPS (`TLS 1.2+`) ويمرّر حركة المتصفح وواجهة API إلى منافذ الحاويات الداخلية المربوطة بحلقة الاسترجاع فقط. استبدل `example.org` بالنطاق الظاهر في [Node Hub](/ar/guides/stackkits/node-hub) (`<base>.kombify.me` افتراضياً مع وصول `remote-private` على الأجهزة المسجّلة، أو نطاقك الخاص، أو `lab.home` في وضع `--local-only` الصريح الذي يبقى للشبكة المحلية فقط دون VPN خاص).
+
+![ينهي Traefik اتصال HTTPS على نطاقك المنزلي ويوجه smart-home إلى Home Assistant على المنفذ الداخلي 8123، وsmart-home-zigbee الاختياري إلى Zigbee2MQTT على المنفذ 8080، وsmart-home-esphome الاختياري إلى ESPHome على المنفذ 6052 خلف Access Gate وTinyAuth. يبقى Eclipse Mosquitto على منفذ MQTT الخاص 1883 دون مسار HTTPS. ويستخدم kombify notify الاختياري جسر بوابة حاويات خاصاً إلى وكيل عقدة المضيف على المنفذ 18741. وتحتفظ نسخ HAOS والقائمة والمستوردة الخارجية بعنوانها المربوط الخاص بها.](/images/guides/smart-home/smart-home-network.svg)
+
+| الوجهة أو المسار | المنفذ الداخلي والبروتوكول | التعريض والملاحظات |
+| --- | --- | --- |
+| `https://smart-home.example.org` | HTTP `8123` (Home Assistant Container) | واجهة الويب الرئيسية وREST (`/api`) وWebSocket (`/api/websocket`) وMCP الأصيل (`/api/mcp`) واستدعاء OIDC (`/auth/oidc/callback`). احذف `:8123` من عناوين العملاء. |
+| `https://smart-home-zigbee.example.org` | HTTP `8080` (Zigbee2MQTT الاختياري) | يُولَّد فقط عند اختيار `smart-home-zigbee`؛ محمي بواسطة Access Gate وTinyAuth. |
+| `https://smart-home-esphome.example.org` | HTTP `6052` (ESPHome الاختياري) | يُولَّد فقط عند اختيار `smart-home-esphome`؛ محمي بواسطة Access Gate وTinyAuth. |
+| مستمع MQTT الخاص | TCP `1883` (Mosquitto الاختياري) | خاص بشبكة Docker الداخلية افتراضياً. يضم ضبط `home-assistant-link: true` الوسيط إلى شبكة Home Assistant الخاصة دون نشر TCP `1883` على الشبكة المحلية، بينما يُعدّ كشف مستمع LAN إعداداً صريحاً منفصلاً. **لا تشفّر مسارات HTTPS نقل MQTT.** |
+| جسر `notify.kombify` الاختياري | بوابة المضيف الخاصة TCP `18741` | يُولَّد فقط عند تفعيل `kombify-notify: true`. يرتبط بعنوان بوابة توجيه الحاويات فقط (لا بـ wildcard ولا بعام أبداً) مع رمز حامل محلي. |
+| نسخ HAOS / القائمة / المستوردة الخارجية | العنوان المربوط الخاص بالنسخة | لا تنشر أي أصل وكيل عكسي في StackKits ولا تعيد استخدام `smart-home.<domain>` أبداً. |
+
+### الاكتشاف المحلي وحدود الشبكة
+
+- يثق Home Assistant Container بترويسات `X-Forwarded-*` القادمة من Traefik عبر تكوين خط الأساس المُولَّد، ويضبط `external_url` عند معرفة مضيف التسليم.
+- يتطلب الاكتشاف التلقائي المحلي للأجهزة (اكتشاف mDNS/LAN) وأجهزة راديو USB المادية شبكة المضيف المحلية لـ [Basement Kit](/ar/stackkits/kits/basement-kit)؛ فلا يستطيع [Cloud Kit](/ar/stackkits/kits/cloud-kit) الوصول إلى الأجهزة على شبكتك المنزلية.
+- لا يمكن لمشروع Compose منفصل افتراض اسم المضيف `mosquitto` دون رابط شبكة مقبول.
+
+## التحقق
+
+1. على شبكة Wi-Fi المنزلية، افتح عنوان HTTPS للمنزل الذكي في المتصفح. توقّف فوراً عند أي تحذير شهادة وتحقّق من [DNS الجهاز والثقة المحلية](/ar/guides/stackkits/daily-use#use-it-from-a-phone-or-another-computer).
+2. أكّد المسار المثبّت وصحة HTTP باستخدام [مرجع الحالة](/ar/stackkits/reference/cli/status) المعتمد وقارن المسار النشط بالعنوان المحفوظ في متصفحك أو تطبيق الهاتف.
+3. تأكّد من أن فتح `smart-home.<domain>` لا يكشف المنفذ الخام `8123` أو منفذ MQTT الخاص `1883` للعامة.
+
+[العملاء والعناوين](/ar/guides/stackkits/use-cases/smart-home/architecture/interfaces) · [حدود الوصول](/ar/guides/stackkits/use-cases/smart-home/architecture/access)
+
+[التقنية](/ar/guides/stackkits/use-cases/smart-home/architecture) · [المنزل الذكي (Smart Home)](/ar/guides/stackkits/use-cases/smart-home)

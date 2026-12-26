@@ -1,0 +1,47 @@
+---
+title: "التقنية"
+description: "كيف تعمل المتصفحات وتطبيق Home Assistant Companion وTraefik وPocket ID وحاوية Home Assistant والجسور المحلية الاختيارية معاً."
+sidebarTitle: "التقنية"
+icon: layer-group
+---
+
+![نشر المنزل الذكي على Basement Kit باستخدام Standalone Compose: تصل المتصفحات وتطبيق Home Assistant Companion إلى Traefik في L2 عبر HTTPS مع Access Gate وTinyAuth وPocket ID OIDC؛ ويصل HTTP الداخلي على المنفذ 8123 إلى Home Assistant Container في L3 المدعوم بوحدة home-assistant-config في /config؛ وتبقى إضافات L3 الاختيارية Mosquitto وZigbee2MQTT وESPHome متوقفة ما لم تُختر؛ بينما تعمل نسخ HAOS والقائمة والمستوردة خارج هذه الحزمة على عنوانها الخاص المربوط.](/images/guides/smart-home/smart-home-deployment.svg)
+
+## النشر
+
+- **خارج حزمة الحاويات:** تتصل متصفحات الويب المفتوحة من [Node Hub](/ar/guides/stackkits/node-hub) وتطبيقات الهاتف الرسمية Home Assistant Companion عبر HTTPS. وإذا اخترت **Home Assistant OS** أو نسخةً **قائمة** أو جهازاً **مستورداً** بدلاً من الحاوية، فستعمل تلك النسخة على مضيفها الخارجي وعنوانها المربوط بدلاً من العمل خلف مسار هذه الحاوية.
+- **L2 · حافة الحزمة والهوية:** ينهي [Traefik](/ar/stackkits/apps/traefik) اتصال HTTPS (`TLS 1.2+`) لـ `smart-home.<domain>` (و`smart-home-zigbee.<domain>` و`smart-home-esphome.<domain>` اختيارياً عند تحديدها)، ويفرض المصادقة الممرّرة لـ Access Gate و[TinyAuth](/ar/stackkits/apps/tinyauth)، وينسّق مع [Pocket ID](/ar/stackkits/apps/pocketid) لتسجيل الدخول المضمّن عبر `auth_oidc` مع إبقاء تسجيل دخول Home Assistant المحلي متاحاً.
+- **L3 · تطبيق المنزل الذكي:** حاوية واحدة من **Home Assistant Container** (`home-assistant`) تستمع داخلياً على المنفذ `8123`، وتخدم واجهة الويب وواجهة REST (`/api`) وواجهة WebSocket (`/api/websocket`) وخادم MCP الأصيل المملوك للمنتج (`/api/mcp`، الذي يُفعّل صراحةً داخل Home Assistant).
+- **جسور L3 المحلية الاختيارية (متوقفة افتراضياً):** **Eclipse Mosquitto** (وسيط MQTT خاص على المنفذ `1883`) و**Zigbee2MQTT** (منسّق USB على `/dev/zigbee` وواجهة أمامية على المنفذ `8080`) و**ESPHome** (لوحة البرامج الثابتة على المنفذ `6052`) هي أعباء عمل اختيارية منفصلة.
+- **L1 · تخزين الخادم المنزلي والحيازة:** وحدة Docker الدائمة `home-assistant-config` المربوطة في `/config` (التكوين ومسجّل SQLite وسجل الكيانات والأتمتات، المشمولة بلقطات Kopia مع خطاف إيقاف هادئ) على شبكات Docker معزولة مربوطة بحلقة الاسترجاع فقط، إضافةً إلى حيازة الإعداد المحلية الخاصة بالمالك تحت `.stackkit/setup/`.
+
+| إذا كنت تريد… | ما الذي يتغير |
+| --- | --- |
+| [مقارنة خيارات التثبيت](/ar/guides/stackkits/use-cases/smart-home/architecture/applications) | تعمل الحاوية على Basement Kit دون Supervisor؛ وتبقى نسخ HAOS والقائمة والمستوردة مملوكةً خارجياً. |
+| [تخطيط سعة المضيف أو الإضافات](/ar/guides/stackkits/use-cases/smart-home/architecture/runtime) | يعمل Home Assistant وحده افتراضياً؛ وتضيف Mosquitto وZigbee2MQTT وESPHome حاويات منفصلة واحتياجات عتاد إضافية. |
+| [تكوين المنزل الذكي وتطبيقه](/ar/guides/stackkits/use-cases/smart-home/architecture/configuration) | راجع StackSpec وخياري `home-assistant-link` و`kombify-notify` الاختياريين واتّبع سير عمل التخطيط والتطبيق المعتمد. |
+| [التحقق من بطاقات اللوحة والخصوصية](/ar/guides/stackkits/use-cases/smart-home/architecture/dashboard) | تبقى بطاقات الأمان للحالة فقط، ويبقى الأشخاص خارج خرائط الغرف، وتفضّل الكاميرات التسليم عبر الشبكة المنزلية المحلية. |
+| [حماية التكوين والجسور](/ar/guides/stackkits/use-cases/smart-home/architecture/storage) | تأكّد من نسخ `/config` وأي وحدات إضافات احتياطياً خارج المضيف، واختبر الاستعادة في بيئة معزولة فقط. |
+
+## المكوّنات
+
+<div dir="rtl" lang="ar" className="uc not-prose">
+<div className="uc-index">
+<a href="/ar/guides/stackkits/use-cases/smart-home/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/smart-home/marks/home-assistant.svg" alt="" width="40" height="40" /><span><strong>التطبيقات</strong><small>الحاوية والقائمة وHAOS والمستوردة والإضافات</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/smart-home/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>التشغيل</strong><small>الحاويات وروابط الإضافات وتحديد السعة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/smart-home/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>التكوين</strong><small>StackSpec وأعلام الإضافات والإعداد</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/smart-home/architecture/network"><img noZoom className="uc-logo uc-traefik" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>الشبكة</strong><small>مسارات HTTPS وMQTT الداخلي وجسر الإشعارات</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/smart-home/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>الوصول</strong><small>TinyAuth وPocket ID OIDC وحدود الجلسات</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/smart-home/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>الوكلاء</strong><small>StackKits MCP و/api/mcp الأصيل والموافقات</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/smart-home/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>العملاء</strong><small>التطبيقات الرسمية والمتصفحات ونقاط دخول kombify</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/smart-home/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>اللوحة</strong><small>بطاقات الأسرة وقواعد الخصوصية وHome Graph</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/smart-home/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>التخزين</strong><small>الوحدات والحيازة الخارجية والاستعادة المعزولة</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/ar/guides/stackkits/use-cases/smart-home/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>الصيانة</strong><small>التحديثات واستكشاف الأخطاء وقواعد الانتقال</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## التحقق
+
+افتح Home Assistant في متصفحين على شبكة Wi-Fi المنزلية، وبدّل حالة [مساعد تبديل (Toggle helper)](/ar/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) افتراضي غير ضار غير مربوط بأي جهاز مادي، وتأكّد من ثبات الحالة بعد إعادة التحميل دون لمس أي عتاد حقيقي. [اختبر النسخ الاحتياطي والاستعادة بشكل منفصل في العزلة](/ar/guides/stackkits/use-cases/smart-home/architecture/storage#recovery).
+
+[المنزل الذكي (Smart Home)](/ar/guides/stackkits/use-cases/smart-home)
