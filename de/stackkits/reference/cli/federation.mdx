@@ -34,7 +34,7 @@ stackkit federation binding adopt [flags]
 | Flag | Typ | Standard | Beschreibung |
 | --- | --- | --- | --- |
 | `--binding` | string | — | Auf den Workspace beschränkte, unsignierte externe Federation-Binding-JSON |
-| `--inventory` | string | — | Auf den Workspace beschränkte inventory.json, die atomar aktualisiert wird |
+| `--inventory` | string | — | Auf den Workspace beschränkte inventory.json oder inventory.yaml, die atomar aktualisiert wird (Standard: das von generate verwendete Inventory) |
 | `--resolved-plan` | string | — | Auf den Workspace beschränkter kanonischer ResolvedPlan (andernfalls neben dem Inventory abgeleitet) |
 
 ### stackkit federation binding import
@@ -48,7 +48,7 @@ stackkit federation binding import [flags]
 | Flag | Typ | Standard | Beschreibung |
 | --- | --- | --- | --- |
 | `--admission` | string | — | Auf den Workspace beschränkte, vom Owner signierte Federation-Binding-Admission-JSON |
-| `--inventory` | string | — | Auf den Workspace beschränkte inventory.json, die atomar aktualisiert wird |
+| `--inventory` | string | — | Auf den Workspace beschränkte inventory.json oder inventory.yaml, die atomar aktualisiert wird (Standard: das von generate verwendete Inventory) |
 | `--resolved-plan` | string | — | Auf den Workspace beschränkter kanonischer ResolvedPlan (andernfalls neben dem Inventory abgeleitet) |
 
 ## stackkit federation control
@@ -100,7 +100,11 @@ stackkit federation control sign [flags]
 
 ### stackkit federation control withdraw
 
-Die Empfänger-Autorität dauerhaft entziehen, einschließlich bestehender TLS-Sitzungen.
+Die Empfänger-Autorität und den Control-Agent-Eintrag dieses Nodes dauerhaft entziehen.
+
+Entzieht einem zugelassenen Empfänger die Autorität, einschließlich bestehender TLS-Sitzungen, und löscht den ausgehenden Control-Agent-Eintrag dieses Nodes (Home-Owner oder Cloud-Mitglied). Das Entziehen von bereits Entferntem gelingt. Der Eintrag wird auch dann gelöscht, wenn die Empfänger-Verwahrung nicht gelesen werden kann; dieser Fehler wird dennoch gemeldet.
+
+Der Entzug wartet nicht auf ein laufendes Apply. Wenn ein Apply dieses Servers läuft, kann sein Control-Agent-Schritt die Richtlinie nach dem Entzug erneut aufzeichnen; `stackkit verify` meldet anschließend, was auf dem Datenträger liegt — führe es also nach Abschluss dieses Apply aus und entziehe erneut, falls der Control-Agent dort weiterhin als verifiziert erscheint.
 
 ```bash
 stackkit federation control withdraw [flags]
@@ -108,17 +112,19 @@ stackkit federation control withdraw [flags]
 
 ## stackkit federation link
 
-Den lokalen Teil eines externen Federation-Fabrics binden und stoppen.
+Schlüssel erstellen, binden, leasen und entfernen für die Hälfte des Inter-Site-Links dieses Nodes.
 
 ```bash
 stackkit federation link [flags]
 ```
 
-Unterbefehle: [`stackkit federation link bind`](#stackkit-federation-link-bind), [`stackkit federation link stop`](#stackkit-federation-link-stop)
+Unterbefehle: [`stackkit federation link bind`](#stackkit-federation-link-bind), [`stackkit federation link key`](#stackkit-federation-link-key), [`stackkit federation link lease`](#stackkit-federation-link-lease), [`stackkit federation link remove`](#stackkit-federation-link-remove)
 
 ### stackkit federation link bind
 
-Externe WireGuard-Handles in die lokale Owner-Verwahrung übernehmen.
+Die Link-Key-Erklärung des Peers verifizieren und den Link binden.
+
+Verifiziert die signierte Link-Key-Erklärung des Peer-Nodes gegen die Bindung im Inventory dieses Nodes und schreibt die Link-Verwahrung. Home verifiziert die Erklärung der Cloud gegen den Mitgliedsschlüssel, den es für diesen Node gepinnt hat, und benötigt den Endpunkt der Cloud (`--peer-endpoint` IPv4:51820); die Cloud verifiziert die Erklärung von Home gegen den Owner-Schlüssel, den sie beim Join gepinnt hat, und nimmt keinen Endpunkt entgegen. Ein anderer Peer-Schlüssel als der gebundene wird abgewiesen, sofern Home den gebundenen Mitgliedsschlüssel nicht widerrufen hat. Der Link wird beim nächsten Apply aktiv, sobald ein Lease von Home installiert ist.
 
 ```bash
 stackkit federation link bind [flags]
@@ -126,16 +132,74 @@ stackkit federation link bind [flags]
 
 | Flag | Typ | Standard | Beschreibung |
 | --- | --- | --- | --- |
-| `--file` | string | — | JSON zur Verwahrung des externen Fabrics; enthält keine privaten Schlüssel |
+| `--peer-endpoint` | string | — | Der IPv4:51820-Endpunkt der Cloud (nur Home) |
+| `--peer-statement` | string | — | Auf den Workspace beschränkte Datei mit der signierten Link-Key-Erklärung des Peers |
 
-### stackkit federation link stop
+### stackkit federation link key
 
-Die übernommene Schnittstelle stoppen, ohne das externe Fabric zu löschen.
+Den Link-Key dieses Nodes erzeugen und seine signierte Erklärung schreiben.
+
+Erstellt den WireGuard-Link-Key dieses Nodes, wenn noch keiner vorhanden ist, und schreibt seine signierte Link-Key-Erklärung für den Peer-Node. Der private Schlüssel bleibt in einer 0600-Datei in der Link-Verwahrung; die Erklärung enthält nur den öffentlichen Schlüssel. Home signiert mit dem Owner-Schlüssel und benennt beide Tunneladressen (die beiden Host-Adressen eines /30 innerhalb von 198.18.0.0/15); die Cloud signiert mit ihrem Mitgliedsschlüssel und nimmt keine Adressen entgegen. Ein erneuter Aufruf behält den Schlüssel und stellt eine frische Erklärung aus.
 
 ```bash
-stackkit federation link stop [flags]
+stackkit federation link key [flags]
 ```
 
 | Flag | Typ | Standard | Beschreibung |
 | --- | --- | --- | --- |
-| `--fabric-ref` | string | — | Exakte übernommene opake Fabric-Referenz |
+| `--cloud-address` | string | — | Tunneladresse der Cloud (nur Home) |
+| `--home-address` | string | — | Tunneladresse von Home (nur Home) |
+| `--out` | string | — | Auf den Workspace beschränkte Datei für die signierte Link-Key-Erklärung |
+
+### stackkit federation link lease
+
+Das Lease signieren und installieren, das den Inter-Site-Link offen hält.
+
+```bash
+stackkit federation link lease [flags]
+```
+
+Unterbefehle: [`stackkit federation link lease install`](#stackkit-federation-link-lease-install), [`stackkit federation link lease sign`](#stackkit-federation-link-lease-sign)
+
+#### stackkit federation link lease install
+
+Das Link-Lease von Home auf diesem Node installieren.
+
+Verifiziert das signierte Link-Lease von Home gegen die Link-Verwahrung und installiert es: Das Lease muss vom gepinnten Home-Schlüssel signiert sein, die Bindung dieses Nodes nennen, neuer als das installierte Lease sein und noch mindestens 60 Sekunden gültig sein. Auf Home muss der Mitgliedsschlüssel der Cloud noch gepinnt sein. Wenn die Firewall-Tabelle des Links existiert, wird der Peer erneut mit dem Timeout des Leases zugelassen und zurückgelesen; vor dem ersten Apply wartet das Lease in der Verwahrung darauf. Ein Link, der nach einem Neustart dieses Nodes nicht zurückkam, weil sein Lease abgelaufen war oder die Uhr nicht als synchronisiert bekannt ist, kommt mit dem neuen Lease zurück. Das Ergebnis ist „installed“, wenn der Link mit dem Lease aktiv ist, und „pending-apply“, wenn er 'stackkit apply' benötigt. Ein abgewiesenes Lease ändert nichts; fordere ein neues bei Home an.
+
+```bash
+stackkit federation link lease install [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--lease` | string | — | Auf den Workspace beschränkte Datei mit dem signierten Link-Lease von Home |
+
+#### stackkit federation link lease sign
+
+Ein Link-Lease auf Home signieren.
+
+Signiert ein Lease für den gebundenen Inter-Site-Link mit dem Home-Owner-Schlüssel. Das Lease hält die Cloud in beiden Kerneln zugelassen, bis es abläuft, höchstens 24 Stunden. Home signiert nur, solange der für den Cloud-Node gepinnte Mitgliedsschlüssel nicht widerrufen wurde und weiterhin der Schlüssel ist, mit dem der Link gebunden wurde. Installiere das Lease auf beiden Nodes mit 'stackkit federation link lease install'.
+
+```bash
+stackkit federation link lease sign [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--out` | string | — | Auf den Workspace beschränkte Datei für das signierte Link-Lease |
+| `--valid-for` | duration | `24h0m0s` | Laufzeit des Leases, von 2m bis 24h |
+
+### stackkit federation link remove
+
+Die Hälfte des Inter-Site-Links dieses Nodes löschen.
+
+Löscht die Link-Schnittstelle, ihre nft-Tabelle, die Link-Verwahrung, die Erklärung und jeden Link-Key des Fabrics und liest anschließend zurück, dass nichts übrig ist. Das Entfernen eines bereits nicht mehr vorhandenen Links gelingt und meldet alreadyAbsent.
+
+```bash
+stackkit federation link remove [flags]
+```
+
+| Flag | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `--fabric-ref` | string | — | Die Fabric-Referenz des Links |
