@@ -2,9 +2,139 @@
 title: "homelab api servers"
 description: "homelab api servers कमांड के लिए जनरेट किया गया संदर्भ"
 sidebarTitle: "servers"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Homelab v0.64.2 रिलीज़ (सोर्स `a3ef7bf012d4`) से जनरेट किया गया। इंस्टॉल किए गए वर्ज़न के लिए `homelab api <command> --help` ही प्रामाणिक है।</Note>
+
+## homelab api servers access authorize-key
+
+सीधे ओनर SSH के लिए प्रबंधित सर्वर पर एक kombify Vault SSH सार्वजनिक कुंजी इंस्टॉल करें।
+
+कनेक्टेड प्रबंधित सर्वर पर kombify Vault SSH आइटम की सार्वजनिक कुंजी इंस्टॉल करता है और ओनर SSH अनुदान रिकॉर्ड करता है। बॉडी kombify Vault आइटम का नाम बताती है (`wallet_item_id`, कभी कुंजी सामग्री नहीं) और इसमें `confirm: true` होना चाहिए। ताज़ा सर्वर-एक्सेस पुनः-प्रमाणीकरण आवश्यक है (इसके बिना 403 `server_access_step_up_required`): स्वयं Homelab पर साइन-इन सत्र द्वारा या `reauth_timestamp` और `reauth_signature` के रूप में दिया जाता है; Gateway के माध्यम से केवल एज द्वारा हस्ताक्षरित व्यक्ति का साइन-इन समय गिना जाता है (अधिकतम 5 मिनट पुराना, कभी कोई एजेंट या डिवाइस साइन-इन नहीं) और दोनों फ़ील्ड अनदेखे किए जाते हैं। डेमो खाते पर, जब सर्वर के लिए ओनर SSH एक्सेस अक्षम हो (409) और जब kombify Vault अनुपलब्ध हो (503) तब अस्वीकार किया जाता है।
+
+```bash
+homelab api servers access authorize-key <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/access/authorized-key` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--confirm` | boolean | **आवश्यक।** इनमें से एक: `true`। |
+| `--reauth-signature` | string | — |
+| `--reauth-timestamp` | string | — |
+| `--wallet-item-id` | string | **आवश्यक।** SSH कुंजी रखने वाला kombify Vault आइटम। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api servers access show
+
+एक सर्वर के ओनर के एक्सेस तथ्य पढ़ें।
+
+लीज़ किए गए सर्वर की प्रबंधित SSH पहचान (होस्ट, यूज़र, पोर्ट, पुष्ट होस्ट कुंजी और SSH कमांड) तथा दोनों ब्राउज़र टर्मिनल तथ्य लौटाता है। `host_terminal` सर्वर शेल है, जो केवल प्रबंधित SSH पर उपलब्ध होता है: बिना प्रबंधित लीज़ वाले सर्वर पर `managed_servers_only`, `turned_off`, या कोई प्रबंधित-SSH कारण (`server_&lt;connection&gt;`, `managed_access_unavailable`, `invalid_access_identity`, `confirmed_host_key_required`, `managed_ssh_custody_unavailable`)। `application_terminal` सर्वर के प्रबंधित एप्लिकेशन कंटेनरों में से एक के भीतर का शेल है: लीज़ किए गए सर्वर पर उसी प्रबंधित SSH के माध्यम से, अन्यथा सर्वर के kombify Guard के माध्यम से। इसके कारण हैं `turned_off` (हमेशा पहले रिपोर्ट किया जाता है, ताकि यह ओनर का स्विच भी पढ़े), `server_offline`, लीज़ किए गए सर्वर पर प्रबंधित-SSH कारण, और किसी अन्य सर्वर पर `guard_not_connected`, `guard_update_required`, `guard_layout_legacy`, `guard_identity_upgrade_required`, `repair_required`, `engine_unsupported`, `host_turned_off` या `guard_terminal_unavailable`। जब तक Guard टर्मिनल ओनर को नहीं दिया जाता, दोनों तथ्य एक ही प्रबंधित-SSH तथ्य को उसके कारणों (`server_&lt;connection&gt;`, `guard_terminal_unavailable`, `managed_access_unavailable` और SSH कस्टडी कारणों) के साथ रखते हैं, और जब ओनर का सहेजा गया स्विच बंद हो तो `turned_off`। प्रत्येक सेवा का अपना कारण सेवा रीड में उसका `terminal` होता है।
+
+```bash
+homelab api servers access show <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/access` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+
+## homelab api servers applied-state
+
+पढ़ें कि अंतिम सत्यापित apply ने एक सर्वर पर क्या इंस्टॉल किया।
+
+एक स्वामित्व वाले सर्वर की लागू स्थिति: StackKits रिलीज़, apply जनरेशन और, प्रति वर्कलोड, उसका यूज़ केस, चयनित विकल्प और उसकी स्थिति, जैसा इस सर्वर के नोड के अंतिम सत्यापित Apply ने उन्हें दर्ज किया (पूर्ण रोलआउट या टाइप्ड Apply जिसका पिन किया गया StackKits परिणाम सत्यापित Apply सारांश रखता है, या नोड के लिए दर्ज रिलीज़ द्वारा ऑनलाइन Verify, जिसमें यूज़-केस कॉन्फ़िगरेशन या निष्कासन के बाद डिस्पैच किया गया Verify शामिल है), उस सर्वर से बंधा जिसने तब नोड को धारण किया था। यह कभी सहेजा गया स्पेक नहीं पढ़ता: जो माँगा गया था वह कॉन्फ़िगरेशन व्यू है, यह रीड नहीं। केवल `status` `current` पर भरोसा किया जा सकता है। `changing` का अर्थ है कि डिप्लॉयमेंट का लाइफ़साइकल जॉब चल रहा है; `stale` का अर्थ है कि नवीनतम साक्ष्य (`evidence_at`, सत्यापित Apply या उसके बाद स्वच्छ ड्रिफ़्ट जाँच) 24 घंटे (`expires_at`) से पुराना है; `unverified` का अर्थ है कि अंतिम सत्यापित Apply के बाद कोई लाइफ़साइकल परिवर्तन (अपग्रेड, रोलबैक, यूज़-केस कॉन्फ़िगरेशन या निष्कासन, ड्रिफ़्ट संरेखण, एप्लिकेशन अपडेट, सेवा शुरू या बंद, रीस्टोर सक्रियण, डिप्लॉयमेंट में स्थानांतरण, विफल या डीग्रेडेड रोलआउट) या पहचाना गया ड्रिफ़्ट चला, या ऐसा जॉब अपना परिणाम दर्ज हुए बिना समाप्त हो गया (`lifecycle_change_unrecorded`, उदाहरण के लिए प्रक्रिया रुकने के बाद छोड़ा गया जॉब), और जब तक उस नोड का Apply या ऑनलाइन Verify फिर से सत्यापित न करे `workloads` खाली रहता है; `unavailable` का अर्थ है कि इस सर्वर के नोड के लिए कभी कोई सत्यापित Apply दर्ज नहीं हुआ, रिकॉर्ड तब लिया गया जब किसी अन्य सर्वर के पास नोड था, सर्वर किसी किट डिप्लॉयमेंट में नहीं है, या उसका नोड अलग नहीं पहचाना जा सकता। `apply_generation` रिकॉर्ड के हर परिवर्तन के साथ आगे बढ़ता है और एक नोड के लिए कभी दोहराया नहीं जाता: पुरानी जनरेशन के तहत रखा मान पुराना है। वर्कलोड `use_case` और `alternative` तभी नामित करता है जब उसी रिलीज़ का यूज़-केस कैटलॉग उसके लागू मॉड्यूल को हल करता है (`resolution` `catalog`); अन्यथा `resolution` कारण बताता है। `edition` `public` या `private` के साथ `edition_status` `recorded` केवल तब होता है जब सटीक लागू रिलीज़ अपना संस्करण दर्ज करता है। अन्यथा `edition` null और `edition_status` `not_recorded` होता है; इसका कभी अनुमान नहीं लगाया जाता। प्रतिक्रिया में कोई पता, क्रेडेंशियल, टोकन या अन्य सर्वर का डेटा नहीं होता और यह निजी तथा अकैश्ड होती है।
+
+```bash
+homelab api servers applied-state <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/applied-state` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | `get_server_applied_state` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+
+## homelab api servers availability get
+
+सर्वर कितना उपलब्ध है, अवलोकित और जैसा ओनर ने पुष्टि की।
+
+इस मशीन के लिए लेआउट प्लानर द्वारा पढ़ा जाने वाला वर्ग (`always-on`, `part-time` या `unknown`) और यह कहाँ से आया। अवलोकित वर्ग 14 दिनों में सर्वर के कनेक्शन संक्रमणों को समेटता है: 97 % या अधिक अपटाइम पर `always-on`, 90 % से नीचे `part-time`, बीच में और जब भी तीन दिनों से कम अवलोकन हुआ हो तो `unknown`। जब ओनर की पुष्टि मौजूद हो, तो वही वर्ग होता है; अवलोकित वर्ग उसके साथ बना रहता है। केवल ओनर के लिए।
+
+```bash
+homelab api servers availability get <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/availability` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+
+## homelab api servers availability set
+
+पुष्टि करें या सुधारें कि सर्वर कितना उपलब्ध है।
+
+ओनर बताता है कि मशीन हर समय चालू रहती है (`always-on`) या कभी-कभी बंद होती है (`part-time`)। यह कथन Guard द्वारा अवलोकित वर्ग के साथ सहेजा जाता है और योजना के लिए अवलोकित वर्ग का स्थान लेता है। `unknown` या `null` इसे वापस लेता है। केवल ओनर के लिए; किसी अन्य कॉलर को 404 मिलता है।
+
+```bash
+homelab api servers availability set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/servers/{serverId}/availability` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `set_server_availability` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--class` | string | **आवश्यक।** always-on या part-time पुष्टि करता है; unknown या null पुष्टि वापस लेता है। `always-on`, `part-time`, `unknown`, `null` में से एक। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api servers confirm-server-home
+
+इस सर्वर पर मौजूद होम को प्रबंधन के अंतर्गत लाएँ।
+
+जिस होम को किसी व्यक्ति ने सर्वर कनेक्ट करने से पहले StackKits इंस्टॉलर से इंस्टॉल किया हो, वह सर्वर पर `home` के रूप में दिखाई देता है। सर्वर का साइन-इन किया हुआ ओनर एक बार पुष्टि करता है कि यह होम उसके खाते में जुड़ रहा है। यह पुष्टि अनुमोदन की प्रतीक्षा कर रहे सर्वर को भी अनुमोदित करती है, होम को रिकॉर्ड करती है और एक जॉब शुरू करती है जो उसे उसके अपने फ़ोल्डर में kombify के StackKits वर्ज़न पर अपडेट करता है; इसके बाद होम किसी अन्य होम की तरह ही `stack_actions` प्रदान करता है। बॉडी वही फ़ोल्डर और पहचान दोहराती है जो ओनर ने देखी थी, और यदि सर्वर तब तक कोई अन्य होम रिपोर्ट करता है तो उसे अस्वीकार कर दिया जाता है। यह केवल तब स्वीकार किया जाता है जब `allowed_actions` में `join_home` हो, और केवल हर प्लान पर ओनर के स्वयं के साइन-इन से: किसी एजेंट या डेलिगेटेड टोकन को 403 उत्तर मिलता है। कॉल दोहराने पर चल रहा जॉब लौटता है, या विफल जॉब फिर से शुरू होता है। 409 में `home.reason` का `reason_code` होता है।
+
+```bash
+homelab api servers confirm-server-home [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/home` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `--server-id` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--folder` | string | **आवश्यक।** `home.folder` जैसा ओनर को दिखाया गया। |
+| `--instance-id` | string | **आवश्यक।** `home.instance_id` जैसा ओनर को दिखाया गया। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
 ## homelab api servers detach
 
@@ -30,6 +160,56 @@ homelab api servers detach <server-id> [flags]
 | `--confirm-server-id` | string | **आवश्यक।** serverId पथ पैरामीटर के ठीक बराबर होना चाहिए। |
 | `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
+## homelab api servers drives change
+
+कनेक्टेड ड्राइव का उपयोग करें, उसकी बैकअप प्रति अपडेट करें, या उसका उपयोग बंद करें।
+
+सर्वर का स्वामित्व और `owner_approved` आवश्यक है। ओनर के स्वयं के साइन-इन को किसी प्लान या एंटाइटलमेंट की आवश्यकता नहीं है, क्योंकि बैकअप हर homelab का हिस्सा है; एजेंट, डेलिगेटेड टोकन या टूल कुंजी को `homelab.inventory.operate` की भी आवश्यकता होती है, जो सशुल्क प्लान का हिस्सा है। `use` पहले सर्वर से ड्राइव सूची पढ़ता है: फ़ॉर्मेटिंग (`erase`) केवल उस ड्राइव के लिए स्वीकार की जाती है जिस पर कुछ नहीं मिला, और `confirm_name` तथा `confirm_size_bytes` वही हों जो सर्वर अभी रिपोर्ट करता है। `copy_now` पृष्ठभूमि में बैकअप प्रति अपडेट करता है। `stop` एक उपयोग समाप्त करता है और कुछ नहीं हटाता। 409 `reason_code` इनमें से एक है: update_required, offline, not_applicable, erase_confirmation_required, drive_missing, drive_unusable, drive_not_empty, drive_in_use, drive_full, drive_not_closed, drive_driver_missing, no_backup_yet, copy_running या drive_operation_failed।
+
+```bash
+homelab api servers drives change <server-id> [flags]
+```
+
+<Warning>पुष्टि आवश्यक है: यह ऑपरेशन बदलता है कि सर्वर से जुड़ी ड्राइव किस उपयोग में आती है; erase के साथ यह खाली ड्राइव को फ़ॉर्मेट करता है। `--yes` दें या प्रॉम्प्ट का उत्तर दें; `--yes` के बिना गैर-इंटरैक्टिव रन किसी भी रिक्वेस्ट से पहले एग्ज़िट कोड 9 के साथ रुक जाता है।</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/drives` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `change_server_drive` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--action` | string | **आवश्यक।** `use`, `copy_now`, `stop` में से एक। |
+| `--confirm-name` | string | — |
+| `--confirm-size-bytes` | integer | — |
+| `--drive-id` | string | — |
+| `--erase` | boolean | — |
+| `--owner-approved` | boolean | **आवश्यक।** |
+| `--purpose` | string | `backup`, `media` में से एक। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api servers drives list
+
+स्वामित्व वाले सर्वर की जुड़ी हुई ड्राइव और दूसरी बैकअप प्रति पढ़ें।
+
+टेनेंट में सर्वर का स्वामित्व ही पूरा अधिकार है; किसी प्लान या एंटाइटलमेंट की जाँच नहीं की जाती। जब सर्वर का वर्तमान Guard `stackkit.drives.v1` घोषित करता है (उसका पिन किया गया StackKits रिलीज़ `stackkit drive` देता है) तो `support` `available` होता है, जब वह अभी ऐसा नहीं करता तो `update_required`, वर्तमान कनेक्शन के बिना `offline`, और किराए के सर्वर के लिए `not_applicable`, जिसमें कोई ऐसी ड्राइव नहीं होती जिसे उसका ओनर लगा सके। केवल उपलब्ध सर्वर से पूछा जाता है; वह `stackkit drive list` और `stackkit drive status` चलाता है। प्रतिक्रियाएँ निजी होती हैं और कैश नहीं की जानी चाहिए।
+
+```bash
+homelab api servers drives list <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/drives` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | `list_server_drives` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+
 ## homelab api servers get
 
 कैनोनिकल सर्वर लाइफ़साइकल, कनेक्शन, हेल्थ और चैनल प्राप्त करें।
@@ -47,6 +227,94 @@ homelab api servers get <server-id> [flags]
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
 | `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+
+## homelab api servers host container-action
+
+सर्वर के kombify Guard के माध्यम से एक अप्रबंधित कंटेनर शुरू करें, रोकें या रीस्टार्ट करें।
+
+Edge-हस्ताक्षरित `homelab.servers.maintenance` एंटाइटलमेंट, टेनेंट में सर्वर का स्वामित्व, सर्वर पर इन्वेंट्री संचालन अनुदान और कनेक्टेड, वर्तमान Guard आवश्यक है जो `stackkit.host-operate.v1` घोषित करता हो। बॉडी सख्ती से डिकोड होती है: सटीक लोअरकेस कुंजियाँ `container` (कंटेनर नाम या ID) और `action` (start, stop या restart), कोई डुप्लिकेट नहीं, कोई अज्ञात फ़ील्ड नहीं, कोई अनुमोदन फ़्लैग नहीं। यह क्रिया एक शासित RIL एक्शन कार्ड है, जो इसका एकमात्र राइट पथ है: प्रिमिटिव `start-host-container`, `stop-host-container` या `restart-host-container` सर्वर के नोड पर ठीक इस क्रिया और इस कंटेनर (`host-container-ref`) को बाइंड करता है, इसका एक Gateway Decision कार्यरत एजेंट के उपकरण द्वारा उत्तरित होता है (D-2026-10-23-06), और यह उसी लीज़, एक-बार दावे, नोड प्रमाण, डिस्पैचर और साक्ष्य से चलता है जैसे `/v1/ril/action-cards`। सर्वर के स्टैक में लागू प्लान होना चाहिए (409 `host_action_plan_unavailable`)। प्रतिक्रिया `action_card_id` में कार्ड और `job_id` में उसके निष्पादन का नाम देती है; इसे `get_action_card` से वापस पढ़ें: साक्ष्य में Guard का निर्णय होता है। Guard कंटेनर को उसकी पूर्ण ID में हल करता है, StackKits-प्रबंधित कंटेनर, किसी भी StackKits लेबल वाले कंटेनर (`container_managed`, प्रबंधित सेवा क्रियाओं का उपयोग करें), रुकने पर हट जाने वाले कंटेनर (`container_autoremove`, वह विलोपन होगा) और प्लेटफ़ॉर्म के अपने एजेंटों (`container_protected`) को अस्वीकार करता है, उस ID पर कार्य करता है और स्थिति फिर से पढ़ता है; जो क्रिया अपने लक्ष्य स्थिति तक नहीं पहुँचती वह `state_not_reached` के साथ विफल होती है। कुछ भी हटाया नहीं जाता: कंटेनर या उसका डेटा हटाना कोई क्रिया नहीं है। समान Idempotency-Key के साथ पुनः प्रयास क्रिया को दो बार चलाने के बजाय उसी कार्ड पर मिलता है, और उसी कुंजी के तहत भिन्न बॉडी 409 होती है। कोई मुक्त-रूप शेल पथ नहीं है। अस्वीकृतियाँ client-error-envelope/v1 दस्तावेज़ हैं; 409 `reason_code` रूट पर node_protected, agent_not_connected, heartbeat_stale, agent_capability_missing, container_protected, host_action_stack_unavailable या host_action_plan_unavailable में से एक होता है, या जब कार्ड बनता या शुरू होता है तो कोई शासित-क्रिया कारण (एंटाइटलमेंट, चल रहा स्टैक परिवर्तन, रखरखाव, पुराना लक्ष्य)। Guard की अपनी अस्वीकृतियाँ और विफलताएँ (container_managed, container_autoremove, container_not_found, engine_unavailable, precheck_failed, action_failed, state_not_reached, readback_failed) कार्ड के साक्ष्य सारांश कोड `guard-refused-&lt;code&gt;` और `guard-failed-&lt;code&gt;` (हाइफ़न वाले कोड) होते हैं। होस्ट क्रिया अब सर्वर टाइमलाइन पर दिखाई नहीं देती: कार्ड ही इसका रिकॉर्ड है।
+
+```bash
+homelab api servers host container-action <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/host/container-actions` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `run_server_container_action` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--action` | string | **आवश्यक।** `start`, `stop`, `restart` में से एक। |
+| `--container` | string | **आवश्यक।** कंटेनर सूची से एक कंटेनर नाम या ID। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api servers host containers
+
+स्वामित्व वाले सर्वर के हर कंटेनर को, प्रबंधित या अप्रबंधित, उसके kombify Guard के माध्यम से पढ़ें।
+
+प्रोसेस सूची जैसा ही अधिकार और अस्वीकृतियाँ। Guard एक निश्चित `docker ps --all` चलाता है और प्रत्येक कंटेनर की ID, नाम, इमेज, स्थिति, स्टेटस, प्रकाशित पोर्ट और Compose प्रोजेक्ट रिपोर्ट करता है। StackKits-प्रबंधित कंटेनर के लिए `managed` true होता है, जिसे केवल प्रबंधित सेवा क्रियाएँ बदल सकती हैं; हर अन्य कंटेनर, जैसे हाथ से डिप्लॉय किया गया एप्लिकेशन, अप्रबंधित होता है। उन दोनों के अलावा अन्य लेबल रिपोर्ट नहीं किए जाते। पहुँच योग्य Docker इंजन के बिना नोड 409 `engine_unavailable` उत्तर देता है। प्रतिक्रियाएँ निजी होती हैं और कैश नहीं की जानी चाहिए।
+
+```bash
+homelab api servers host containers <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/host/containers` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | `list_server_containers` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--limit` | integer | — |
+
+## homelab api servers host processes
+
+स्वामित्व वाले सर्वर की प्रोसेस टेबल उसके kombify Guard के माध्यम से पढ़ें।
+
+Edge-हस्ताक्षरित `homelab.servers.maintenance` एंटाइटलमेंट, टेनेंट में सर्वर का स्वामित्व और कनेक्टेड, वर्तमान Guard आवश्यक है जो `stackkit.host-inspect.v1` घोषित करता हो। Guard एक निश्चित `ps` चलाता है और सबसे व्यस्त प्रक्रियाएँ पहले उनके उपयोगकर्ता, CPU और मेमोरी हिस्से, आयु, systemd यूनिट तथा निष्पादन योग्य नाम के साथ लौटाता है। कमांड लाइन कभी रिपोर्ट नहीं की जाती, क्योंकि आर्ग्युमेंट में सामान्यतः सीक्रेट होते हैं। अस्वीकृतियाँ client-error-envelope/v1 दस्तावेज़ हैं जिनका 409 `reason_code` इनमें से एक है: node_protected, agent_not_connected, heartbeat_stale या agent_capability_missing। प्रतिक्रियाएँ निजी होती हैं और कैश नहीं की जानी चाहिए।
+
+```bash
+homelab api servers host processes <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/host/processes` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | `list_server_processes` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--limit` | integer | — |
+
+## homelab api servers host systemd-action
+
+सर्वर के kombify Guard के माध्यम से एक सेवा यूनिट शुरू करें, रोकें या रीस्टार्ट करें।
+
+कंटेनर क्रिया जैसा ही अधिकार और प्रवेश। बॉडी सटीक लोअरकेस कुंजियाँ `unit` (एक `.service` यूनिट नाम) और `action` (start, stop या restart) लेती है, कोई अनुमोदन फ़्लैग नहीं। क्रिया शासित प्रिमिटिव `start-host-unit`, `stop-host-unit` या `restart-host-unit` (`host-unit-ref` में यूनिट) है, कंटेनर क्रिया जैसा ही कार्ड पथ। प्रबंधन पथ की यूनिट (Guard, kombify और StackKits सेवाएँ, sshd, Docker, containerd, स्वयं systemd, D-Bus, नेटवर्क, फ़ायरवॉल, VPN और क्लॉक स्टैक आदि) यहाँ और फिर Guard द्वारा (`unit_protected`) अस्वीकार की जाती हैं, तब भी जब यूनिट का कोई उपनाम या उस पर निर्भर कोई यूनिट संरक्षित हो; अज्ञात यूनिट `unit_not_found` और न चल रहा टेम्पलेट इंस्टेंस `unit_instance_unknown` उत्तर देता है। Guard क्रिया के बाद यूनिट स्थिति पढ़ता है; कार्ड के साक्ष्य में उसका निर्णय होता है। पुनः प्रयास और अस्वीकृति व्यवहार कंटेनर क्रिया जैसा ही है।
+
+```bash
+homelab api servers host systemd-action <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/host/systemd-actions` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `run_server_systemd_action` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--action` | string | **आवश्यक।** `start`, `stop`, `restart` में से एक। |
+| `--unit` | string | **आवश्यक।** एक सेवा यूनिट नाम, उदाहरण के लिए वह यूनिट जो कोई प्रक्रिया रिपोर्ट करती है। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
 ## homelab api servers list
 
@@ -70,9 +338,9 @@ homelab api servers list [flags]
 
 ## homelab api servers maintenance cancel
 
-Cancel an owned maintenance job before execution starts.
+निष्पादन शुरू होने से पहले स्वामित्व वाला मेंटेनेंस जॉब रद्द करें।
 
-Uses the same tenant, entitlement, server and requesting-owner scope as the job read. Cancellation and execution claim use the same queued-state compare-and-set. Repeating a successful cancellation returns its receipt; a claimed or finished job returns maintenance_not_cancellable. Cancelling never claims to stop a command that has already reached the server.
+जॉब रीड जैसा ही टेनेंट, एंटाइटलमेंट, सर्वर और अनुरोधकर्ता-ओनर स्कोप उपयोग करता है: कतारबद्ध जॉब वापस लेने का अधिकार उस व्यक्ति का है जो सर्वर का स्वामी है और जिसने जॉब का अनुरोध किया, और व्यक्ति का एजेंट उसके साथ कार्य करता है। किसी डेलिगेटेड रखरखाव ओरिजिन की आवश्यकता नहीं है, क्योंकि रद्द करना केवल उस कार्य को वापस लेता है जो सर्वर तक नहीं पहुँचा है। रद्द करना और निष्पादन दावा एक ही कतारबद्ध-स्थिति compare-and-set का उपयोग करते हैं। सफल रद्दीकरण को दोहराने पर उसकी रसीद लौटती है; दावा किया गया या पूर्ण जॉब maintenance_not_cancellable लौटाता है। रद्द करना कभी उस कमांड को रोकने का दावा नहीं करता जो पहले ही सर्वर तक पहुँच चुका है।
 
 ```bash
 homelab api servers maintenance cancel <server-id> <job-id> [flags]
@@ -81,19 +349,19 @@ homelab api servers maintenance cancel <server-id> <job-id> [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/servers/{serverId}/actions/{jobId}/cancel` |
-| Changes state | Yes |
-| MCP tool | None |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `cancel_server_maintenance_job` |
 
-| Argument | Type | Description |
+| आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
-| `<server-id>` | string | **Required.** Canonical server runtime ID. |
-| `<job-id>` | string | **Required.** |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `<job-id>` | string | **आवश्यक।** |
 
 ## homelab api servers maintenance get
 
 स्वामित्व वाले सर्वर का एक मेंटेनेंस जॉब पढ़ें।
 
-POST की तरह ही सीमित: Edge-हस्ताक्षरित `homelab.servers.maintenance` एंटाइटलमेंट, टेनेंट, सर्वर का स्वामित्व, और ऐसा जॉब जो इसी सर्वर का हो और कॉलर ने अनुरोध किया हो। बाकी सब कुछ 404 है। मेंटेनेंस जॉब का अपना लेजर होता है और वे `/api/v1/jobs/&#123;id&#125;` से नहीं मिलते। कोई लॉग एंडपॉइंट नहीं है: जॉब अपना परिणाम साथ रखता है, और विफलता अपना स्थिर कोड उपयोगकर्ता मार्गदर्शन के साथ रखती है।
+POST की तरह ही सीमित: Edge-हस्ताक्षरित `homelab.servers.maintenance` एंटाइटलमेंट, टेनेंट, सर्वर का स्वामित्व, और ऐसा जॉब जो इसी सर्वर का हो और कॉलर ने अनुरोध किया हो। बाकी सब कुछ 404 है। मेंटेनेंस जॉब का अपना लेजर होता है और वे `/api/v1/jobs/&#123;id&#125;` (`get_job`) से नहीं मिलते: वह `job_id` पढ़ें जिसका उत्तर `run_server_maintenance_action` यहाँ देता है। पूर्ण os_update_plan में `plan_digest` और `result` में प्लान (पैकेज, गणना, रोके गए नाम) होता है; os_update में `result.outcome` होता है; reboot में `reboot.boot_id_changed` होता है, जो सर्वर के रीबूट होने का एकमात्र प्रमाण है। जब तक `state` completed, failed या cancelled न हो तब तक पोल करें (`waiting` और `awaiting_node_return` टर्मिनल नहीं हैं)। कोई लॉग एंडपॉइंट नहीं है: जॉब अपना परिणाम साथ रखता है, और विफलता अपना स्थिर कोड उपयोगकर्ता मार्गदर्शन के साथ रखती है।
 
 ```bash
 homelab api servers maintenance get <server-id> <job-id> [flags]
@@ -112,9 +380,9 @@ homelab api servers maintenance get <server-id> <job-id> [flags]
 
 ## homelab api servers maintenance impact
 
-Preview service and stack impact before confirming OS maintenance.
+OS रखरखाव से पहले सेवा और स्टैक प्रभाव का पूर्वावलोकन करें।
 
-Requires the signed maintenance entitlement and ownership of the server. Lists canonical service placement and stack membership, with reasons and inventory freshness and completeness. An empty services array means no affected services only when inventory.status is current. An incomplete, stale or unavailable inventory cannot authorize maintenance. The digest binds the server, operation and material dependency snapshot; ordinary observation timestamps do not invalidate unchanged impact. Responses are private and must not be cached.
+हस्ताक्षरित रखरखाव एंटाइटलमेंट और सर्वर का स्वामित्व आवश्यक है। कारणों और इन्वेंट्री ताज़गी तथा पूर्णता के साथ कैनोनिकल सेवा प्लेसमेंट और स्टैक सदस्यता सूचीबद्ध करता है। खाली services ऐरे का अर्थ कोई प्रभावित सेवा न होना तभी है जब inventory.status current हो। अपूर्ण, पुरानी या अनुपलब्ध इन्वेंट्री रखरखाव अधिकृत नहीं कर सकती। डाइजेस्ट सर्वर, ऑपरेशन और महत्वपूर्ण निर्भरता स्नैपशॉट को बाइंड करता है; सामान्य अवलोकन टाइमस्टैम्प अपरिवर्तित प्रभाव को अमान्य नहीं करते। प्रतिक्रियाएँ निजी होती हैं और कैश नहीं की जानी चाहिए।
 
 ```bash
 homelab api servers maintenance impact <server-id> [flags]
@@ -123,19 +391,19 @@ homelab api servers maintenance impact <server-id> [flags]
 | | |
 | --- | --- |
 | HTTP | `GET /api/v1/servers/{serverId}/maintenance-impact` |
-| Changes state | No |
-| MCP tool | `get_server_maintenance_impact` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | `get_server_maintenance_impact` |
 
-| Argument | Type | Description |
+| आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
-| `<server-id>` | string | **Required.** Canonical server runtime ID. |
-| `--action` | string | **Required.** One of `os_update`, `reboot`. |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--action` | string | **आवश्यक।** `os_update`, `reboot` में से एक। |
 
 ## homelab api servers maintenance run
 
 अपने सर्वर के OS अपडेट प्लान, OS अपडेट या रीबूट को कतार में रखें।
 
-Requires the Edge-signed `homelab.servers.maintenance` entitlement, ownership of the server in the tenant, and current server-bound standing authority for delegated native MCP calls. These three ordinary actions require no fresh MFA or separate owner_approved assertion. Reboot and os_update require expected_impact_digest from the preview the user confirmed. Impact is compared atomically at admission and again at execution claim; changed or incomplete evidence sends no command and requires a refreshed preview and renewed confirmation with a new request key. The body is decoded strictly: exact lowercase keys, no duplicates, no unknown fields. A replay with the same Idempotency-Key returns the stored receipt before target validation. One reboot or OS update and, separately, one update plan may be active per server; a job not finished by its deadline fails with `deadline_exceeded` and frees its slot. The action is offered in `allowed_actions` only when the server agent advertises `stackkit.host-maintenance.v1`, and `reboot` only when the server also reports `host_boot_id`. Refusals are client-error-envelope/v1 documents; 409 `reason_code` is one of control_plane_host, substrate_node, protected_demo_server, service_locked, maintenance_active, node_operation_active, plan_stale, agent_capability_missing, boot_id_unknown, agent_not_connected, heartbeat_stale, inventory_revision_stale, idempotency_key_reused, impact_confirmation_required, impact_changed or impact_unavailable; 403 carries entitlement_required or maintenance_origin_authority_denied.
+Edge-हस्ताक्षरित `homelab.servers.maintenance` एंटाइटलमेंट, टेनेंट में सर्वर का स्वामित्व और डेलिगेटेड नेटिव MCP कॉल के लिए वर्तमान सर्वर-बाउंड स्थायी अधिकार आवश्यक है। इन तीन सामान्य क्रियाओं के लिए न ताज़ा MFA, न अलग owner_approved दावा और न ही व्यक्ति के अनुमोदन की आवश्यकता है: वह अधिकार रखने वाला एजेंट उन्हें सीधे चलाता है। reboot और os_update के लिए expected_impact_digest आवश्यक है, जो उसी सर्वर और क्रिया के वर्तमान `get_server_maintenance_impact` रीड का snapshot_digest है; os_update के लिए expected_plan_digest भी आवश्यक है, जो `get_server_maintenance_job` से पढ़े गए पूर्ण os_update_plan जॉब का `plan_digest` है। डाइजेस्ट पूर्वशर्तें हैं जो कॉल को उस प्रभाव और प्लान से बाइंड करती हैं जिस पर निर्णय लिया गया, अनुमोदन चरण नहीं। प्रवेश पर और फिर निष्पादन दावे पर प्रभाव की परमाणु तुलना की जाती है; बदला हुआ या अपूर्ण साक्ष्य कोई कमांड नहीं भेजता और ताज़ा प्रभाव रीड तथा नई अनुरोध कुंजी माँगता है। उत्तर में `job_id` होता है; जॉब टर्मिनल होने तक `get_server_maintenance_job` से इसका अनुसरण करें। बॉडी सख्ती से डिकोड होती है: सटीक लोअरकेस कुंजियाँ, कोई डुप्लिकेट नहीं, कोई अज्ञात फ़ील्ड नहीं। समान Idempotency-Key के साथ रीप्ले लक्ष्य सत्यापन से पहले सहेजी गई रसीद लौटाता है। प्रति सर्वर एक रीबूट या OS अपडेट और, अलग से, एक अपडेट प्लान सक्रिय हो सकता है; अपनी समय-सीमा तक समाप्त न होने वाला जॉब `deadline_exceeded` के साथ विफल होकर अपना स्लॉट मुक्त करता है। यह क्रिया `allowed_actions` में तभी प्रस्तावित होती है जब सर्वर एजेंट `stackkit.host-maintenance.v1` घोषित करता है, और `reboot` तभी जब सर्वर `host_boot_id` भी रिपोर्ट करता है। अस्वीकृतियाँ client-error-envelope/v1 दस्तावेज़ हैं; 409 `reason_code` इनमें से एक है: control_plane_host, substrate_node, protected_demo_server, service_locked, maintenance_active, node_operation_active, plan_stale, agent_capability_missing, boot_id_unknown, agent_not_connected, heartbeat_stale, inventory_revision_stale, idempotency_key_reused, impact_confirmation_required, impact_changed या impact_unavailable; 403 में entitlement_required या maintenance_origin_authority_denied होता है।
 
 ```bash
 homelab api servers maintenance run <server-id> [flags]
@@ -151,10 +419,55 @@ homelab api servers maintenance run <server-id> [flags]
 | --- | --- | --- |
 | `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
 | `--action` | string | **आवश्यक।** इनमें से एक: `os_update_plan`, `os_update`, `reboot`. |
-| `--expected-impact-digest` | string | Required for os_update and reboot, forbidden for os_update_plan. snapshot_digest of the current impact preview confirmed for this exact server and action. Changing it under an existing Idempotency-Key is a conflict; a renewed confirmation uses a new key. |
+| `--expected-impact-digest` | string | os_update और reboot के लिए आवश्यक, os_update_plan के लिए निषिद्ध। ठीक इस सर्वर और क्रिया के लिए वर्तमान `get_server_maintenance_impact` रीड का snapshot_digest। मौजूदा Idempotency-Key के तहत इसे बदलना टकराव है; ताज़ा प्रभाव रीड नई कुंजी का उपयोग करता है। |
 | `--expected-inventory-revision` | integer | **आवश्यक।** |
 | `--expected-plan-digest` | string | केवल os_update: इसी सर्वर के पूर्ण os_update_plan का plan_digest, जो अधिकतम 15 मिनट पुराना हो। |
 | `--owner-approved` | boolean | वैकल्पिक लेगेसी फ़ील्ड; यह रखरखाव प्राधिकरण नहीं देता। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api servers maintenance-window end
+
+सर्वर की रखरखाव विंडो अभी समाप्त करें।
+
+सक्रिय विंडो को अभी समाप्त करता है; अब तक का समय नियोजित समय बना रहता है। जब कोई विंडो सक्रिय न हो तो वही निष्क्रिय स्थिति लौटाता है। केवल ओनर के लिए।
+
+```bash
+homelab api servers maintenance-window end <server-id> [flags]
+```
+
+<Warning>पुष्टि आवश्यक है: यह ऑपरेशन नियोजित रखरखाव को अभी समाप्त करता है; सर्वर की अनुपलब्धता सूचनाएँ और अलर्ट फिर से शुरू हो जाते हैं। `--yes` दें या प्रॉम्प्ट का उत्तर दें; `--yes` के बिना गैर-इंटरैक्टिव रन किसी भी रिक्वेस्ट से पहले एग्ज़िट कोड 9 के साथ रुक जाता है।</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/servers/{serverId}/maintenance-window` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+
+## homelab api servers maintenance-window set
+
+अभी शुरू होने वाला सर्वर का नियोजित रखरखाव घोषित करें।
+
+अभी एक रखरखाव विंडो शुरू करता है और इसे `ends_at` (भविष्य में, अधिकतम 7 दिन दूर) पर समाप्त करता है। इसके सक्रिय रहने तक सर्वर का `maintenance.active` true रहता है, समय उपलब्धता रिपोर्ट में नियोजित समय के रूप में गिना जाता है (`observed_seconds` और `down_seconds` से बाहर, `maintenance_seconds` और दिन की स्थिति `maintenance` के रूप में), और उस सर्वर का न तो `node.unreachable` / `node.recovered` सूचना और न ही कोई रनटाइम अलर्ट उठाया जाता है। पहले से चल रही विंडो अभी बंद होकर प्रतिस्थापित हो जाती है। यह कोई सर्वर क्रिया नहीं है और इसमें किसी स्टेप-अप की आवश्यकता नहीं है। केवल ओनर के लिए; किसी भी अन्य कॉलर को 404 मिलता है।
+
+```bash
+homelab api servers maintenance-window set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/servers/{serverId}/maintenance-window` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--ends-at` | string | **आवश्यक।** भविष्य में होना चाहिए। |
+| `--reason` | string | — |
 | `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
 ## homelab api servers network get
@@ -235,7 +548,7 @@ homelab api servers reach set <server-id> [flags]
 | --- | --- |
 | HTTP | `PUT /api/v1/servers/{serverId}/reach` |
 | स्टेट बदलता है | हाँ |
-| MCP टूल | कोई नहीं |
+| MCP टूल | `set_server_public_reach` |
 
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
@@ -246,11 +559,31 @@ homelab api servers reach set <server-id> [flags]
 | `--target-scheme` | string | इनमें से एक: `http`, `https`. डिफ़ॉल्ट `"http"`. |
 | `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
+## homelab api servers repair-server-binding
+
+पेयरिंग कमांड तैयार करें जो इस सर्वर को फिर से पेयर करता है।
+
+उस सर्वर के लिए एक-बार का इंस्टॉल कमांड जारी करता है जिसके Guard ने कोई बाइंडिंग हस्ताक्षर कुंजी पिन नहीं की। टोकन एक बार लौटाया जाता है। सर्वर के फिर से पेयर होने तक परिवर्तन करने वाले कमांड अस्वीकार रहते हैं।
+
+```bash
+homelab api servers repair-server-binding [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/binding-repair` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `repair_server_binding` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `--server-id` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+
 ## homelab api servers security auto-repair get
 
 स्वचालित सुरक्षा मरम्मत के लिए Owner की मंज़ूरी पढ़ें।
 
-बिना मंज़ूरी या समाप्त मंज़ूरी वाला सर्वर केवल अवलोकन मोड में रहता है।
+बिना अनुमोदन वाले या समाप्त अनुमोदन वाले सर्वर केवल अवलोकन-मोड में होते हैं। जब तक अनुमोदन सक्षम और वैध है `active` true होता है; `controls` वे नियंत्रण हैं जिन्हें यह कवर करता है, `expires_at` वह समय जब यह समाप्त होता है, `allowed_controls` वह सुरक्षित सेट जिसे अनुमोदन नामित कर सकता है, और `version` वह नीति वर्ज़न जिसे Guard की स्थानीय मरम्मत नामित करती है। जब तक सर्वर को कभी अनुमोदन नहीं मिला, `expires_at`, `approved_at` और `approved_by` खाली या null होते हैं। प्रतिक्रियाएँ निजी होती हैं और कैश नहीं की जानी चाहिए।
 
 ```bash
 homelab api servers security auto-repair get <server-id> [flags]
@@ -282,7 +615,7 @@ homelab api servers security auto-repair set <server-id> [flags]
 | --- | --- |
 | HTTP | `PUT /api/v1/servers/{serverId}/security/auto-repair` |
 | स्टेट बदलता है | हाँ |
-| MCP टूल | कोई नहीं |
+| MCP टूल | `set_server_security_auto_repair` |
 
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
@@ -296,7 +629,7 @@ homelab api servers security auto-repair set <server-id> [flags]
 
 एक सर्वर के खुले निष्कर्ष और हाल का निष्कर्ष इतिहास सूचीबद्ध करें।
 
-सर्वर के `security`, `recovery` और Guard अलर्ट के पीछे निष्कर्ष लेजर। एक निष्कर्ष एक घटना-क्रम है: कोई तथ्य पहली बार गलत देखे जाने पर खुलता है और फिर सही देखे जाने पर हल होता है, अधिकतम एक अलर्ट (`alerted_at`) और एक समाधान के साथ। इतिहास 90 दिन रखा जाता है।
+सर्वर के `security`, `recovery` और Guard अलर्ट के पीछे का निष्कर्ष लेजर। एक निष्कर्ष एक एपिसोड होता है: जब कोई तथ्य पहली बार गलत देखा जाए तो खुलता है, जब फिर सही देखा जाए तो हल होता है, अधिकतम एक अलर्ट (`alerted_at`) और एक समाधान के साथ। इतिहास 90 दिन रखा जाता है। लेजर पिछले 90 दिनों में खुले अधिकतम 200 निष्कर्ष लौटाता है, नवीनतम पहले, `open` (अनसुलझे) और `history` (हल) में विभाजित; पहले खुला या उस सीमा से बाहर अनसुलझा निष्कर्ष सूचीबद्ध नहीं होता, इसलिए वर्तमान विचलित नियंत्रण `security.findings` से पढ़े जाते हैं। लेजर से एक निष्कर्ष उसकी `id` या `key` से पढ़ा जाता है। `key` बताती है कि निष्कर्ष किससे संबंधित है: होस्ट सुरक्षा नियंत्रण के लिए `control:&lt;control&gt;` (वह नाम जिसे `repair_server_security` `controls` में लेता है), बैकअप और रीस्टोर ड्रिल के लिए `recovery:\*`, स्वयं Guard के लिए `guard:\*`। प्रत्येक निष्कर्ष में `severity`, `expected` और `observed` तथ्य, `reason_code`, `remediation_capability` (केवल `automatic` नियंत्रणों की मरम्मत मरम्मत रूट से हो सकती है), `opened_at` और `last_seen_at` (इसका नवीनतम साक्ष्य) होते हैं। `security` सर्वर की वर्तमान मूल्यांकित स्थिति है, उस प्रोजेक्शन से जिसे सर्वर रीड मॉडल रखता है: `state` (`unknown` कभी अनुपालक नहीं होता), `reason_code`, साक्ष्य का `observed_at` और `expires_at`, तथा हर नियंत्रण जो अभी अनुपालक नहीं है, unknown वाले सहित; ओनर-अनुमोदित अपवाद यहाँ केवल अपनी समाप्ति दिखाता है, कभी अपना ओनर या कारण पाठ नहीं। जब स्थिति पढ़ी न जा सके तो यह अनुपस्थित रहता है। बिना खुले निष्कर्ष वाला लेजर अपने आप कुछ सिद्ध नहीं करता: `security.state` और `security.observed_at` बताते हैं कि होस्ट देखा गया या नहीं और कब। kombify Guard होस्ट का अवलोकन करता है; यह रीड केवल वही रिपोर्ट करता है जो उसने देखा। प्रतिक्रियाएँ निजी होती हैं और कैश नहीं की जानी चाहिए।
 
 ```bash
 homelab api servers security findings <server-id> [flags]
@@ -316,6 +649,8 @@ homelab api servers security findings <server-id> [flags]
 
 एक सर्वर की हाल की सुरक्षा मरम्मत सूचीबद्ध करें।
 
+सर्वर की 50 सबसे हालिया मरम्मतें, नवीनतम पहले, प्रत्येक वैसे जैसे मरम्मत अनुरोध ने उसका उत्तर दिया: ऑपरेटर मरम्मत, ओनर के अनुमोदन के तहत स्वचालित मरम्मत या स्थानीय नीति के तहत Guard द्वारा चलाई गई मरम्मत (`mode`)। जब Gateway किसी एजेंट को प्रमाणित करता है तो ऑपरेटर मरम्मत कार्यरत एजेंट को दर्ज करती है। मरम्मत का यहाँ उसकी `id` से तब तक अनुसरण किया जाता है जब तक `status` टर्मिनल न हो जाए: `queued` और `dispatched` टर्मिनल नहीं हैं; `succeeded`, `manual_required`, `blocked` (StackKits ने उसके लिए कुछ भी बदलने से पहले कम से कम एक चरण अस्वीकार किया: ऐसा जो प्रबंधन पथ काट दे या ओनर को बाहर लॉक कर दे, चरण के `reason_code` जैसे `no_authorized_key` के साथ; कोई होस्ट पूर्वापेक्षा जिसे मरम्मत इंस्टॉल नहीं करती, जैसे apt न होना या sshd न होना; कोई नियंत्रण जिसे इस साइट की मरम्मत पुनर्स्थापित नहीं करती या जिसे देखा नहीं गया; अन्य चरण लागू हुए हो सकते हैं), `failed`, `expired` और `outcome_unknown` (कोई परिणाम नहीं आया) टर्मिनल हैं। `steps` प्रति नियंत्रण परिणाम देता है और यही रिपोर्ट करना होता है। केवल बाद का अवलोकन मरम्मत सिद्ध करता है: list_server_security_findings से नियंत्रण फिर से पढ़ें और उसके `security.observed_at` की तुलना मरम्मत के `finished_at` से करें। प्रतिक्रियाएँ निजी होती हैं और कैश नहीं की जानी चाहिए।
+
 ```bash
 homelab api servers security repairs list <server-id> [flags]
 ```
@@ -334,7 +669,7 @@ homelab api servers security repairs list <server-id> [flags]
 
 नामित विचलित होस्ट सुरक्षा नियंत्रणों की मरम्मत करें।
 
-उन नियंत्रणों की सीमित मरम्मत माँगता है जिन्हें ताज़ा होस्ट सुरक्षा प्रमाण विचलित और स्वतः मरम्मत योग्य दिखाता है। सर्वर का Owner, Edge-हस्ताक्षरित `homelab.servers.maintenance` एंटाइटलमेंट और नया मल्टी-फ़ैक्टर साइन-इन (अधिकतम 300 सेकंड पुराना) आवश्यक हैं। मरम्मत टाइप किए गए, जर्नल में दर्ज Guard कमांड के रूप में जाती है जो ठीक नामित नियंत्रणों के लिए `stackkit host security repair --apply` चलाता है; StackKits कुछ भी बदलने से पहले ऐसे बदलाव को मना करता है जो प्रबंधन मार्ग काट दे या Owner का एक्सेस रोक दे। सीमाएँ: एक सर्वर पर एक समय में एक मरम्मत (409 `repair_in_progress`), प्रत्येक नियंत्रण के लिए कूलडाउन (429 `repair_cooldown`), प्रत्येक नियंत्रण का दैनिक प्रयास बजट (429 `repair_attempts_exhausted`) और लगातार विफलताओं के बाद सर्किट ब्रेकर (429 `repair_circuit_open`); 429 उत्तरों में `retry_after` आता है। अनुरूप नियंत्रण (409 `control_not_drifted`), मंज़ूर अपवाद वाला (`control_has_exception`), मैनुअल (`control_not_repairable`), अधिकृत SSH कुंजी के बिना अवरुद्ध (`needs_authorized_key`) या बिना अवलोकन वाला नियंत्रण अस्वीकार होता है। बॉडी सख़्ती से डिकोड होती है।
+उन नियंत्रणों की सीमित मरम्मत का अनुरोध करता है जिन्हें ताज़ा होस्ट सुरक्षा साक्ष्य विचलित और स्वतः मरम्मत योग्य बताता है। इसके लिए सर्वर के ओनर, Edge-हस्ताक्षरित `homelab.servers.maintenance` एंटाइटलमेंट और, व्यक्ति के स्वयं के सत्र पर, ताज़ा मल्टी-फ़ैक्टर साइन-इन (अधिकतम 300 सेकंड पुराना) की आवश्यकता होती है; व्यक्ति के लिए कार्य करने वाले एजेंट को किसी स्टेप-अप की आवश्यकता नहीं है। मरम्मत टाइप्ड, जर्नल्ड Guard कमांड के रूप में जाती है जो ठीक नामित नियंत्रणों के लिए `stackkit host security repair --apply` चलाता है; StackKits कुछ भी बदलने से पहले ऐसे परिवर्तन को अस्वीकार कर देता है जो प्रबंधन पथ काट दे या ओनर को बाहर लॉक कर दे। सीमाएँ: एक समय में प्रति सर्वर एक मरम्मत (409 `repair_in_progress`), प्रति-नियंत्रण कूलडाउन (429 `repair_cooldown`), प्रति नियंत्रण दैनिक प्रयास बजट (429 `repair_attempts_exhausted`) और लगातार विफलताओं के बाद सर्किट ब्रेकर (429 `repair_circuit_open`); 429 उत्तरों में `retry_after` होता है। जो नियंत्रण अनुपालक है (409 `control_not_drifted`), अनुमोदित अपवाद के अंतर्गत है (`control_has_exception`), मैनुअल है (`control_not_repairable`), अधिकृत SSH कुंजी पर अवरुद्ध है (`needs_authorized_key`) या अवलोकित नहीं है, उसे अस्वीकार किया जाता है। बॉडी सख्ती से डिकोड होती है। उत्तर मरम्मत रिकॉर्ड है: इसकी `id` का `list_server_security_repairs` से तब तक अनुसरण करें जब तक इसका `status` टर्मिनल न हो जाए, फिर नियंत्रण का निष्कर्ष फिर से पढ़ें, क्योंकि केवल अगला अवलोकन ही मरम्मत सिद्ध करता है।
 
 ```bash
 homelab api servers security repairs request <server-id> [flags]
@@ -346,7 +681,7 @@ homelab api servers security repairs request <server-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/servers/{serverId}/security/repairs` |
 | स्टेट बदलता है | हाँ |
-| MCP टूल | कोई नहीं |
+| MCP टूल | `repair_server_security` |
 
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
@@ -393,6 +728,28 @@ homelab api servers summary [flags]
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
 | `--tenant` | string | — |
+
+## homelab api servers terminal-access set
+
+एक सर्वर के ब्राउज़र टर्मिनल चालू या बंद करें।
+
+सर्वर के दोनों ब्राउज़र टर्मिनलों, प्रबंधित-SSH सर्वर शेल और एप्लिकेशन टर्मिनल के लिए ओनर का स्विच। बंद करना कभी बाधित नहीं होता और सर्वर के लाइव टर्मिनल सत्रों को समाप्त करता है; चालू करने के लिए ताज़ा पुनः-प्रमाणीकरण की आवश्यकता नहीं होती, क्योंकि हर सत्र स्वयं इसकी माँग करता है। परिवर्तन के बाद सर्वर के एक्सेस तथ्य लौटाता है। सर्वर का अपना स्विच (`homelab guard terminal off`) अलग होता है और `host_turned_off` के रूप में पढ़ा जाता है। केवल सर्वर के टेनेंट के ब्राउज़र सत्र में व्यक्ति के रूप में सर्वर का ओनर इसे कॉल कर सकता है: Gateway के माध्यम से बिना एजेंट वाला सत्यापित उपयोगकर्ता प्रिंसिपल (जिसमें व्यक्ति का अपना साइन-इन टोकन शामिल है, जिसे Gateway व्यक्ति के रूप में हस्ताक्षरित करता है), Homelab पर उसकी सत्र कुकी। एजेंट, डेलिगेटेड उपयोगकर्ता, डेमो, मशीन, सेवा और API-कुंजी प्रिंसिपल, MCP कॉल और सीधे Homelab पर प्रस्तुत बेयरर टोकन 403 `owner_session_required` के साथ अस्वीकार किए जाते हैं। सहेजे जाने के बाद परिवर्तन लागू रहता है; विफल लेखन 503 `terminal_access_not_saved` उत्तर देता है और कुछ नहीं बदलता। बंद करने के बाद, नए सत्र तुरंत अस्वीकार हो जाते हैं और चल रहे सत्र हर कंट्रोल-प्लेन रेप्लिका पर 30 सेकंड के भीतर समाप्त हो जाते हैं। जब तक Guard टर्मिनल ओनर को नहीं दिया जाता, केवल चालू करना स्वीकार किया जाता है, ताकि टर्मिनल वापस लिए जाने पर बंद छोड़े गए सर्वर को उसके ओनर से उसके टर्मिनल वापस मिल सकें; अन्य कुछ भी 404 उत्तर देता है।
+
+```bash
+homelab api servers terminal-access set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/servers/{serverId}/terminal-access` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<server-id>` | string | **आवश्यक।** कैनोनिकल सर्वर रनटाइम ID। |
+| `--enabled` | boolean | **आवश्यक।** |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
 ## homelab api servers transitions
 

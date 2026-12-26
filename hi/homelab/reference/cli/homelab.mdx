@@ -2,15 +2,15 @@
 title: "homelab api homelab"
 description: "homelab api homelab कमांड के लिए जनरेट किया गया संदर्भ"
 sidebarTitle: "homelab"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>Homelab v0.32.8 रिलीज़ (सोर्स `4c7d219a5d56`) से जनरेट किया गया। इंस्टॉल किए गए वर्ज़न के लिए `homelab api <command> --help` ही प्रामाणिक है।</Note>
+<Note>Homelab v0.64.2 रिलीज़ (सोर्स `a3ef7bf012d4`) से जनरेट किया गया। इंस्टॉल किए गए वर्ज़न के लिए `homelab api <command> --help` ही प्रामाणिक है।</Note>
 
 ## homelab api homelab get
 
 कॉलर का होमलैब और उसके StackKit डिप्लॉयमेंट प्राप्त करें।
 
-प्रमाणित ओनर के कैनोनिकल Homelab अम्ब्रेला को उसके StackKit डिप्लॉयमेंट के साथ रिज़ॉल्व करता है। जब बैकफ़िल में डिप्लॉयमेंट हों लेकिन अभी कोई Homelab पंक्ति न हो, तब `homelab` null होता है; दोनों न हों तो रूट 404 लौटाता है।
+प्रमाणित ओनर के कैनोनिकल Homelab अम्ब्रेला को उसके StackKit डिप्लॉयमेंट के साथ हल करता है। जब बैकफ़िल में डिप्लॉयमेंट हों लेकिन अभी कोई Homelab पंक्ति न हो तो `homelab` null होता है; दोनों न होने पर रूट 404 होता है। `homelab.identity_authority` पहचान Authority (वह सर्वर जो Pocket ID चलाता है) और पहचान ओरिजिन का नाम बताता है।
 
 ```bash
 homelab api homelab get [flags]
@@ -21,6 +21,30 @@ homelab api homelab get [flags]
 | HTTP | `GET /api/v1/homelab` |
 | स्टेट बदलता है | नहीं |
 | MCP टूल | `get_homelab` |
+
+## homelab api homelab identity-join
+
+homelab के एक किट डिप्लॉयमेंट को homelab की पहचान Authority से जोड़ें।
+
+इस किट डिप्लॉयमेंट के सर्वर को उस सर्वर से जोड़ता है जो homelab का Pocket ID चलाता है (homelab का authority पॉइंटर, कभी क्लाइंट की पसंद नहीं)। जॉब प्रत्येक सर्वर पर पिन किया गया StackKits CLI चलाता है: `authority_root` (वह रूट फ़िंगरप्रिंट जिसे ओनर Authority के कंसोल या Hub में पढ़ता है) से पिन किया गया जॉइन अनुरोध, Authority के Hub में ओनर का पासकी अनुमोदन (जॉब पाँच मिनट तक प्रतीक्षा करता है), Authority-हस्ताक्षरित ट्रस्ट बंडल की इंस्टॉलेशन, Authority पर पंजीकृत जुड़े हुए सर्वर का साइन-इन क्लाइंट (दूसरा पासकी अनुमोदन) जिसका सीक्रेट केवल homelab के kombify Vault के माध्यम से डिलीवर होता है, और हर सर्वर पर homelab DNS ज़ोन। सर्वर अपने StackKit init के बाद और पहले apply से पहले जुड़ता है; उसका अपना डोमेन हमेशा होस्टनामों में से एक होता है। Homelab दस्तावेज़ों को ले जाता है और उनमें से किसी पर हस्ताक्षर नहीं करता। ठीक एक Idempotency-Key आवश्यक है; रीप्ले वही जॉब लौटाता है और फिर से अनुमोदन नहीं माँगता। Modern Homelab के अपने किट डिप्लॉयमेंट (सक्रिय लिंक के साथ Authority) पर जॉब इसके बजाय उसके Cloud सर्वर की पुष्टि करता है: Cloud का सदस्य जॉइन अनुरोध, होम सर्वर के Hub में व्यक्ति का पासकी अनुमोदन उस कोड के साथ जो homelab हेडर दिखाता है, Cloud पर इंस्टॉल और उसका Verify; न `authority_root` और न ही `hostnames` दिया जाता है।
+
+```bash
+homelab api homelab identity-join <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/homelab/kit-deployments/{id}/identity-join` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `start_homelab_identity_join` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `--authority-root` | string | Authority के रूट का SHA-256 फ़िंगरप्रिंट जैसा Authority दिखाती है; केवल इसके अंतर्गत ट्रस्ट बंडल इंस्टॉल होता है। Modern Homelab के Cloud सर्वर को छोड़कर आवश्यक। |
+| `--hostnames` | string\[\] | homelab डोमेन के भीतर सर्वर द्वारा परोसे जाने वाले अतिरिक्त नाम; उसका अपना डोमेन हमेशा जोड़ा जाता है। |
+| `--owner-approved` | boolean | **आवश्यक।** इनमें से एक: `true`। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
 ## homelab api homelab rename
 

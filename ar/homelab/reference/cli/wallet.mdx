@@ -2,15 +2,69 @@
 title: "homelab api wallet"
 description: "مرجع مولَّد لأوامر homelab api wallet"
 sidebarTitle: "wallet"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>مولَّد من إصدار Homelab v0.32.8 (المصدر `4c7d219a5d56`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+
+## homelab api wallet create
+
+إنشاء عنصر kombify Vault دون قيم أسرار.
+
+ينشئ عنصر kombify Vault يملكه المستدعي في المستأجر المحلول ويعيده محجوب القيم. يخصّص الخادم المعرّف. يُدخِل الشخص قيمتَي `secret` و`totp` في kombify Vault وليستا جزءًا من هذا العقد؛ فلا يحوي العنصر المُنشأ هنا أي سر حتى يضيفه الشخص، ولا يمكن أبدًا قراءة سر عبر هذه الواجهة دون إعادة مصادقة حديثة من الشخص. تخدم هذا المسار فقط عمليات النشر التي تحتفظ ببيانات الاعتماد في kombify Vault الخاص بـ Homelab؛ وفيما عدا ذلك يعيد 409 `self_hosted_only`.
+
+```bash
+homelab api wallet create [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wallet` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `create_wallet_item` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--access-mode` | string | أحد القيم: `open`، `reveal`، `manage`. |
+| `--expires-at` | string | — |
+| `--item-class` | string | أحد القيم: `launch`، `user_account`، `credential`، `recovery`، `machine_secret_ref`، `manual`. |
+| `--kind` | string | الافتراضي `other`. لا يمكن تغييره لاحقًا. أحد القيم: `password`، `api_key`، `ssh_key`، `oauth_token`، `certificate`، `other`. |
+| `--name` | string | **مطلوب.** |
+| `--notes` | string | نص حر؛ لا تضع بيانات اعتماد هنا أبدًا. |
+| `--service-id` | string | — |
+| `--source-ref` | string | — |
+| `--source-type` | string | — |
+| `--stack-id` | string | الحزمة (نشر الكت) التي ينتمي إليها العنصر. |
+| `--url` | string | — |
+| `--username` | string | — |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api wallet delete
+
+حذف عنصر kombify Vault.
+
+يحذف عنصرًا يملكه المستدعي بما في ذلك سره المشفَّر وTOTP. العنصر المملوك لغيره يعيد 404. تخدم هذا المسار فقط عمليات النشر التي تحتفظ ببيانات الاعتماد في kombify Vault الخاص بـ Homelab؛ وفيما عدا ذلك يعيد 409 `self_hosted_only`.
+
+```bash
+homelab api wallet delete <id> [flags]
+```
+
+<Warning>يتطلب تأكيدًا: تحذف هذه العملية نهائيًا عنصر kombify Vault مع أي سر وTOTP محفوظين فيه؛ وإذا لم تكن لدى الشخص نسخة أخرى من بيانات الاعتماد هذه فستُفقَد. مرِّر `--yes` أو أجب عن المطالبة؛ يتوقف التشغيل غير التفاعلي دون `--yes` قبل أي طلب برمز الخروج 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/wallet/{id}` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `delete_wallet_item` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<id>` | string | **مطلوب.** معرّف المورد. |
 
 ## homelab api wallet list
 
-عرض عناصر استرداد المحفظة المحجوبة البيانات الحساسة.
+عرض عناصر استرداد kombify Vault محجوبة القيم.
 
-يعرض عناصر استرداد المحفظة الخاصة بالمستدعي للمستأجر المحدد. تُحذف القيمتان `secret` و`totp` دائماً من هذه الاستجابة؛ ولا تُكشف إلا علامات الوجود (`has_secret`، `has_totp`).
+يعرض عناصر استرداد kombify Vault للمستدعي في المستأجر المحلول. تُزال قيم `secret` و`totp` دائمًا من هذه الاستجابة؛ ولا يُكشف إلا عن رايات الوجود (`has_secret`، `has_totp`).
 
 ```bash
 homelab api wallet list [flags]
@@ -54,7 +108,7 @@ homelab api wallet reauth-proof <id> [flags]
 
 ## homelab api wallet reveal
 
-كشف سر/TOTP لاسترداد المحفظة، محمي بإثبات إعادة مصادقة حديث.
+كشف سر استرداد/TOTP في kombify Vault، محكوم بإثبات إعادة مصادقة حديث.
 
 محمي بالقياسات الحيوية. يتطلب إثبات HMAC حديثاً لإعادة المصادقة الموثوقة (trusted-reauth) (طابع زمني + توقيع، نافذة 5 دقائق) يُقدَّم في الجسم أو في الترويسات `X-Kombify-Reauth-\*` / `X-Homelab-Reauth-\*`. يُرجع قيم الاسترداد بنص صريح مرة واحدة؛ ويُدقَّق الكشف على جانب الخادم.
 
@@ -76,4 +130,36 @@ homelab api wallet reveal <id> [flags]
 | `--reauth-assertion` | string | — |
 | `--reauth-signature` | string | **مطلوب.** |
 | `--reauth-timestamp` | string | **مطلوب.** |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api wallet update
+
+تحديث البيانات الوصفية لعنصر kombify Vault.
+
+يدمج الحقول المقدَّمة في عنصر يملكه المستدعي ويعيده محجوب القيم. تحتفظ الحقول غير المقدَّمة بقيمها، بما في ذلك السر وTOTP المحفوظين اللذين لا يستطيع هذا العقد قراءتهما ولا تغييرهما: يضبطهما الشخص في kombify Vault. نوع العنصر ومالكه غير قابلين للتغيير. العنصر المملوك لغيره يعيد 404. تخدم هذا المسار فقط عمليات النشر التي تحتفظ ببيانات الاعتماد في kombify Vault الخاص بـ Homelab؛ وفيما عدا ذلك يعيد 409 `self_hosted_only`.
+
+```bash
+homelab api wallet update <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PATCH /api/v1/wallet/{id}` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `update_wallet_item` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<id>` | string | **مطلوب.** معرّف المورد. |
+| `--access-mode` | string | أحد القيم: `open`، `reveal`، `manage`. |
+| `--expires-at` | string | — |
+| `--item-class` | string | أحد القيم: `launch`، `user_account`، `credential`، `recovery`، `machine_secret_ref`، `manual`. |
+| `--name` | string | — |
+| `--notes` | string | نص حر؛ لا تضع بيانات اعتماد هنا أبدًا. |
+| `--service-id` | string | — |
+| `--source-ref` | string | — |
+| `--source-type` | string | — |
+| `--stack-id` | string | — |
+| `--url` | string | — |
+| `--username` | string | — |
 | `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |

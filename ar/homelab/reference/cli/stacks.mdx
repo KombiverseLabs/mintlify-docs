@@ -2,9 +2,30 @@
 title: "homelab api stacks"
 description: "مرجع مولَّد لأوامر homelab api stacks"
 sidebarTitle: "stacks"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+
+## homelab api stacks copy-key status
+
+إظهار من يحتفظ بمفتاح نسخ منزل في موقع آخر.
+
+افتراضيًا تحتفظ kombify بالمفتاح ويمكنها فتح النسخ لاستعادة المنزل. يبيّن `holder` من يمكنه فتح النسخ التي سيُستعاد منها المنزل، و`can_change` ما إذا كان يمكن تغيير ذلك الآن، و`reason_code` السبب إذا لم يكن ممكنًا. وعند وجود `change`، فإن الحائز المذكور هناك هو التالي: يسري مفعوله مع أول نسخة مكتملة بالمفتاح الجديد، وإلى ذلك الحين تبقى النسخ السابقة كما هي. يجيب أيضًا للعتاد الخاص؛ وهناك يحتفظ المالك دائمًا بالمفتاح (`own_hardware`). بالنسبة إلى Modern Homelab، يختار `server_id` المخزن الخاص بذلك الخادم (الافتراضي هو خادم المنزل، ويُرفَض `server_id` غير المعروف بـ 404 `server_not_found`)؛ ولأي منزل آخر يترك `server_id` الإجابة دون تغيير. لا تغيّر القراءة شيئًا ولا تفتح أي نسخة.
+
+```bash
+homelab api stacks copy-key status <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/copy-key` |
+| يغيّر الحالة | لا |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `--server-id` | string | خادم Modern Homelab الذي يُقرأ مخزن نسخه (الافتراضي خادم المنزل عند الحذف؛ ويُرفَض بـ 404 `server_not_found` إذا لم يكن خادمًا لذلك المنزل). يُتجاهل للمنازل أحادية الخادم. |
 
 ## homelab api stacks create
 
@@ -58,7 +79,9 @@ homelab api stacks deploy <stack-id> [flags]
 
 ## homelab api stacks destroy
 
-إخراج نشر StackKit واحد وبنيته التحتية من الخدمة.
+إنهاء خدمة نشر StackKit واحد وبنيته التحتية.
+
+يزيل الحزمة عبر عقدها: يزيل StackKits كل حمل عمل مطبَّق على الخادم الذي يشغّله، ثم يحرّر مستوى التحكم الحزمة. عندما يكون الخادم الحامل للحزمة قد حُذف، تعجز العقدة عن الإجابة؛ عندها يُرفَض الطلب بـ `server_absence_confirmation_required` والخوادم غير المتصلة، ويُعاد إرساله مع `offline_removal.confirm_server_ids` تسمّي تلك الخوادم بالذات. لا يقبل مستوى التحكم ذلك التأكيد إلا لخادم يمكنه إثبات عدم اتصاله (بلا نبض قلب لمدة أطول من نافذة التقادم)، وبلا إيجار وغير مشغَّل من kombify أو مزوّد: فالخوادم المستأجرة والمشغَّلة عبر مزوّد يُثبَت غيابها من مزوّدها. لا يُرسَل أبدًا إلى خادم مؤكَّد غيابه؛ يُبطَل بيان اعتماد وكيله ويُحال الخادم إلى التقاعد. ويُزال الخادم الذي أبلغ حديثًا عبر عقدته. وتُزال Modern Homelab بهذا الترتيب: يُبطل الخادم المنزلي مفتاح عضو الخادم السحابي (مما يغلق الرابط من جهة المنزل)، ويزيل كلا الخادمين نصفه من الرابط، ثم تُزال التطبيقات على كل خادم؛ والخادم الذي بلا تطبيقات مطبَّقة يزيل نصفه من الرابط فقط. يسمّي `modern_teardown` في نتيجة المهمة، لكل خادم، ما أُزيل وما بقي. ويمكن تأكيد اختفاء خادمه السحابي مثل أي خادم آخر. ويرسل المستدعي الذي أخبر الشخص بما سيحدث للخوادم ذلك في `server_disposition`؛ ويُرفَض الطلب بـ `server_disposition_changed` قبل إلغاء أو تغيير أي شيء إذا كانت خوادم الحزمة تُعامل بالطريقة الأخرى. ودونه لا يُفحَص شيء.
 
 ```bash
 homelab api stacks destroy <stack-id> [flags]
@@ -75,6 +98,9 @@ homelab api stacks destroy <stack-id> [flags]
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
 | `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `--offline-removal` | object | — |
+| `--server-disposition` | string | ما أُخبر به الشخص بشأن مصير الخوادم: `kept` (تبقى خوادمه الخاصة) أو `deleted` (يُحذَف الخادم المُدار مع بياناته لدى المزوّد). أحد القيم: `kept`، `deleted`. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api stacks drift check
 
@@ -176,6 +202,75 @@ homelab api stacks export <stack-id> [flags]
 | --- | --- | --- |
 | `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
 
+## homelab api stacks home-restore status
+
+إظهار ما تعيده استعادة منزل مفقود للمالك، أو مدى تقدمها.
+
+معاينة وتقدم استعادة منزل فُقد خادمه المُدار. يبيّن `available` ما إذا كان البدء ممكنًا الآن و`reason_code` السبب إذا لم يكن كذلك. وتمثل `copy.at` النسخة التي ستُؤخذ: الأحدث التي تحتوي أيضًا على إعدادات الخادم ومفاتيحه. ويمثل `next` الطلب الواحد الذي يواصل استعادةً بدأت بالفعل؛ ويغيب عندما لا يكون هناك سوى الانتظار. ويبدأ `restart` الخادم الموجود مجددًا ويأتي قبل الاستعادة. لا تغيّر القراءة شيئًا ولا تفتح أي نسخة. ما دامت راية الميزة `home_restore` متوقفة (الافتراضي) يكون الرد 409 `restore_unavailable`، باستثناء منزل استعادته مفتوحة ومنزل فُقد خادمه بينما لا يستطيع فتح نسخه إلا المالك (`owner_holds_key`).
+
+```bash
+homelab api stacks home-restore status <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/home-restore` |
+| يغيّر الحالة | لا |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+
+## homelab api stacks identity activate-owner
+
+إصدار رابط التفعيل لحساب المالك في خدمة هوية الحزمة.
+
+يطلب من وقت تشغيل هوية StackKits للحزمة المملوكة رابطًا ينشّط حساب المالك نفسه على الحزمة. يجب أن يحمل جسم الطلب `owner_approved: true`؛ وأي جسم آخر يعيد 400 `owner_approval_required`. تتضمن الاستجابة رابط التفعيل، وهو رابط تسجيل دخول لمرة واحدة: سلّمه للمالك ولا تسجله في السجلات. يعيد 409 عندما يعجز وقت تشغيل StackKits المثبَّت عن إصدار التفعيلات أو يفشل الإصدار.
+
+```bash
+homelab api stacks identity activate-owner <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/identity/owner-activation` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `issue_stack_owner_activation` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `--owner-approved` | boolean | **مطلوب.** إحدى القيم: `true`. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api stacks identity invite-household
+
+دعوة عضو أسرة مخطَّط واحد إلى خدمة هوية حزمة.
+
+يدعو شخصًا واحدًا من خطة الأسرة إلى الحزمة المملوكة. يجب أن يطابق الشخص نية المعالج المحفوظة (`client_ref` والبريد الإلكتروني واسم العرض)، ويجب أن يكون المالك نشطًا بالفعل على الحزمة، ويجب أن يحمل جسم الطلب `owner_approved: true` واختيارًا غير فارغ لمعرّفات تطبيقات عقدة متميزة. لا يتوفر إذن شامل لكل التطبيقات في هذا المعالج. تتضمن الاستجابة قائمة التطبيقات المؤكَّدة، وعند إصداره، رابط تفعيل لمرة واحدة. شاركه مع الشخص المعني فقط ولا تسجله أبدًا.
+
+```bash
+homelab api stacks identity invite-household <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/identity/household-invitations` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `invite_stack_household_member` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `--apps` | string\[\] | **مطلوب.** |
+| `--client-ref` | string | **مطلوب.** مرجع الشخص المخطَّط في نية الأسرة داخل المعالج. |
+| `--display-name` | string | — |
+| `--email` | string | **مطلوب.** |
+| `--owner-approved` | boolean | **مطلوب.** إحدى القيم: `true`. |
+| `--username` | string | **مطلوب.** |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
 ## homelab api stacks import
 
 استيراد stack-spec.yaml كنشر StackKit.
@@ -213,6 +308,27 @@ homelab api stacks intent <stack-id> [flags]
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
 | `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+
+## homelab api stacks jobs abandon
+
+إحالة نشر لا يزال موسومًا بأنه قيد التشغيل لكنه توقف عن الإبلاغ إلى التقاعد.
+
+يحرّر حجز التنفيذ لمهمة نشر قديمة واحدة لحزمة مملوكة حتى يمكن إعادة محاولة الحزمة عبر `retry-rollout`. لا يمكن التخلي إلا عن مهمة توقفت عن الإبلاغ؛ وأي مهمة أخرى ترد بـ 409 `abandon_job_conflict` مع الحارس الذي رفض. جسم الطلب فارغ ولا يُرسَل أي أمر إلى خادم.
+
+```bash
+homelab api stacks jobs abandon <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/jobs/{jobId}/abandon` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `abandon_stale_stack_job` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `<job-id>` | string | **مطلوب.** |
 
 ## homelab api stacks list
 
@@ -255,12 +371,58 @@ homelab api stacks managed-runtimes add <stack-id> [flags]
 | `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
 | `--ionos-datacenter` | string | اسم بديل لمركز بيانات IONOS لـ provider_region؛ ويُتجاهل لدى المزوّدين القياسيين الآخرين. |
 | `--node-role` | string | إحدى القيم: `foundation`، `worker`، `storage`. الافتراضي `"worker"`. |
-| `--provider-id` | string | **مطلوب.** معرّف المزوّد القياسي القابل للتنفيذ؛ وتُرفض أسماء العرض البديلة التاريخية. إحدى القيم: `centron`، `ionos`. |
-| `--provider-region` | string | منطقة المزوّد. بالنسبة إلى IONOS تُوحَّد إلى معرّف مركز البيانات القياسي. |
+| `--provider-id` | string | **مطلوب.** معرّف مزوّد تنفيذي قياسي؛ تُرفَض أسماء العرض التاريخية. أحد القيم: `centron`، `gcp`، `ionos`. |
+| `--provider-region` | string | منطقة المزوّد في الموقع المختار، من `provider_regions` ضمن `locations` للعرض؛ ودونها الموقع الافتراضي. وبالنسبة إلى IONOS تُوحَّد إلى معرّف مركز البيانات القياسي. وتُرفَض المنطقة التي لا يملك المزوّد فيها خوادم مُدارة بـ 400، والمنطقة خارج الاتحاد الأوروبي لحساب بإقامة بيانات في الاتحاد الأوروبي بـ 403 مع reason_code بقيمة managed_location_outside_eu. |
 | `--runtime-offering-id` | string | عرض وقت التشغيل المُدار القياسي. عند الحذف تُستخدم القيمة الافتراضية الفعلية المأخوذة من لقطة الـ stack. |
 | `--services` | string\[\] | مفاتيح الخدمات؛ التكرارات والترتيب لا أهمية دلالية لهما. |
 | `--stackkit` | string | أساس StackKit المطلوب لهذا الخادم. |
 | `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api stacks media-folder set
+
+السماح لتطبيقات الوسائط بقراءة محرك وسائط، أو إيقاف ذلك.
+
+يكتب `storage.mediaRoot` في StackSpec ويطبّقه عبر التغيير المتقدم لإعداد جارٍ؛ ولا يُنقَل أو يُحذَف أي ملف. يمثل `folder` مجلد محرك وسائط، أو يكون فارغًا للعودة إلى المجلد المستخدَم سابقًا. ويحتاج مجلد حالي آخر إلى `replace_folder`. ودون تطبيق وسائط يُحفَظ الاختيار فقط. يحمل الرد 409 قيمة `reason_code` أحد: `media_folder_busy` أو `media_folder_other` أو `media_folder_several_servers` أو `media_folder_unavailable` أو `service_locked`. ويرفض الخادم تطبيق مجلد محرك وسائط غير موصول.
+
+```bash
+homelab api stacks media-folder set <stack-id> [flags]
+```
+
+<Warning>يتطلب تأكيدًا: تغيّر هذه العملية المجلد الذي تقرأ منه تطبيقات الوسائط وتعيد تشغيلها. مرِّر `--yes` أو أجب عن المطالبة؛ يتوقف التشغيل غير التفاعلي دون `--yes` قبل أي طلب برمز الخروج 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/media-folder` |
+| يغيّر الحالة | نعم |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `--folder` | string | **مطلوب.** مجلد محرك وسائط ضمن /srv/kombify/drives/. |
+| `--owner-approved` | boolean | **مطلوب.** |
+| `--replace-folder` | boolean | — |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api stacks media-folder show
+
+قراءة مجلد الوسائط لـ homelab وتطبيقات الوسائط فيه.
+
+يمثل `folder` قيمة `storage.mediaRoot` في StackSpec، ويكون فارغًا ما دامت تطبيقات الوسائط تستخدم تخزينها الخاص. وتسرد `apps` التطبيقات المثبَّتة التي تقرؤه. وتكون `change` بقيمة `applying` أثناء تطبيق آخر تغيير، و`failed` إذا لم يكتمل. الردود خاصة ويجب عدم تخزينها مؤقتًا.
+
+```bash
+homelab api stacks media-folder show <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/media-folder` |
+| يغيّر الحالة | لا |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
 
 ## homelab api stacks operations
 
@@ -366,17 +528,105 @@ homelab api stacks prune-orphans [flags]
 | `--stack-id` | string | نطاق نشر دقيق اختياري يستخدمه تنظيف E2E. |
 | `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
+## homelab api stacks relocations abort
+
+إلغاء نقل حمل عمل واستئناف المصدر.
+
+يوقف نقلًا لم يكتمل ويستأنف أحمال العمل على الخادم المصدر الذي حُفظت بياناته. ليس للطلب جسم ويحتاج إلى صلاحية تشمل كلا الخادمين، دون موافقة منفصلة للإلغاء. لا يمكن إلغاء نقل تم إكماله بالفعل (409)، ويبقى الإلغاء مسيَّجًا حتى تتحقق العقدتان من الحالة.
+
+```bash
+homelab api stacks relocations abort <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations/{jobId}/abort` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `abort_workload_relocation` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `<job-id>` | string | **مطلوب.** |
+
+## homelab api stacks relocations resolve
+
+التحقق من كلا العقدتين لنقل متقطع وحسم نتيجته.
+
+يعيد قراءة إثبات النقل من العقدة المصدر والعقدة الوجهة لعملية نقل واحدة ويسجل النتيجة المُتحقَّق منها (`moved` أو `aborted`). يُستخدَم عندما يتوقف نقل بين التحويل والتحقق. جسم الطلب فارغ. وما دامت العقدتان تعجزان معًا عن إثبات النقل الدقيق يكون الرد 409 ويبقى النقل مسيَّجًا.
+
+```bash
+homelab api stacks relocations resolve <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations/{jobId}/resolve` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `resolve_workload_relocation` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `<job-id>` | string | **مطلوب.** |
+
+## homelab api stacks relocations start
+
+نقل التطبيقات المثبَّتة أو موارد Coolify من خادم حزمة مملوكة إلى آخر.
+
+يبدأ نقلًا مُتحقَّقًا منه من الخادم المصدر (هذه الحزمة، `source_agent_id`) إلى خادم وجهة لحزمة مملوكة أخرى، أو بين Home وخادم Cloud المنضم لـ Modern Homelab واحد (`engine: native`، الحزمة نفسها كمصدر ووجهة، وتطبيق بلا أسرار خاصة به). ومع `engine: native` ينقل `use_case` مثبَّتًا واحدًا أو تطبيقًا واحدًا (`workloads`): تضيفه الوجهة وتستقبل البيانات المشفَّرة مباشرة من المصدر وتقرأ صحته وبياناته قبل إيقاف المصدر؛ ويبقى المصدر متوقفًا مع بياناته حتى ذلك الحين ويعود للعمل إذا توقف النقل. ومع محرك Coolify (الافتراضي) اختر إما `projects` كاملة أو `resource_uuids` فردية؛ ويبقى سر النقل في عهدة kombify Vault ‏(`wallet_item_id`). تدعم تبديلات النطاق النطاقات المخصصة وأسماء الاختبار المحجوزة وأسماء wildcard-IP ‏(`.sslip.io`، `.nip.io`). يحتاج المستدعي إلى صلاحية تشمل كلا الخادمين. ولنداءات الوكيل، لا يطلب Gateway موافقة النشر إلا عندما يُحل التبديل إلى العنوان العام المُتحقَّق منه للوجهة. ولا تنشر الوجهة الخاصة فقط علنًا. يتطلب Idempotency-Key واحدًا بالضبط؛ وتعيد الإعادة المهمة نفسها. يُرفَض بـ 409 عندما يحمل هدف خدمات مقفلة أو تجري صيانة خادم.
+
+```bash
+homelab api stacks relocations start <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `start_workload_relocation` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `--destination-agent-id` | string | **مطلوب.** وكيل Guard للخادم الوجهة؛ يجب أن يختلف عن المصدر. |
+| `--destination-stack-id` | string | **مطلوب.** |
+| `--domain-switches` | string\[\] | — |
+| `--engine` | string | ينقل native التطبيقات المثبَّتة؛ وينقل coolify (الافتراضي) مشاريع أو موارد Coolify. أحد القيم: `coolify`، `native`. |
+| `--projects` | string\[\] | مشاريع Coolify كاملة للنقل. متعارضة مع resource_uuids. |
+| `--resource-uuids` | string\[\] | موارد Coolify فردية للنقل. متعارضة مع projects. |
+| `--source-agent-id` | string | **مطلوب.** وكيل Guard للخادم المصدر في هذه الحزمة. |
+| `--use-case` | string | لمحرك native: حالة الاستخدام المثبَّتة للنقل مع جميع تطبيقاتها. متعارض مع workloads. |
+| `--wallet-item-id` | string | لمحرك Coolify فقط: معرّف عنصر kombify Vault ‏(itm_...) الخاص بسر النقل؛ وليس السر نفسه أبدًا. |
+| `--workloads` | string\[\] | لمحرك native: تطبيق مثبَّت واحد (مرجع حمل عمل) للنقل. متعارض مع use_case. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api stacks relocations unwind
+
+إعادة تشغيل تطبيق نقل متقطع على خادمه المصدر.
+
+يحجز محاولة تراجع واحدة لنقل أصلي متقطع للمستدعي على الحزمة في المسار ويضع مهمتها في الصف: توقف الوجهة النقل، ثم يعمل التطبيق على خادمه المصدر مجددًا بالبيانات التي احتفظ بها. ليس للطلب جسم. لا يحجز الرفض شيئًا ولا يرسل شيئًا. تحمل ردود 409 قيمة `reason_code`: القيمة `unwind_running` أثناء تشغيل محاولة أو حجزها قبل أقل من 60 ثانية، و`move_running` بينما مهمة النقل معلّقة أو قيد التشغيل، و`move_not_unwindable` مع `detail` لأي سبب آخر (بما في ذلك نقل مكتمل). ويعيد 404 لنقل لا يخص المستدعي أو ليس على هذه الحزمة. ويعيد 503 مع `reason_code` بقيمة `command_channel_unfenced` على قناة أوامر بلا سياج تنفيذ.
+
+```bash
+homelab api stacks relocations unwind <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations/{jobId}/unwind` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `unwind_workload_relocation` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `<job-id>` | string | **مطلوب.** |
+
 ## homelab api stacks repair
 
-Repair one degraded component of a completed rollout on its existing server.
+إصلاح مكوّن متدهور واحد لنشر مكتمل على خادمه القائم.
 
-A rollout whose stack core applied completes degraded when an
-independent component could not finish; the component is recorded in
-the stack's `degraded_components` and repaired automatically. This
-operation starts that repair now. `public_tls` installs the managed
-kombify.me origin certificate (ADR-0047) on the stack's server; its
-hostnames come from the degraded rollout, never from the request.
-Answers 409 `component_repair_not_needed` when nothing is degraded.
+يكتمل النشر الذي طُبّق فيه لبّ الحزمة بحالة متدهورة عندما يتعذر إكمال مكوّن مستقل؛ يُسجَّل المكوّن في `degraded_components` للحزمة ويُصلَح تلقائيًا. تبدأ هذه العملية ذلك الإصلاح الآن. يثبّت `public_tls` شهادة الأصل المُدارة kombify.me ‏(ADR-0047) على خادم الحزمة؛ وتأتي أسماء المضيفين من النشر المتدهور لا من الطلب أبدًا. يرد بـ 409 `component_repair_not_needed` عندما لا يكون هناك شيء متدهور.
 
 ```bash
 homelab api stacks repair <stack-id> [flags]
@@ -385,14 +635,14 @@ homelab api stacks repair <stack-id> [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/stacks/{id}/repair` |
-| Changes state | Yes |
-| MCP tool | `repair_stack_component` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `repair_stack_component` |
 
-| Argument | Type | Description |
+| الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<stack-id>` | string | **Required.** Stack ID. |
-| `--component` | string | **Required.** One of `public_tls`. |
-| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `--component` | string | **مطلوب.** أحد القيم: `public_tls`. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api stacks requirements
 
@@ -435,11 +685,35 @@ homelab api stacks resume-enrollment <stack-id> [flags]
 | `--lease-id` | string | **مطلوب.** عقد إيجار الأساس المُدار الدقيق المرتبط مسبقاً بالمهمة المصدر. |
 | `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
+## homelab api stacks resume-remote-enrollment
+
+إعادة محاولة تسجيل SSH لنشر StackKit عبر connect-remote.
+
+يعيد تشغيل تسجيل Guard عبر اتصال SSH المحفوظ لنشر connect-remote دون إعادة تشغيل نشر StackKit. يجب أن ينتمي النشر إلى المالك المصادَق عليه وأن يستخدم ناقل connect-remote؛ وتأتي بيانات الاعتماد من عنصر وصول العقدة في kombify Vault المرتبط به مسبقًا، أو من `ssh_wallet_item_id` عندما ينبغي إعادة ربط الاتصال أولًا. لا يقبل هذا العقد كلمة مرور بنص واضح أبدًا.
+
+```bash
+homelab api stacks resume-remote-enrollment <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/resume-remote-enrollment` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `resume_remote_enrollment` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `--ssh-wallet-item-id` | string | عنصر وصول عقدة kombify Vault لإعادة ربط اتصال SSH المحفوظ للحزمة به قبل إعادة المحاولة. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
 ## homelab api stacks retry-rollout
 
 إعادة محاولة طرح فاشل لنشر StackKit واحد على الـ VM المُدارة القائمة المحددة الخاصة به.
 
 يتحقق من عملية النشر الفاشلة المملوكة وعقد إيجار الأساس النشط الدقيق الخاص بها والعقدة القياسية في عملية واحدة على جانب الخادم. يتجاوز البديل الدائم الحتمي إنشاء VM لدى المزوّد، ويفوز بمطالبة التنفيذ التوافقية الدائمة `tenant/stack` قبل الدخول إلى المعالج، ويُعاد تشغيله عند تكرار استدعاء هذه العملية. تسلسل المطالبة المهام المختلفة لنشر StackKit نفسه عبر النسخ المتماثلة، وتبقى مغلقة عند الفشل بالحالة `running` بعد انهيار العملية حتى يطابقها المشغّل.
+
+قد لا تمتلك الحزمة المحفوظة قبل قاعدة موافقة المالك الصريحة للمسارات ذات الامتيازات مهمة نشر فاشلة. في هذه الحالة يترك الطلب `source_job_id` فارغًا ويحمل تسوية المالك الدقيقة في `candidate_spec` (أحد الخيارات المجهّزة في تفاصيل الخادم `privileged_route_decision`، الذي يذكر أيضًا `refused_fields` و`changes` لكل خيار، وما إذا كان إصدار StackKits المثبَّت يقبل `correction`). يُرفَض أي خيار يكون تصحيحه `not_supported` أو `unverified` (تعذّر سؤال الإصدار؛ أعد قراءة تفاصيل الخادم) أو `not_applied` (لا يملك Homelab إعدادًا مطبَّقًا مسجَّلًا للخادم) أو `on_server` (لا يتحقق مستوى التحكم المستضاف ذاتيًا من عامل ثانٍ، لذا يُبقي المالك الإدارة قابلة للوصول على الخادم نفسه عبر StackKits CLI) قبل حفظ أي شيء. يُحفَظ الاختيار بجانب StackSpec المخزَّن، ولا يتغير الأخير إلا عند تطبيق نشر ذلك الاختيار على الخادم. ويبقى القرار في تفاصيل الخادم حتى ذلك الحين؛ وتكون قيمة `attempt` هي `running` ما دام ذلك النشر قادرًا على الاكتمال، و`failed` إذا انتهى بغير ذلك، بما في ذلك الإلغاء. وبعد محاولة فاشلة يمكن تقديم الخيار نفسه مجددًا أو خيار آخر. يرتبط النشر حينها بـ StackSpec المطبق لعقدة الحزمة، حتى على حزمة قيد التشغيل، ولا تستبدل العقدة إلا نية مخزَّنة رُفضت بسبب هذا القرار. دون `source_job_id` لا يُقبَل شيء سوى تلك التسوية. إن تقديم التسوية أو تكرارها أو تغييرها هو قرار المالك كشخص في تسجيل دخوله الخاص، وعلى مستوى التحكم المستضاف ذاتيًا ضمن جلسة متصفحه، وليس لوكيل أو مفتاح أداة أو أي رمز حامل آخر (`privileged_route_owner_decision_person_only`)؛ كما يتطلب إبقاء الإدارة قابلة للوصول من الخارج تسجيل دخول متعدد العوامل خلال الدقائق الخمس الأخيرة (`privileged_route_owner_step_up_required`).
 
 ```bash
 homelab api stacks retry-rollout <stack-id> [flags]
@@ -454,11 +728,11 @@ homelab api stacks retry-rollout <stack-id> [flags]
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
 | `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
-| `--candidate-spec` | object | Optional canonical StackSpec repairing missing route, access and data dependencies of already admitted modules. The pinned CLI validates it; revision CAS and candidate digest bind retries. Applied installations must use their existing change-set authority. |
-| `--current-spec-hash` | string | Normalized current node intent hash for an exact failed INIT whose immutable retry lineage proves a prior failed APPLY on this runtime. Required only for that partial INIT recovery; rejected on other paths. This is solely the CLI atomic CAS precondition, never authorization. Obtain through the pinned CLI resolve on the same current canonical node document. The durable receipt seals this value and lineage against changed replay. |
+| `--candidate-spec` | object | StackSpec قياسي اختياري يصلح تبعيات المسار والوصول والبيانات المفقودة للوحدات المقبولة بالفعل. يتحقق منه CLI المثبَّت؛ وتربط المراجعة CAS وخلاصة المرشح إعادات المحاولة. يجب أن تستخدم التثبيتات المطبَّقة سلطة مجموعة التغييرات القائمة لديها، باستثناء تسوية المالك الدقيقة للمسار ذي الامتيازات. لا يُقبَل المرشح الذي يقرر كيفية الوصول إلى مسار ذي امتيازات إلا من المالك كشخص مسجّل دخوله (`privileged_route_owner_decision_person_only` وإلا)؛ كما يتطلب إبقاؤه قابلًا للوصول من الخارج تسجيل دخول متعدد العوامل خلال الدقائق الخمس الأخيرة (`privileged_route_owner_step_up_required`). |
+| `--current-spec-hash` | string | تجزئة نية العقدة الحالية الموحَّدة لعملية INIT فاشلة دقيقة تثبت سلسلة إعادة محاولتها غير القابلة للتغيير وجود APPLY فاشل سابق على وقت التشغيل هذا. مطلوبة لاسترداد INIT الجزئي ذلك فقط؛ ومرفوضة على المسارات الأخرى. هذه مجرد شرط مسبق ذري (CAS) لـ CLI وليست تفويضًا أبدًا. احصل عليها عبر CLI resolve المثبَّت على وثيقة العقدة القياسية الحالية نفسها. يختم الإيصال الدائم هذه القيمة والسلسلة ضد الإعادة المغيَّرة. |
 | `--lease-id` | string | **مطلوب.** عقد إيجار الأساس المُدار النشط الدقيق المرتبط بالمهمة الفاشلة. |
-| `--owner-approved` | boolean | Required true when supplying a canonical initial-rollout repair candidate. |
-| `--source-job-id` | string | **مطلوب.** مهمة النشر الفاشلة المحددة المستخدمة كدليل ثابت لإعادة المحاولة. |
+| `--owner-approved` | boolean | مطلوب بقيمة true عند تقديم مرشح إصلاح قياسي للنشر الأولي. |
+| `--source-job-id` | string | مهمة النشر الفاشلة الدقيقة المستخدَمة كدليل إعادة محاولة غير قابل للتغيير. مطلوبة ما لم يكن candidate_spec هو تسوية المالك الدقيقة للمسار ذي الامتيازات لـ StackSpec الملتزَم به (المرشح المجهَّز في تفاصيل الخادم `privileged_route_decision`)؛ وتعمل مثل هذه التسوية دون مهمة نشر فاشلة، وحتى على حزمة قيد التشغيل، ولا تستبدل العقدة نيتها المخزَّنة إلا بتلك التسوية بالذات. |
 | `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api stacks routing ensure
@@ -483,7 +757,7 @@ homelab api stacks routing ensure <stack-id> [flags]
 | `--if-match` | string | مراجعة توجيه اختيارية للتزامن المتفائل، مثلاً `"3"`. |
 | `--domain` | string | **مطلوب.** نطاق مخصص موحَّد؛ وتُرفض المخططات والمسارات والمنافذ وأحرف البدل. |
 | `--ensure-rollout` | boolean | طلب المطابقة دون الإيحاء بأنها أُرسلت أو طُبّقت بالفعل. الافتراضي `false`. |
-| `--expectations` | object | Omission preserves expectations for the same domain/server/lease. An explicit empty object clears optional DNS and TLS pins. |
+| `--expectations` | object | يحفظ الحذف التوقعات للنطاق/الخادم/الإيجار نفسه. ويمسح كائن فارغ صريح تثبيتات DNS وTLS الاختيارية. |
 | `--lease-id` | string | RuntimeLease الدقيق لهدف مُدار. احذفه لـ ServerRuntime محلي/Basement ليس له عقد إيجار فعلاً؛ وتُرفض عقود الإيجار المختلَقة. |
 | `--mode` | string | **مطلوب.** إحدى القيم: `custom-domain`. |
 | `--provenance` | object | **مطلوب.** |
@@ -532,43 +806,45 @@ homelab api stacks routing targets <stack-id> [flags]
 
 ## homelab api stacks stackkit run
 
-Queue an owned node's typed Advanced or backup operation.
+وضع عملية متقدمة مصنّفة أو عملية نسخ احتياطي لعقدة مملوكة في الصف.
 
-Uses the same tenant- and owner-scoped dispatcher as the operator UI. The node executes through its authenticated channel, current release pin, native Advanced catalog and issued operation capability. Homelab never executes Terramate, apply, rollback, backup or restore itself. A mutation requires owner_approved; service locks and active server maintenance are checked before enqueue. Direct backup_run and backup_configure remain Basement-only; managed kits keep their schedule and sealed target-renewal authority. backup_configure derives the node's target and plan from existing custody and accepts no credential fields. advanced_change_set requires candidate_spec; rollback requires an exact rollback_target_ref; restore_drill may reuse a snapshot_anchor_id. ai_provider lets Private AI offer an external OpenAI-compatible provider: the kombify Vault seals the item wallet_item_id (the provider's API key) to the node, which must be listed as a host target of that item, the node binds it to ai_provider_base_url, and a drift reconcile applies the setting. ai_provider_disable removes it. Restore activation requires exactly one Idempotency-Key header, while other operations have no replay guarantee. Acceptance is not execution success; read the returned job and its scoped result to observe effects.
+يستخدم المرسِل المحصور بالمستأجر والمالك نفسه الذي تستخدمه واجهة المشغّل. تنفّذ العقدة عبر قناتها المصادَق عليها وتثبيت إصدارها الحالي والكتالوج المتقدم الأصلي وقدرة العملية الصادرة. لا ينفّذ Homelab بنفسه Terramate ولا apply ولا rollback ولا backup ولا restore أبدًا. يتطلب التعديل owner_approved؛ وتُفحَص أقفال الخدمات وصيانة الخادم النشطة قبل الإدراج في الصف. هذا هو مسار وحدة تحكم المالك (لوحة المشغّل، موافقة تحديث Guard، رحلات القبول) بتأكيد المالك نفسه في `owner_approved`؛ وليست له أداة MCP. ومدخل الوكيل للتحديث وتشغيل النسخ الاحتياطي هو بطاقة الإجراء المحكومة في `run_managed_service_action` ‏(`update`، `backup`) التي تجيب تجهيزات الوكيل عن قرارها. ويبقى backup_run وbackup_configure المباشران لـ Basement فقط؛ بينما تحتفظ الحزم المُدارة بجدولها وسلطة تجديد الوجهة المختومة. يستمد backup_configure وجهة العقدة وخطتها من العهدة القائمة ولا يقبل أي حقول بيانات اعتماد. ويتطلب advanced_change_set قيمة candidate_spec. وما دام الإصدار الحالي يرفض StackSpec المحفوظ للحزمة، تجيب candidate_spec بـ 409 `stackspec_correction_required` مع `refused_fields`؛ فيقبل المالك الإعدادات المصحَّحة على صفحة الخادم أولًا عبر retry-rollout. ومن ذلك الاختيار حتى يطبّقه الخادم، تجيب كل كتابة أخرى للإعدادات المحفوظة وكل نشر ينقلها إلى الخادم بـ 409 برمز السبب نفسه بما فيها deploy وapply؛ وتبقى الملاحظات والتشغيل التجريبي وتشغيل النسخ الاحتياطي ممكنة، وكذلك إعادة تشغيل الخادم وتحديث النظام وإصلاحه. يتطلب rollback قيمة rollback_target_ref دقيقة؛ ويمكن لـ restore_drill إعادة استخدام snapshot_anchor_id. ويتيح ai_provider لـ Private AI توفير مزوّد خارجي متوافق مع OpenAI: يختم kombify Vault العنصر wallet_item_id (مفتاح API للمزوّد) للعقدة التي يجب أن تكون مدرجة كهدف مضيف لذلك العنصر، وتربطه العقدة بـ ai_provider_base_url، وتطبّق تسوية الانحراف الإعداد. ويزيله ai_provider_disable. ويتيح ssh_trust_recipient وssh_trust_apply للخادم الوثوق بـ SSH CA الخاص بالمالك في kombify Vault: يجعل ssh_trust_recipient العقدة تجيب عن recipient_challenge للمالك ببيان مستقبِلها الموقَّع من المالك ويعيده مع هدف المضيف الذي يدرجه المالك على عنصر CA؛ ثم يطلب المالك من kombify Vault تسليم ssh-ca-trust ويسلّم ssh_trust_apply قيمة sealed_delivery للعقدة التي تثبّت TrustedUserCAKeys وأسماء كل مستخدم محلي. يتطلب تفعيل الاستعادة ترويسة Idempotency-Key واحدة بالضبط، بينما لا تضمن العمليات الأخرى الإعادة. القبول ليس نجاح تنفيذ؛ اقرأ المهمة المعادة ونتيجتها المحصورة لرصد الآثار.
 
 ```bash
 homelab api stacks stackkit run <stack-id> [flags]
 ```
 
-<Warning>Requires confirmation: This operation can change the node deployment, replace its services or restore its data; approve the selected operation and exact target before dispatch. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
+<Warning>يتطلب تأكيدًا: يمكن لهذه العملية تغيير نشر العقدة أو استبدال خدماتها أو استعادة بياناتها؛ وافق على العملية المختارة والهدف الدقيق قبل الإرسال. مرِّر `--yes` أو أجب عن المطالبة؛ يتوقف التشغيل غير التفاعلي دون `--yes` قبل أي طلب برمز الخروج 9.</Warning>
 
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/stacks/{id}/stackkit/operations` |
-| Changes state | Yes |
-| MCP tool | `run_stackkit_operation` |
+| يغيّر الحالة | نعم |
+| أداة MCP | لا شيء |
 
-| Argument | Type | Description |
+| الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<stack-id>` | string | **Required.** Stack ID. |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
 | `--activation-operation-id` | string | — |
-| `--agent-id` | string | **Required.** |
-| `--ai-provider-base-url` | string | https base URL of the OpenAI-compatible provider API for ai_provider. |
-| `--ai-provider-disable` | boolean | Remove the external provider instead of setting it. |
-| `--candidate-spec` | object | Canonical candidate StackSpec validated by the pinned node executor; required for advanced_change_set. |
+| `--agent-id` | string | **مطلوب.** |
+| `--ai-provider-base-url` | string | عنوان الأساس https لواجهة API للمزوّد المتوافق مع OpenAI لصالح ai_provider. |
+| `--ai-provider-disable` | boolean | إزالة المزوّد الخارجي بدلًا من ضبطه. |
+| `--candidate-spec` | object | StackSpec مرشح قياسي متحقق منه بواسطة منفّذ العقدة المثبَّت؛ مطلوب لـ advanced_change_set. |
 | `--operation-dry-run` | boolean | — |
 | `--offline` | boolean | — |
-| `--operation` | string | **Required.** One of `plan`, `apply`, `verify`, `upgrade`, `drift_detect`, `drift_reconcile`, `advanced_change_set`, `rollback`, `restore_drill`, `backup_run`, `backup_configure`, `backup_status`, `backup_restore`, `backup_restore_activate`, `backup_restore_recover`, `ai_provider`. |
+| `--operation` | string | **مطلوب.** أحد القيم: `plan`، `apply`، `verify`، `upgrade`، `drift_detect`، `drift_reconcile`، `advanced_change_set`، `rollback`، `restore_drill`، `backup_run`، `backup_configure`، `backup_status`، `backup_restore`، `backup_restore_activate`، `backup_restore_recover`، `ai_provider`، `ssh_trust_recipient`، `ssh_trust_apply`. |
 | `--owner-approved` | boolean | — |
+| `--recipient-challenge` | string | تحدي المالك الجديد الذي يجيب عنه بيان مستقبِل العقدة؛ لـ ssh_trust_recipient فقط. |
 | `--restore-plan-hash` | string | — |
 | `--restore-result-id` | string | — |
-| `--rollback-target-ref` | string | Exact executor-state snapshot or change-set digest. |
+| `--rollback-target-ref` | string | لقطة حالة المنفّذ الدقيقة أو خلاصة مجموعة التغييرات. |
+| `--sealed-delivery` | string | مظروف ssh-ca-trust أو ssh-ca-revoke أو ssh-host-certificate المختوم من kombify Vault (نص JSON، مواد عامة فقط)؛ لـ ssh_trust_apply فقط. |
 | `--snapshot-anchor-id` | string | — |
-| `--stackkit` | string | Optional execution binding; normally derived from the stack's managed rollout. |
+| `--stackkit` | string | ربط تنفيذ اختياري؛ يُشتَق عادةً من النشر المُدار للحزمة. |
 | `--target-release` | string | — |
-| `--wallet-item-id` | string | kombify Vault item holding the provider's API key for ai_provider. |
-| `--wallet-item-rotate` | boolean | Deliver a rotated item that replaces the version the node holds. |
-| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+| `--wallet-item-id` | string | عنصر kombify Vault الذي يحمل مفتاح API للمزوّد لصالح ai_provider. |
+| `--wallet-item-rotate` | boolean | تسليم عنصر مُدوَّر يستبدل الإصدار الذي تحتفظ به العقدة. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api stacks unified
 
@@ -587,6 +863,78 @@ homelab api stacks unified <stack-id> [flags]
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
 | `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+
+## homelab api stacks use-cases configuration
+
+جلب تهيئة حالة الاستخدام المثبَّتة لنشر StackKit مملوك واحد.
+
+اقرأ هذا العرض قبل تهيئة حالة استخدام مثبَّتة أو إزالتها. مرِّر `kit_deployment_id` للحزمة المملوكة في `stack_id`. يعيد الإصدار المثبَّت وأحمال العمل المثبَّتة وخياراتها وأهليتها، وقيمة `expected_spec_hash` الأصلية المطلوبة لكلا عمليتي الكتابة عند إمكانية فحص خط الأساس. إذا غابت التجزئة فلا تكتب. لا تُعرَض إلا الإعدادات العامة ومراجع الأسرار المبهمة، ولا تُعرَض قيم الأسرار أبدًا. لا يغيّر هذا الاستدعاء التهيئة ولا يبدأ نشرًا.
+
+```bash
+homelab api stacks use-cases configuration <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/use-cases/configuration` |
+| يغيّر الحالة | لا |
+| أداة MCP | `get_use_case_configuration` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+
+## homelab api stacks use-cases configure
+
+تغيير تهيئة حمل عمل حالة استخدام مثبَّت واحد.
+
+ينشئ تغيير تهيئة أصلي لحمل عمل واحد مثبَّت من الكتالوج (ملفات تعريف الحوسبة والتخزين والمسرّع، والإعدادات العامة، ومراجع الأسرار) مقابل خط الأساس المسمّى في `expected_spec_hash`، ويحفظ المرشح ويضع مهام دورة حياة StackKit المطبّقة له في الصف. يضمن `Idempotency-Key` أن تعيد المحاولة القبول الأصلي. يُرفَض بـ 409 بينما الحزمة مشغولة أو خدمة مقفلة أو خادم في الصيانة أو تغيّر خط الأساس.
+
+```bash
+homelab api stacks use-cases configure <stack-id> <workload> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/use-cases/{workload}/configure` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `configure_use_case` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `<workload>` | string | **مطلوب.** المعرّف النصي لحمل العمل المثبَّت من الكتالوج. |
+| `--accelerator-profile` | string | — |
+| `--compute-profile` | string | — |
+| `--expected-spec-hash` | string | **مطلوب.** تجزئة خط الأساس الأصلية المقروءة من عرض تهيئة حالة الاستخدام. |
+| `--secret-refs` | object | مراجع الأسرار الحالية حسب مفتاح الكتالوج. القيم مراجع `secret://` وليست مواد سرية أبدًا. |
+| `--settings` | object | إعدادات الكتالوج العامة حسب المفتاح؛ كل قيمة سلسلة نصية أو قيمة منطقية أو رقم. |
+| `--storage-profile` | string | — |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api stacks use-cases remove
+
+إزالة حمل عمل واحد أو حالة استخدام كاملة من نشر StackKit.
+
+يُنهي حمل عمل مثبَّتًا واحدًا، أو جميع أحمال العمل المثبَّتة لحالة استخدام في الكتالوج، عبر المحلِّل الأصلي مقابل خط الأساس المسمّى في `expected_spec_hash`، ويضع مهام دورة حياة StackKit في الصف. يتوقف حمل العمل عن التشغيل لكن يُحتفَظ ببياناته (`data_disposition: retain`). يضمن `Idempotency-Key` أن تعيد المحاولة القبول الأصلي؛ ويُرفَض بـ 409 بينما الحزمة مشغولة أو خدمة مقفلة أو خادم في الصيانة.
+
+```bash
+homelab api stacks use-cases remove <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/use-cases/remove` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `remove_use_case` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `--expected-spec-hash` | string | **مطلوب.** تجزئة خط الأساس الأصلية المقروءة من عرض تهيئة حالة الاستخدام. |
+| `--selector-kind` | string | **مطلوب.** أحد القيم: `workload`، `use_case`. |
+| `--selector-ref` | string | **مطلوب.** المعرّف النصي لحمل العمل أو معرّف حالة الاستخدام في الكتالوج؛ دون مسافات محيطة. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api stacks validate-import
 
@@ -623,3 +971,24 @@ homelab api stacks verify-chain <stack-id> [flags]
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
 | `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+
+## homelab api stacks workers assign
+
+تعيين خادم عامل موافَق عليه لحزمة مملوكة.
+
+يربط عاملًا واحدًا موافَقًا عليه ومتصلًا للمالك بحزمة مملوكة عبر وقت تشغيل الخادم القياسي. العامل الذي لم يُوافَق عليه بعد، أو الذي ينتمي أصلًا إلى حزمة أخرى، يعيد 409؛ وتعيينه للحزمة التي ينتمي إليها بالفعل لا يغيّر شيئًا. جسم الطلب فارغ.
+
+```bash
+homelab api stacks workers assign <stack-id> <worker-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/workers/{workerId}/assign` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `assign_worker_to_stack` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `<worker-id>` | string | **مطلوب.** |

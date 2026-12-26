@@ -2,9 +2,84 @@
 title: "homelab api registry"
 description: "مرجع مولَّد لأوامر homelab api registry"
 sidebarTitle: "registry"
-release: "v0.39.0"
+release: "v0.64.2"
 ---
-<Note>وُلِّد من إصدار Homelab v0.39.0، المصدر `49677b729cb9`. بالنسبة إلى إصدار مثبّت، يكون `homelab api <command> --help` هو المرجع المعتمد.</Note>
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+
+## homelab api registry services delete
+
+حذف نسخة خدمة مؤرشفة من السجل.
+
+يزيل صف السجل لنسخة خدمة تركها نقل مكتمل في الحالة المؤرشفة. تُرفَض أي حالة أخرى بـ 409؛ ولا يُمسّ أي حمل عمل أو خادم. يجيب مخزن الجرد القياسي حاليًا بـ 503 `service_control_server_fence_unavailable`.
+
+```bash
+homelab api registry services delete <service-id> [flags]
+```
+
+<Warning>يتطلب تأكيدًا: تزيل هذه العملية نسخة الخدمة المؤرشفة من السجل؛ ولا يمكن استعادة السجل. مرِّر `--yes` أو أجب عن المطالبة؛ يتوقف التشغيل غير التفاعلي دون `--yes` قبل أي طلب برمز الخروج 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/registry/services/{id}` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `delete_registry_service` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<service-id>` | string | **مطلوب.** معرّف تشغيل الخدمة المعتمد. |
+
+## homelab api registry services import
+
+تسجيل خدمة غير مُدارة تعمل أصلًا على خادم مملوك.
+
+يضيف صف خدمة مرصودة (غير مُدارة) لخادم ضمن حزمة مملوكة. يُفهرَس الصف بالحزمة والخادم واسم الخدمة، لذا يحدّث تكرار الاستدعاء الصف نفسه. لا يُنشَر شيء ولا يُفحَص شيء. يلزم توفير `name` أو `service_id` ويُوحَّد إلى مفتاح بأحرف صغيرة. الحزمة التي لا يملكها المستدعي ترد بالضبط مثل حزمة أو خادم غير معروف، بالرد 404.
+
+```bash
+homelab api registry services import [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/import` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `import_registry_service` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--display-name` | string | — |
+| `--name` | string | اسم الخدمة؛ يُستخدَم عند عدم ضبط `service_id`. |
+| `--port` | integer | — |
+| `--server-id` | string | **مطلوب.** معرّف خادم السجل (العقدة) الخاص بالحزمة. |
+| `--service-id` | string | مفتاح الخدمة؛ يُستخدَم فقط عند عدم ضبط `name`. |
+| `--stack-id` | string | **مطلوب.** |
+| `--type` | string | نوع الخدمة، مثل `media`؛ الافتراضي `custom`. |
+| `--url` | string | — |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api registry services import-home-assistant
+
+ربط مثيل Home Assistant قائم للقراءة فقط.
+
+يفحص مثيل Home Assistant من منفّذ محلي باستخدام رمز الوصول طويل الأمد المحفوظ في عنصر kombify Vault ‏`token_wallet_item_id` (عنصر kombify Vault معيَّن لـ Homelab، أو مفتاح API أو رمز OAuth من kombify Vault المدمج يسمّي عنوانه هذا المثيل؛ يُحل داخل Homelab ولا يُعاد أبدًا) ويسجل خدمة مرصودة للقراءة فقط. لا يقبل هذا العقد أي رمز. يُستخدَم الرمز لهذا الفحص فقط ولا يُحفَظ في صف السجل أبدًا. للتثبيتات المستضافة ذاتيًا فقط (وإلا 503 `lan_executor_unavailable`). الاستدعاء متكرر الأثر نفسه: المثيل المرتبط بالفعل يعيد `existing: true` دون فحص جديد.
+
+```bash
+homelab api registry services import-home-assistant [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/import` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `import_home_assistant_service` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--installation-method` | string | **مطلوب.** أحد القيم: `haos`، `container`. |
+| `--server-id` | string | **مطلوب.** |
+| `--stack-id` | string | **مطلوب.** |
+| `--token-wallet-item-id` | string | **مطلوب.** عنصر kombify Vault الذي يحتفظ برمز الوصول طويل الأمد لـ Home Assistant. |
+| `--url` | string | **مطلوب.** نقطة نهاية Home Assistant المحلية. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api registry services list
 
@@ -21,3 +96,26 @@ homelab api registry services list [flags]
 | HTTP | `GET /api/v1/registry/services` |
 | يغيّر الحالة | لا |
 | أداة MCP | `list_registry_services` |
+
+## homelab api registry services probe-home-assistant
+
+التحقق من نقطة نهاية Home Assistant وتشغيل فحص القدرات للقراءة فقط.
+
+النصف غير العهدي من تدفق ربط Home Assistant الموجَّه: يتحقق من نقطة النهاية ويفحص المثيل دون حفظ بيان اعتماد ودون إنشاء أو تغيير صف سجل. يتحقق الجسم المكوّن من URL فقط من نقطة النهاية ويوحّدها (`validated: true`) ولا يتصل بالمثيل أبدًا. والجسم الذي يسمّي أيضًا عنصر kombify Vault ‏`token_wallet_item_id` (عنصر kombify Vault معيَّن لـ Homelab، أو مفتاح API أو رمز OAuth من kombify Vault المدمج يسمّي عنوانه هذا المثيل؛ يُحل داخل Homelab ولا يُعاد أبدًا) يقرأ بالإضافة إلى ذلك قدرات المثيل؛ ويُرفَض تسمية `token` مضمَّن وعنصر Vault معًا بـ 400. يُستخدَم بيان الاعتماد لهذا الاستدعاء فقط ولا يُحفَظ أبدًا. يعمل الفحص على منفّذ محلي، لذا يجيب التثبيت المستضاف بـ 503 `lan_executor_unavailable`. لا يتغير شيء، لذا لا يحتاج الاستدعاء إلى مفتاح idempotency.
+
+```bash
+homelab api registry services probe-home-assistant [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/probe` |
+| يغيّر الحالة | لا |
+| أداة MCP | `probe_home_assistant_service` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--token` | string | رمز وصول طويل الأمد أحادي الاستخدام لهذا الفحص فقط؛ لا يُحفَظ أبدًا. |
+| `--token-wallet-item-id` | string | عنصر kombify Vault الذي يحمل رمز الوصول طويل الأمد لـ Home Assistant. |
+| `--url` | string | **مطلوب.** نقطة نهاية Home Assistant المحلية. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |

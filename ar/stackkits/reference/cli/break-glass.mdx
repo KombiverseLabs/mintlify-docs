@@ -1,30 +1,111 @@
 ---
 title: "stackkit break-glass"
-description: "إدارة حسابات الاسترداد الطارئ (break-glass) وحزمه"
+description: "استرداد المالك: مجموعة الاسترداد ومفتاح الاسترداد ورمز الاسترداد. مرجع لأمر stackkit break-glass: الاستخدام والرايات والأمثلة."
 sidebarTitle: "break-glass"
 ---
-إدارة حسابات الاسترداد الطارئ (break-glass) وحزمه.
+استرداد المالك: مجموعة الاسترداد ومفتاح الاسترداد ورمز الاسترداد.
 
-إدارة حسابات الاسترداد الطارئ لكل عقدة والحزم المشفّرة التي تحفظ بيانات اعتمادها.
+استرداد المالك في Authority.
 
-يكتب الأمر 'stackkit apply' (المرحلة 1) هذه الحزم في /var/lib/stackkit/recovery/. وهي مشفّرة بعبارة الاسترداد التي عيّنتها أثناء init.
+تحوي مجموعة الاسترداد (حزمة break-glass) عهدة الهوية لـ Authority: مفتاح المالك ومفاتيح CA ومفاتيح وقاعدة بيانات Pocket ID وقاعدة بيانات step-ca وسجل الأجهزة ومفتاح مُصدر بيانات اعتماد الأجهزة. وهي مشفَّرة بمفتاح استرداد المالك الذي يُعرَض مرة واحدة عند الإعداد ولا يُحفَظ هنا أبدًا. ويسجل رمز الاسترداد المنفصل مفتاح مرور جديدًا للمالك مرة واحدة: في وحدة التحكم هذه فورًا (redeem)، أو من جهاز مالك مسجَّل بعد 24 ساعة مع إشعارات لكل جهاز مالك.
 
-```text
-To recover a node, decrypt the bundle:
-    age -d -o break-glass.txt break-glass-<node>.age
-```
-
-ثم اتبع القسم RESTORE INSTRUCTIONS داخل ملف YAML بعد فك التشفير.
+تحافظ استعادة المجموعة على Authority بديلة على أصل الهوية، لذا تستمر مفاتيح المرور القائمة في العمل.
 
 ```bash
 stackkit break-glass [flags]
 ```
 
-| Flag | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
 | `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
 
-الأوامر الفرعية: [`stackkit break-glass list`](#stackkit-break-glass-list)، [`stackkit break-glass show-bundle`](#stackkit-break-glass-show-bundle)
+الأوامر الفرعية: [`stackkit break-glass acknowledge`](#stackkit-break-glass-acknowledge), [`stackkit break-glass cancel`](#stackkit-break-glass-cancel), [`stackkit break-glass code`](#stackkit-break-glass-code), [`stackkit break-glass list`](#stackkit-break-glass-list), [`stackkit break-glass notices`](#stackkit-break-glass-notices), [`stackkit break-glass redeem`](#stackkit-break-glass-redeem), [`stackkit break-glass restore`](#stackkit-break-glass-restore), [`stackkit break-glass resume`](#stackkit-break-glass-resume), [`stackkit break-glass setup`](#stackkit-break-glass-setup), [`stackkit break-glass show-bundle`](#stackkit-break-glass-show-bundle), [`stackkit break-glass status`](#stackkit-break-glass-status), [`stackkit break-glass write`](#stackkit-break-glass-write)
+
+## stackkit break-glass acknowledge
+
+التأكيد على حفظ مفتاح الاسترداد ورمزه دون اتصال.
+
+تسجيل في Authority أن المالك حفظ مفتاح الاسترداد ورمز الاسترداد دون اتصال. لا يُعدّ الاسترداد جاهزًا إلا بعد هذا التأكيد. ولا يحتاج إلى المفتاح ولا إلى الرمز. ومنذئذٍ لا يستبدلهما سوى 'break-glass setup `--rotate`' مع تحقق معزَّز بمفتاح مرور المالك. ويبقى الاسترداد الذي أُعد قبل أن يطلب StackKits التأكيد جاهزًا ويمكن تأكيده بالطريقة نفسها.
+
+يحتاج الإعداد المُنفَّذ مع `--seal-to` إلى `--setup-id` والرمز الموجود داخل مظروفه: فهو يثبت أن المظروف قد فُتح. يقرأ `--confirmation-file` ذلك الرمز من ملف، أو من الإدخال القياسي عبر "-"، ولا يقرأه من وسيط أبدًا.
+
+```bash
+stackkit break-glass acknowledge [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--confirmation-file` | string | — | قراءة الرمز من داخل مظروف إعداد `--seal-to` من هذا الملف، أو من الإدخال القياسي عبر "-" |
+| `--json` | bool | — | طباعة نتيجة JSON |
+| `--owner-approve` | bool | — | التأكيد على أن المالك حفظ مفتاح الاسترداد ورمزه دون اتصال |
+| `--setup-id` | string | — | تأكيد الإعداد ذي هذا المعرّف فقط |
+
+موروث من `stackkit break-glass`:
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
+
+**أمثلة**
+
+```bash
+# After you wrote down the recovery key and code
+stackkit break-glass acknowledge --owner-approve
+
+# For a setup made with --seal-to, with the token on standard input
+stackkit break-glass acknowledge --owner-approve --setup-id <id> --confirmation-file - --json
+```
+
+## stackkit break-glass cancel
+
+إلغاء استرداد معلّق لجهاز المالك.
+
+```bash
+stackkit break-glass cancel [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--owner-approve` | bool | — | التفويض بإلغاء الاسترداد المعلّق |
+
+موروث من `stackkit break-glass`:
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
+
+**أمثلة**
+
+```bash
+stackkit break-glass cancel --owner-approve
+```
+
+## stackkit break-glass code
+
+استبدال رمز الاسترداد وعرض الرمز الجديد مرة واحدة.
+
+استبدال رمز الاسترداد وعرض الرمز الجديد مرة واحدة. هذا تغيير عهدة: يوافق عليه المالك بتحقق معزَّز بمفتاح مرور على جهاز مالك مسجَّل في Hub قبل تغيّر الرمز.
+
+```bash
+stackkit break-glass code [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--json` | bool | — | طباعة نتيجة JSON تحتوي على الرمز الجديد |
+| `--owner-approve` | bool | — | التفويض باستبدال رمز الاسترداد |
+
+موروث من `stackkit break-glass`:
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
+
+**أمثلة**
+
+```bash
+stackkit break-glass code --owner-approve
+```
 
 ## stackkit break-glass list
 
@@ -36,18 +117,173 @@ stackkit break-glass list [flags]
 
 موروث من `stackkit break-glass`:
 
-| Flag | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
 | `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
 
 **أمثلة**
 
 ```bash
-# List the encrypted recovery bundles in /var/lib/stackkit/recovery
+# List the encrypted recovery sets in /var/lib/stackkit/recovery
 stackkit break-glass list
 
-# List bundles copied to another directory
+# List sets copied to another directory
 stackkit break-glass list --dir ./recovery-copy
+```
+
+## stackkit break-glass notices
+
+عرض إشعارات الاسترداد الموجَّهة إلى أجهزة المالك.
+
+```bash
+stackkit break-glass notices [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--json` | bool | — | طباعة نتيجة JSON |
+
+موروث من `stackkit break-glass`:
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
+
+**أمثلة**
+
+```bash
+stackkit break-glass notices --json
+```
+
+## stackkit break-glass redeem
+
+صرف رمز الاسترداد في وحدة التحكم هذه لمفتاح مرور مالك جديد.
+
+صرف رمز الاسترداد في وحدة تحكم Authority. ينتج رابط Pocket ID صالحًا لمدة 20 دقيقة يسجّل مفتاح مرور جديدًا لحساب المالك؛ ثم يُستنفد الرمز (استبدله عبر 'stackkit break-glass code'). وينتهي أي استرداد معلّق لجهاز المالك. يُقرأ الرمز من `--code-file` أو الإدخال القياسي، وليس من وسيط أبدًا.
+
+```bash
+stackkit break-glass redeem [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--code-file` | string | — | قراءة رمز الاسترداد من هذا الملف بدلًا من الإدخال القياسي |
+| `--json` | bool | — | طباعة نتيجة JSON |
+| `--owner-approve` | bool | — | التفويض بصرف رمز الاسترداد |
+
+موروث من `stackkit break-glass`:
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
+
+**أمثلة**
+
+```bash
+stackkit break-glass redeem --owner-approve
+```
+
+## stackkit break-glass restore
+
+استعادة مجموعة استرداد على Authority بديلة.
+
+استعادة مجموعة استرداد على Authority بديلة. شغّلها في دليل مساحة العمل للمضيف الجديد قبل generate وapply: تتحقق من المجموعة كاملة بمفتاح الاسترداد، وتملأ وحدات تخزين Docker جديدة لقواعد بيانات Pocket ID وstep-ca، وتثبّت عهدة الهوية. يبقى أصل الهوية كما هو (مضيف Pocket ID هو الطرف المعتمِد لمفاتيح المرور)، لذا يستمر مفتاح مرور المالك في العمل. لا يمكن للمجموعة معرفة جهاز أو شخص أُزيل بعد كتابتها. لذلك يعيد كل جهاز التسجيل في المنزل بمفتاح مرور مالكه، ويبقى كل شخص آخر معلَّقًا حتى يعيد المالك قبوله (stackkit user activate &lt;username&gt; `--owner-approve`). ويُبقي `--nothing-removed-since` الأجهزة والأشخاص كما كانوا في المجموعة. يُقرأ المفتاح من `--key-file` أو الإدخال القياسي، وليس من وسيط أبدًا.
+
+```bash
+stackkit break-glass restore [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--from` | string | — | مسار مجموعة الاسترداد (break-glass-&lt;node&gt;.age) |
+| `--json` | bool | — | طباعة نتيجة JSON |
+| `--key-file` | string | — | قراءة مفتاح الاسترداد من هذا الملف بدلًا من الإدخال القياسي |
+| `--nothing-removed-since` | bool | — | التأكيد على عدم إزالة أي جهاز أو شخص بعد كتابة المجموعة، والاحتفاظ بهم جميعًا |
+| `--owner-approve` | bool | — | التفويض بتثبيت عهدة الهوية المستعادة |
+
+موروث من `stackkit break-glass`:
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
+
+**أمثلة**
+
+```bash
+# Restore, then roll the Authority out again from the same StackSpec
+stackkit break-glass restore --from break-glass-main.age --owner-approve
+stackkit secrets materialize && stackkit generate && stackkit apply
+```
+
+## stackkit break-glass resume
+
+إلغاء إيقاف وقت تشغيل الهوية مؤقتًا بعد أمر استرداد متقطع.
+
+إلغاء الإيقاف المؤقت لوقت تشغيل الهوية الذي أوقفه أمر استرداد ولم يتمكن من استئنافه لأنه أُنهي قسرًا. لا تُستأنف إلا الحاويات التي دوّنها ذلك الأمر؛ ودون مثل هذه الملاحظة لا يحدث شيء. وإعادة تشغيله آمنة.
+
+```bash
+stackkit break-glass resume [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--json` | bool | — | طباعة نتيجة JSON |
+
+موروث من `stackkit break-glass`:
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
+
+**أمثلة**
+
+```bash
+# After a recovery command was killed and nobody can sign in
+stackkit break-glass resume
+```
+
+## stackkit break-glass setup
+
+إنشاء مفتاح الاسترداد ورمزه وعرضهما مرة واحدة وكتابة أول مجموعة استرداد.
+
+إنشاء مفتاح الاسترداد ورمز الاسترداد للمالك على Authority وطباعتهما مرة واحدة بالضبط، وكتابة أول مجموعة استرداد وفتحها بالمفتاح كما تفعل الاستعادة.
+
+احفظ مفتاح الاسترداد دون اتصال وبمعزل عن مجموعة الاسترداد: من يملك الاثنين معًا يملك هوية Authority. لا يحتفظ StackKits إلا بالنصف العام من المفتاح، لذا يستطيع كتابة مجموعات جديدة دون أن يتمكن أبدًا من قراءة أي منها. ولا تتلقى kombify المفتاح أبدًا. يصبح الاسترداد جاهزًا فور تأكيد المالك حفظ كليهما: في الطرفية بإعادة كتابة مجموعة واحدة من الرمز، وإلا عبر 'stackkit break-glass acknowledge'. يستبدل `--rotate` المفتاح والرمز القائمين؛ ويطلب أولًا تحققًا معزَّزًا بمفتاح مرور المالك على جهاز مالك مسجَّل في Hub.
+
+يشفّر `--seal-to` المفتاح والرمز لمفتاح P-256 عام أنشأه متصفح لهذا الإعداد الواحد. وعندها لا يحمل الإخراج سوى ذلك المظروف دون المفتاح أو الرمز أبدًا. يسمّي `--attempt-id` ذلك الطلب الواحد ويعمل مرة واحدة. كما يحوي المظروف رمز تأكيد، ولا يؤكد مثل هذا الإعداد إلا 'break-glass acknowledge' بذلك الرمز. ويمكنه استبدال مفتاح لم يؤكده المالك قط، لكن ليس مفتاحًا مؤكَّدًا.
+
+```bash
+stackkit break-glass setup [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--attempt-id` | string | — | اسم أحادي الاستخدام لطلب `--seal-to` هذا (من 22 إلى 64 محرف base64url) |
+| `--backup-target` | bool | — | رفع المجموعة أيضًا إلى وجهة النسخ الاحتياطي S3 المربوطة عبر 'stackkit backup target import' |
+| `--backup-target-if-bound` | bool | — | مثل `--backup-target` عند ربط وجهة؛ وإلا، أو عند فشل الرفع، احتفظ بالمجموعة المحلية وأبلِغ عنها |
+| `--json` | bool | — | طباعة نتيجة JSON؛ ودون `--seal-to` تحتوي على مفتاح الاسترداد ورمزه |
+| `--owner-approve` | bool | — | التفويض بإنشاء مفتاح الاسترداد ورمزه (أو استبدالهما مع `--rotate`) |
+| `--rotate` | bool | — | استبدال مفتاح الاسترداد ورمزه الحاليين |
+| `--seal-to` | string | — | إعادة المفتاح والرمز مشفَّرين فقط إلى مفتاح P-256 العام هذا (65 بايت خام، base64url) |
+| `--target` | string | — | نسخ المجموعة أيضًا إلى هذا الدليل في وجهة النسخ الاحتياطي للمالك (قرص موصول، NAS) |
+
+موروث من `stackkit break-glass`:
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
+
+**أمثلة**
+
+```bash
+# First setup, with a copy of the set on a mounted backup disk
+stackkit break-glass setup --owner-approve --target /mnt/backup
+
+# Machine-readable, for the setup flow that shows key and code once
+stackkit break-glass setup --owner-approve --backup-target --json
+
+# For the Homelab app: only the browser that made the key can read the result
+stackkit break-glass setup --owner-approve --seal-to <public-key> --attempt-id <random-id> --backup-target-if-bound --json
 ```
 
 ## stackkit break-glass show-bundle
@@ -60,7 +296,7 @@ stackkit break-glass show-bundle <node> [flags]
 
 موروث من `stackkit break-glass`:
 
-| Flag | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
 | `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
 
@@ -69,4 +305,58 @@ stackkit break-glass show-bundle <node> [flags]
 ```bash
 # Print the bundle path of a node that stackkit break-glass list showed
 stackkit break-glass show-bundle <node>
+```
+
+## stackkit break-glass status
+
+عرض حالة الاسترداد دون أسرار.
+
+```bash
+stackkit break-glass status [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--json` | bool | — | طباعة نتيجة JSON |
+
+موروث من `stackkit break-glass`:
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
+
+**أمثلة**
+
+```bash
+stackkit break-glass status --json
+```
+
+## stackkit break-glass write
+
+كتابة مجموعة استرداد جديدة لعهدة الهوية في Authority.
+
+كتابة مجموعة استرداد جديدة: النسخة المحلية في دليل الحزمة، وعند التحديد نسخة في دليل وجهة النسخ الاحتياطي ورفع إلى وجهة النسخ الاحتياطي S3 المربوطة (الكائن StackKitsRecoverySet/&lt;site&gt;/&lt;node&gt;.age تحت بادئتها). يُوقَف Pocket ID وstep-ca مؤقتًا لبضع ثوانٍ أثناء قراءة قواعد البيانات حتى تكون المجموعة متسقة ضد الأعطال. اكتب مجموعة جديدة بعد تغييرات الهوية مثل الأعضاء أو الأجهزة الجديدة.
+
+```bash
+stackkit break-glass write [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--backup-target` | bool | — | رفع المجموعة أيضًا إلى وجهة النسخ الاحتياطي S3 المربوطة عبر 'stackkit backup target import' |
+| `--backup-target-if-bound` | bool | — | مثل `--backup-target` عند ربط وجهة؛ وإلا، أو عند فشل الرفع، احتفظ بالمجموعة المحلية وأبلِغ عنها |
+| `--json` | bool | — | طباعة نتيجة JSON |
+| `--target` | string | — | نسخ المجموعة أيضًا إلى هذا الدليل في وجهة النسخ الاحتياطي للمالك (قرص موصول، NAS) |
+
+موروث من `stackkit break-glass`:
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--dir` | string | — | تجاوز مجلد الحزم (الافتراضي: /var/lib/stackkit/recovery) |
+
+**أمثلة**
+
+```bash
+# Write the set and upload it to the bound S3 backup target
+stackkit break-glass write --backup-target
 ```

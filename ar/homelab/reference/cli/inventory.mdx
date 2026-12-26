@@ -2,9 +2,29 @@
 title: "homelab api inventory"
 description: "مرجع مولَّد لأوامر homelab api inventory"
 sidebarTitle: "inventory"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>مولَّد من إصدار Homelab v0.32.8 (المصدر `4c7d219a5d56`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+
+## homelab api inventory backups
+
+قراءة صحة النسخ الاحتياطي لخوادم المالك المصادَق عليه، مع سبب آخر نسخة احتياطية فاشلة.
+
+يجيب عن "لماذا يفشل النسخ الاحتياطي لدي". لكل خادم مرئي: حداثة أحدث لقطة كما رصدها Guard ‏(`state` و`reason_code` و`last_snapshot_at`)، وتمرين الاستعادة، وجدول النسخ الاحتياطي للحزمة والمخزن الخارجي، والنتيجة لكل يوم، وأحدث مهمة نسخ احتياطي مكتملة وأحدث مهمة فاشلة مع الخطوة التي توقفت عندها والخطأ الذي سجلته (`last_failure`). لا تثبت اللقطة الحديثة أبدًا أن الاستعادة تعمل؛ تمرين الاستعادة هو الذي يثبت ذلك. يسمّي كل خادم آخر Apply مُتحقَّق منه ينتمي إليه رصده (`verified_apply`: مهمة Apply والجيل وتجزئة الخطة ووقت التحقق، وتُقرأ مثل الحالة المطبَّقة للخادم)؛ لا يُعتمَد إلا على `status` بقيمة `current`، ويبيّن `snapshot_after_apply` ما إذا كانت أحدث لقطة أُخذت بعد ذلك Apply. مع `server_id` تجيب القراءة عن ذلك الخادم وحده. للصور اقرأ فقط مدخل `photo_protection` المطابق. لا يمكن لتمرين خادم أن يثبت استعادة مكتبة أو ملف. لا يعمل شيء على العقدة للإجابة عن هذه القراءة.
+
+```bash
+homelab api inventory backups [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/inventory/backups` |
+| يغيّر الحالة | لا |
+| أداة MCP | `get_backup_status` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--server-id` | string | خادم مملوك دقيق اختياري؛ يُعاد الخادم الأجنبي كغير موجود. |
 
 ## homelab api inventory servers access-context
 
@@ -126,3 +146,19 @@ homelab api inventory services list [flags]
 | `--server-id` | string | مرشح اختياري دقيق لخادم مملوك؛ ويُرجَع الخادم الأجنبي على أنه غير موجود. |
 | `--limit` | integer | الافتراضي `50`. |
 | `--cursor` | string | مؤشر معتم مرتبط بالنطاق المصادَق عليه وبمرشح server_id الدقيق. |
+
+## homelab api inventory updates
+
+قراءة تحديثات نظام التشغيل والخدمات المتاحة لخوادم المالك المصادَق عليه.
+
+لكل خادم مرئي: حقائق تحديث نظام التشغيل التي يبلّغ عنها Guard وكل خدمة بإصدار أحدث. تُحدَّث الخدمة التي يكون `update_mode` لها `stackkit_upgrade` عبر إجراء `update` للخدمة (`run_managed_service_action`): الترقية المحكومة لإصدار StackKits الخاص بحزمتها، التي تحتفظ بنقطة استعادة وتتحقق من الهدف حيًا وتعود تلقائيًا إلى الإصدار السابق عند فشل ذلك التحقق. تشترك جميع الخدمات المُدارة لخادم واحد في ذلك الإصدار، لذا فإن إجراء `update` واحد لأي منها يحدّثها جميعًا؛ ويقرأ get_job قيمة `update_outcome`. يجب اعتماد خدمات `adopt_required` أولًا. وتُحسَب الخدمة التي لم يُقارَن إصدارها في `not_compared`، ولا يُبلَّغ عنها أبدًا كمحدَّثة. كما يحمل التطبيق المُدار بـ StackKits حقائق موجز إصدارات التطبيق المُتحقَّق منها: `application_update` (إصلاح أمني في كل إعداد، وإلا الإصدار الذي توصي به kombify أكثر مع `recommendation` والسبب؛ ينقل إجراء `update` مع `version` و`digest` ذلك التطبيق وحده ويقرأ get_job قيمة `application_update_outcome`)، و`bundled` (يصل مع إصدار StackKits)، و`advisories`، و`security_fix`، و`latest_digest`، و`newer_versions` (كل إصدار أحدث، الأحدث أولًا، كل منها بقيمه الدقيقة `version` و`digest` و`tested` و`recommendation`؛ ويسمّي `update` المُرقَّم أحدها دون تغيير؛ ولا يملك الإصدار الرئيسي لتطبيق أي `digest` ويصل مع إصدار StackKits)، و`not_verified` / `vulnerable` لكل خادم. وتُدرَج قاعدة البيانات أو ذاكرة التخزين المؤقت الخاصة بتطبيق ذات إصدار أحدث ضمن `database_upgrade` مع `recommendation` و`newer_versions` و`supported_until` عندما يسمّيها المصدر العلوي؛ ولا ينقل `update` المُرقَّم لتلك الخدمة البيانات إلا عندما يطلب المالك ذلك. وتسرد `installed` الإصدار المثبَّت المقاس لكل خدمة، حتى عند عدم وجود تحديث معلّق، وكذلك الإصدار الخاص بالتطبيق أثناء انتظار ترقية StackKits (وعندها يسمّي مدخل `available` إصدارات StackKits)؛ وتغيب الخدمة التي بلا إصدار مقاس هناك، ولا تُفترَض حالية أبدًا.
+
+```bash
+homelab api inventory updates [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/inventory/updates` |
+| يغيّر الحالة | لا |
+| أداة MCP | `get_available_updates` |

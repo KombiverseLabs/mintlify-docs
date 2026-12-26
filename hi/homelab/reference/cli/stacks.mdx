@@ -2,9 +2,30 @@
 title: "homelab api stacks"
 description: "homelab api stacks कमांड के लिए जनरेट किया गया संदर्भ"
 sidebarTitle: "stacks"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Homelab v0.64.2 रिलीज़ (सोर्स `a3ef7bf012d4`) से जनरेट किया गया। इंस्टॉल किए गए वर्ज़न के लिए `homelab api <command> --help` ही प्रामाणिक है।</Note>
+
+## homelab api stacks copy-key status
+
+दिखाएँ कि दूसरे स्थान पर होम की प्रतियों की कुंजी किसके पास है।
+
+डिफ़ॉल्ट रूप से kombify कुंजी रखता है और होम को वापस लाने के लिए प्रतियाँ खोल सकता है। `holder` बताता है कि वे प्रतियाँ कौन खोल सकता है जिनसे होम वापस आएगा, `can_change` बताता है कि क्या यह अभी बदल सकता है और `reason_code` बताता है कि क्यों नहीं। जब `change` मौजूद हो, तो वहाँ का धारक अगला धारक है: यह नई कुंजी के तहत पहली पूर्ण प्रति के साथ प्रभावी होता है, और तब तक पिछली प्रतियाँ जैसी हैं वैसी रहती हैं। अपने स्वयं के हार्डवेयर के लिए भी उत्तर देता है; वहाँ कुंजी हमेशा ओनर के पास होती है (`own_hardware`)। Modern Homelab के लिए, `server_id` उस सर्वर का अपना स्टोर चुनता है (डिफ़ॉल्ट होम सर्वर है, और अज्ञात `server_id` 404 `server_not_found` के साथ अस्वीकार किया जाता है); हर अन्य होम के लिए `server_id` उत्तर को अपरिवर्तित रखता है। पढ़ने से कुछ नहीं बदलता और कोई प्रति नहीं खुलती।
+
+```bash
+homelab api stacks copy-key status <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/copy-key` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `--server-id` | string | Modern Homelab का सर्वर जिसका प्रति स्टोर पढ़ा जाता है (छोड़ने पर डिफ़ॉल्ट होम सर्वर; उस होम का सर्वर न होने पर 404 `server_not_found` के साथ अस्वीकृत)। एकल-सर्वर होम के लिए अनदेखा। |
 
 ## homelab api stacks create
 
@@ -58,7 +79,9 @@ homelab api stacks deploy <stack-id> [flags]
 
 ## homelab api stacks destroy
 
-एक StackKit डिप्लॉयमेंट और उसका इन्फ्रास्ट्रक्चर डीकमीशन करें।
+एक StackKit डिप्लॉयमेंट और उसके इन्फ्रास्ट्रक्चर को बंद करें।
+
+अपने नोड्स के माध्यम से स्टैक हटाता है: StackKits हर लागू वर्कलोड को उस सर्वर से हटाता है जो उसे चलाता है, फिर कंट्रोल प्लेन स्टैक को मुक्त करता है। जब स्टैक रखने वाला सर्वर हटा दिया गया हो, तो नोड उत्तर नहीं दे सकता; अनुरोध तब `server_absence_confirmation_required` और ऑफ़लाइन सर्वरों के साथ अस्वीकार होता है, और ठीक उन्हीं सर्वरों का नाम देते हुए `offline_removal.confirm_server_ids` के साथ फिर से भेजा जाता है। कंट्रोल प्लेन उस पुष्टि को केवल ऐसे सर्वर के लिए स्वीकार करता है जिसे वह ऑफ़लाइन सिद्ध कर सके (स्टेल विंडो से अधिक समय से कोई हार्टबीट नहीं), बिना लीज़ के और kombify या किसी प्रोवाइडर द्वारा संचालित न हो: लीज़ किए गए और प्रोवाइडर-संचालित सर्वर अपने प्रोवाइडर द्वारा अनुपस्थित सिद्ध होते हैं। पुष्ट सर्वर पर कभी डिस्पैच नहीं किया जाता; उसका एजेंट क्रेडेंशियल रद्द हो जाता है और सर्वर सेवानिवृत्त हो जाता है। हाल ही में रिपोर्ट करने वाले सर्वर को उसके नोड के माध्यम से हटाया जाता है। Modern Homelab इस क्रम में हटाया जाता है: होम सर्वर क्लाउड सर्वर की सदस्य कुंजी रद्द करता है (जिससे होम की ओर लिंक बंद हो जाता है), दोनों सर्वर लिंक का अपना आधा भाग हटाते हैं, फिर प्रत्येक सर्वर पर ऐप्स हटाए जाते हैं; बिना लागू ऐप्स वाला सर्वर केवल लिंक का अपना आधा भाग हटाता है। जॉब परिणाम का `modern_teardown` प्रति सर्वर बताता है कि क्या हटा और क्या बचा है। इसके क्लाउड सर्वर को किसी अन्य की तरह अनुपस्थित पुष्ट किया जा सकता है। ऐसा कॉलर जिसने व्यक्ति को बताया कि सर्वरों का क्या होगा इसे `server_disposition` के रूप में भेजता है; जब स्टैक के सर्वर दूसरी तरह से संभाले जाएँ तो कुछ भी रद्द या बदले जाने से पहले अनुरोध `server_disposition_changed` के साथ अस्वीकार हो जाता है। इसके बिना कुछ जाँचा नहीं जाता।
 
 ```bash
 homelab api stacks destroy <stack-id> [flags]
@@ -75,6 +98,9 @@ homelab api stacks destroy <stack-id> [flags]
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
 | `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `--offline-removal` | object | — |
+| `--server-disposition` | string | व्यक्ति को जो बताया गया कि सर्वरों का क्या होगा: `kept` (उनके अपने सर्वर रहते हैं) या `deleted` (प्रबंधित सर्वर प्रोवाइडर पर अपने डेटा सहित हटा दिया जाता है)। `kept`, `deleted` में से एक। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
 ## homelab api stacks drift check
 
@@ -176,6 +202,75 @@ homelab api stacks export <stack-id> [flags]
 | --- | --- | --- |
 | `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
 
+## homelab api stacks home-restore status
+
+ओनर को दिखाएँ कि खोए हुए होम का रीस्टोर क्या वापस लाता है, या वह कितना आगे बढ़ा है।
+
+उस होम को वापस लाने का पूर्वावलोकन और प्रगति जिसका प्रबंधित सर्वर खो गया है। `available` बताता है कि क्या अभी शुरुआत संभव है और `reason_code` बताता है कि क्यों नहीं। `copy.at` वह प्रति है जो ली जाएगी: सबसे नई प्रति जिसमें सर्वर की सेटिंग्स और कुंजियाँ भी हों। `next` वह एक अनुरोध है जो शुरू किए गए रीस्टोर को आगे बढ़ाता है; जब केवल प्रतीक्षा करनी हो तो यह अनुपस्थित रहता है। `restart` वर्तमान सर्वर को फिर से शुरू करता है और रीस्टोर से पहले आता है। पढ़ने से कुछ नहीं बदलता और कोई प्रति नहीं खुलती। जब तक फ़ीचर फ़्लैग `home_restore` बंद है (डिफ़ॉल्ट) उत्तर 409 `restore_unavailable` होता है, सिवाय उस होम के जिसका रीस्टोर खुला है और उस होम के जिसका सर्वर खो गया है जबकि केवल ओनर उसकी प्रतियाँ खोल सकता है (`owner_holds_key`)।
+
+```bash
+homelab api stacks home-restore status <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/home-restore` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+
+## homelab api stacks identity activate-owner
+
+स्टैक की पहचान सेवा के ओनर खाते के लिए सक्रियण लिंक जारी करें।
+
+स्वामित्व वाले स्टैक के StackKits पहचान रनटाइम से ऐसा लिंक माँगता है जो स्टैक पर ओनर के स्वयं के खाते को सक्रिय करता है। बॉडी में `owner_approved: true` होना आवश्यक है; कोई भी अन्य बॉडी 400 `owner_approval_required` होती है। प्रतिक्रिया में सक्रियण URL शामिल होता है, जो एक-बार का साइन-इन लिंक है: इसे ओनर को दें और इसे लॉग न करें। जब पिन किया गया StackKits रनटाइम सक्रियण जारी नहीं कर सकता या जारी करना विफल हो जाता है तो 409 उत्तर मिलता है।
+
+```bash
+homelab api stacks identity activate-owner <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/identity/owner-activation` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `issue_stack_owner_activation` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `--owner-approved` | boolean | **आवश्यक।** इनमें से एक: `true`। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api stacks identity invite-household
+
+एक नियोजित परिवार सदस्य को स्टैक की पहचान सेवा में आमंत्रित करें।
+
+परिवार योजना के एक व्यक्ति को स्वामित्व वाले स्टैक पर आमंत्रित करता है। व्यक्ति को सहेजे गए विज़ार्ड आशय (`client_ref`, ईमेल और प्रदर्शन नाम) से मेल खाना चाहिए, ओनर को पहले से स्टैक पर सक्रिय होना चाहिए, और बॉडी में `owner_approved: true` तथा अलग-अलग नोड ऐप ID का गैर-खाली चयन होना चाहिए। इस विज़ार्ड में सभी-ऐप अनुदान उपलब्ध नहीं है। प्रतिक्रिया में पुष्ट ऐप सूची और, जारी होने पर, एक-बार का सक्रियण URL शामिल होता है। इसे केवल इच्छित व्यक्ति के साथ साझा करें और कभी लॉग न करें।
+
+```bash
+homelab api stacks identity invite-household <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/identity/household-invitations` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `invite_stack_household_member` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `--apps` | string\[\] | **आवश्यक।** |
+| `--client-ref` | string | **आवश्यक।** विज़ार्ड परिवार आशय में नियोजित व्यक्ति का संदर्भ। |
+| `--display-name` | string | — |
+| `--email` | string | **आवश्यक।** |
+| `--owner-approved` | boolean | **आवश्यक।** इनमें से एक: `true`। |
+| `--username` | string | **आवश्यक।** |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
 ## homelab api stacks import
 
 stack-spec.yaml को StackKit डिप्लॉयमेंट के रूप में इम्पोर्ट करें।
@@ -213,6 +308,27 @@ homelab api stacks intent <stack-id> [flags]
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
 | `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+
+## homelab api stacks jobs abandon
+
+ऐसे रोलआउट को सेवानिवृत्त करें जो अभी भी running चिह्नित है लेकिन उसने रिपोर्ट करना बंद कर दिया है।
+
+स्वामित्व वाले स्टैक के एक पुराने रोलआउट जॉब का निष्पादन दावा छोड़ता है ताकि स्टैक को `retry-rollout` से पुनः प्रयास किया जा सके। केवल वही जॉब छोड़ा जा सकता है जिसने रिपोर्ट करना बंद कर दिया हो; कोई भी अन्य जॉब अस्वीकार करने वाले गार्ड के साथ 409 `abandon_job_conflict` उत्तर देता है। बॉडी खाली होती है और सर्वर पर कोई कमांड नहीं भेजा जाता।
+
+```bash
+homelab api stacks jobs abandon <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/jobs/{jobId}/abandon` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `abandon_stale_stack_job` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `<job-id>` | string | **आवश्यक।** |
 
 ## homelab api stacks list
 
@@ -255,12 +371,58 @@ homelab api stacks managed-runtimes add <stack-id> [flags]
 | `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
 | `--ionos-datacenter` | string | provider_region के लिए IONOS डेटासेंटर उपनाम; दूसरे कैनोनिकल प्रोवाइडरों के लिए अनदेखा किया जाता है। |
 | `--node-role` | string | इनमें से एक: `foundation`, `worker`, `storage`। डिफ़ॉल्ट `"worker"`। |
-| `--provider-id` | string | **आवश्यक।** कैनोनिकल निष्पादन-योग्य प्रोवाइडर पहचानकर्ता; पुराने डिस्प्ले उपनाम अस्वीकार किए जाते हैं। इनमें से एक: `centron`, `ionos`। |
-| `--provider-region` | string | प्रोवाइडर रीजन। IONOS के लिए इसे कैनोनिकल डेटासेंटर पहचानकर्ता में सामान्यीकृत किया जाता है। |
+| `--provider-id` | string | **आवश्यक।** कैनोनिकल निष्पादन योग्य प्रोवाइडर पहचानकर्ता; ऐतिहासिक डिस्प्ले उपनाम अस्वीकार किए जाते हैं। `centron`, `gcp`, `ionos` में से एक। |
+| `--provider-region` | string | चुने गए स्थान में प्रोवाइडर का क्षेत्र, ऑफ़रिंग के `locations` के `provider_regions` से; इसके बिना डिफ़ॉल्ट स्थान। IONOS के लिए इसे कैनोनिकल डेटासेंटर पहचानकर्ता में सामान्यीकृत किया जाता है। जिस क्षेत्र में प्रोवाइडर के कोई प्रबंधित सर्वर नहीं हैं उसे 400 के साथ अस्वीकार किया जाता है, और EU डेटा रेज़िडेंसी वाले खाते के लिए EU के बाहर का क्षेत्र 403 और reason_code managed_location_outside_eu के साथ। |
 | `--runtime-offering-id` | string | कैनोनिकल मैनेज्ड-रनटाइम ऑफ़रिंग। छोड़ने पर स्टैक का स्नैपशॉट किया गया प्रभावी डिफ़ॉल्ट उपयोग होता है। |
 | `--services` | string\[\] | सेवा कुंजियाँ; डुप्लिकेट और क्रम का कोई अर्थगत महत्व नहीं है। |
 | `--stackkit` | string | इस सर्वर के लिए अनुरोधित StackKit फ़ाउंडेशन। |
 | `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api stacks media-folder set
+
+मीडिया एप्लिकेशन को मीडिया ड्राइव पढ़ने दें, या ऐसा करना बंद करें।
+
+StackSpec में `storage.mediaRoot` लिखता है और इसे चल रहे सेटअप के उन्नत परिवर्तन के माध्यम से लागू करता है; कोई फ़ाइल स्थानांतरित या हटाई नहीं जाती। `folder` मीडिया ड्राइव का फ़ोल्डर है, या पहले उपयोग किए गए फ़ोल्डर पर लौटने के लिए खाली। दूसरे वर्तमान फ़ोल्डर के लिए `replace_folder` आवश्यक है। बिना मीडिया एप्लिकेशन के विकल्प केवल सहेजा जाता है। 409 में `reason_code` `media_folder_busy`, `media_folder_other`, `media_folder_several_servers`, `media_folder_unavailable` या `service_locked` होता है। सर्वर ऐसे मीडिया ड्राइव फ़ोल्डर को लागू करने से मना करता है जो माउंट नहीं है।
+
+```bash
+homelab api stacks media-folder set <stack-id> [flags]
+```
+
+<Warning>पुष्टि आवश्यक है: यह ऑपरेशन बदलता है कि मीडिया एप्लिकेशन कौन-सा फ़ोल्डर पढ़ते हैं और उन्हें रीस्टार्ट करता है। `--yes` दें या प्रॉम्प्ट का उत्तर दें; `--yes` के बिना गैर-इंटरैक्टिव रन किसी भी रिक्वेस्ट से पहले एग्ज़िट कोड 9 के साथ रुक जाता है।</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/media-folder` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `--folder` | string | **आवश्यक।** /srv/kombify/drives/ के अंतर्गत एक मीडिया ड्राइव फ़ोल्डर। |
+| `--owner-approved` | boolean | **आवश्यक।** |
+| `--replace-folder` | boolean | — |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api stacks media-folder show
+
+homelab और उसके मीडिया एप्लिकेशन का मीडिया फ़ोल्डर पढ़ें।
+
+`folder` StackSpec का `storage.mediaRoot` है, जो मीडिया एप्लिकेशन द्वारा अपना स्वयं का स्टोरेज उपयोग करते समय खाली रहता है। `apps` उन इंस्टॉल किए गए एप्लिकेशन को सूचीबद्ध करता है जो इसे पढ़ते हैं। जब अंतिम परिवर्तन लागू हो रहा हो तो `change` `applying` होता है और जब वह पूरा न हो पाया हो तो `failed`। प्रतिक्रियाएँ निजी होती हैं और कैश नहीं की जानी चाहिए।
+
+```bash
+homelab api stacks media-folder show <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/media-folder` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
 
 ## homelab api stacks operations
 
@@ -366,17 +528,105 @@ homelab api stacks prune-orphans [flags]
 | `--stack-id` | string | E2E क्लीनअप द्वारा उपयोग किया जाने वाला वैकल्पिक सटीक डिप्लॉयमेंट दायरा। |
 | `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
+## homelab api stacks relocations abort
+
+वर्कलोड स्थानांतरण रद्द करें और स्रोत को फिर से शुरू करें।
+
+ऐसे स्थानांतरण को रोकता है जो पूरा नहीं हुआ है और स्रोत सर्वर पर वर्कलोड फिर से शुरू करता है, जिसका डेटा सुरक्षित रखा गया था। अनुरोध में कोई बॉडी नहीं होती और दोनों सर्वरों पर अधिकार की आवश्यकता होती है, निरसन के लिए अलग अनुमोदन की नहीं। जो स्थानांतरण पहले ही पूरा हो चुका है उसे रद्द नहीं किया जा सकता (409), और नोड्स द्वारा स्थिति सत्यापित करने तक निरसन फ़ेंस्ड रहता है।
+
+```bash
+homelab api stacks relocations abort <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations/{jobId}/abort` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `abort_workload_relocation` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `<job-id>` | string | **आवश्यक।** |
+
+## homelab api stacks relocations resolve
+
+बाधित मूव के दोनों नोड्स को सत्यापित करें और उसका परिणाम तय करें।
+
+एक स्थानांतरण के स्रोत और गंतव्य नोड से स्थानांतरण प्रमाण को पुनः पढ़ता है और सत्यापित परिणाम (`moved` या `aborted`) दर्ज करता है। इसका उपयोग तब होता है जब कोई मूव स्थानांतरण और सत्यापन के बीच रुक गया हो। बॉडी खाली होती है। जब तक दोनों नोड सटीक स्थानांतरण सिद्ध न कर सकें उत्तर 409 रहता है और स्थानांतरण फ़ेंस्ड रहता है।
+
+```bash
+homelab api stacks relocations resolve <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations/{jobId}/resolve` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `resolve_workload_relocation` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `<job-id>` | string | **आवश्यक।** |
+
+## homelab api stacks relocations start
+
+इंस्टॉल किए गए एप्लिकेशन या Coolify संसाधनों को स्वामित्व वाले स्टैक के एक सर्वर से दूसरे पर ले जाएँ।
+
+स्रोत सर्वर (इस स्टैक, `source_agent_id`) से किसी अन्य स्वामित्व वाले स्टैक के गंतव्य सर्वर पर, या एक Modern Homelab के Home और जुड़े हुए Cloud सर्वर के बीच (`engine: native`, स्रोत और गंतव्य के रूप में वही स्टैक, अपने स्वयं के सीक्रेट के बिना कोई एप्लिकेशन) एक सत्यापित मूव शुरू करता है। `engine: native` के साथ यह एक इंस्टॉल किए गए `use_case` या एक एप्लिकेशन (`workloads`) को स्थानांतरित करता है: गंतव्य इसे जोड़ता है, सीधे स्रोत से एन्क्रिप्टेड डेटा प्राप्त करता है और स्रोत के सेवानिवृत्त होने से पहले इसका स्वास्थ्य और डेटा वापस पढ़ता है; तब तक स्रोत अपने डेटा के साथ रुका रहता है और मूव रुकने पर फिर से चलता है। Coolify इंजन (डिफ़ॉल्ट) के साथ या तो पूरे `projects` या व्यक्तिगत `resource_uuids` चुनें; स्थानांतरण सीक्रेट kombify Vault कस्टडी (`wallet_item_id`) में रहता है। डोमेन स्विच कस्टम डोमेन, आरक्षित परीक्षण नाम और वाइल्डकार्ड-IP नाम (`.sslip.io`, `.nip.io`) का समर्थन करते हैं। कॉलर को दोनों सर्वरों पर अधिकार की आवश्यकता होती है। एजेंट कॉल के लिए, Gateway प्रकाशन अनुमोदन तभी माँगता है जब स्विच गंतव्य के सत्यापित सार्वजनिक पते पर हल हो। केवल-निजी गंतव्य सार्वजनिक रूप से प्रकाशित नहीं करता। ठीक एक Idempotency-Key आवश्यक है; रीप्ले वही जॉब लौटाता है। जब किसी लक्ष्य में लॉक सेवाएँ हों या सर्वर रखरखाव चल रहा हो तो 409 के साथ अस्वीकार किया जाता है।
+
+```bash
+homelab api stacks relocations start <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `start_workload_relocation` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `--destination-agent-id` | string | **आवश्यक।** गंतव्य सर्वर का Guard एजेंट; स्रोत से भिन्न होना चाहिए। |
+| `--destination-stack-id` | string | **आवश्यक।** |
+| `--domain-switches` | string\[\] | — |
+| `--engine` | string | native इंस्टॉल किए गए एप्लिकेशन स्थानांतरित करता है; coolify (डिफ़ॉल्ट) Coolify प्रोजेक्ट या संसाधन स्थानांतरित करता है। `coolify`, `native` में से एक। |
+| `--projects` | string\[\] | स्थानांतरित करने के लिए पूरे Coolify प्रोजेक्ट। resource_uuids के साथ परस्पर अपवर्जी। |
+| `--resource-uuids` | string\[\] | स्थानांतरित करने के लिए व्यक्तिगत Coolify संसाधन। projects के साथ परस्पर अपवर्जी। |
+| `--source-agent-id` | string | **आवश्यक।** इस स्टैक में स्रोत सर्वर का Guard एजेंट। |
+| `--use-case` | string | इंजन native: अपने सभी एप्लिकेशन के साथ स्थानांतरित करने के लिए इंस्टॉल किया गया यूज़ केस। workloads के साथ परस्पर अपवर्जी। |
+| `--wallet-item-id` | string | केवल Coolify इंजन: स्थानांतरण सीक्रेट की kombify Vault आइटम ID (itm_...); कभी सीक्रेट स्वयं नहीं। |
+| `--workloads` | string\[\] | इंजन native: स्थानांतरित करने के लिए एक इंस्टॉल किया गया एप्लिकेशन (वर्कलोड संदर्भ)। use_case के साथ परस्पर अपवर्जी। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api stacks relocations unwind
+
+बाधित मूव के एप्लिकेशन को उसके स्रोत सर्वर पर फिर से शुरू करें।
+
+पथ में दिए गए स्टैक पर कॉलर के बाधित नेटिव मूव के एक अनवाइंड प्रयास का दावा करता है और उसका जॉब कतारबद्ध करता है: गंतव्य स्थानांतरण रोकता है, फिर एप्लिकेशन अपने सुरक्षित डेटा के साथ फिर से अपने स्रोत सर्वर पर चलता है। अनुरोध में कोई बॉडी नहीं होती। अस्वीकृति कुछ भी दावा या प्रेषित नहीं करती। 409 उत्तरों में `reason_code` होता है: जब कोई प्रयास चल रहा हो या 60 सेकंड से कम पहले दावा किया गया हो तो `unwind_running`, जब मूव जॉब लंबित या चल रहा हो तो `move_running`, किसी अन्य कारण (पूर्ण मूव सहित) के लिए `detail` के साथ `move_not_unwindable`। ऐसे मूव के लिए 404 जो कॉलर का नहीं है या इस स्टैक पर नहीं है। निष्पादन फ़ेंस के बिना कमांड चैनल पर `reason_code` `command_channel_unfenced` के साथ 503।
+
+```bash
+homelab api stacks relocations unwind <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations/{jobId}/unwind` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `unwind_workload_relocation` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `<job-id>` | string | **आवश्यक।** |
+
 ## homelab api stacks repair
 
-Repair one degraded component of a completed rollout on its existing server.
+पूर्ण रोलआउट के एक डीग्रेडेड घटक की उसके मौजूदा सर्वर पर मरम्मत करें।
 
-A rollout whose stack core applied completes degraded when an
-independent component could not finish; the component is recorded in
-the stack's `degraded_components` and repaired automatically. This
-operation starts that repair now. `public_tls` installs the managed
-kombify.me origin certificate (ADR-0047) on the stack's server; its
-hostnames come from the degraded rollout, never from the request.
-Answers 409 `component_repair_not_needed` when nothing is degraded.
+जिस रोलआउट का स्टैक कोर लागू हो गया हो, वह किसी स्वतंत्र घटक के पूरा न हो पाने पर डीग्रेडेड स्थिति में पूरा होता है; वह घटक स्टैक के `degraded_components` में दर्ज होता है और स्वतः मरम्मत किया जाता है। यह ऑपरेशन वह मरम्मत अभी शुरू करता है। `public_tls` स्टैक के सर्वर पर प्रबंधित kombify.me ओरिजिन प्रमाणपत्र (ADR-0047) इंस्टॉल करता है; इसके होस्टनाम डीग्रेडेड रोलआउट से आते हैं, अनुरोध से कभी नहीं। जब कुछ भी डीग्रेडेड न हो तो 409 `component_repair_not_needed` उत्तर मिलता है।
 
 ```bash
 homelab api stacks repair <stack-id> [flags]
@@ -385,14 +635,14 @@ homelab api stacks repair <stack-id> [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/stacks/{id}/repair` |
-| Changes state | Yes |
-| MCP tool | `repair_stack_component` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `repair_stack_component` |
 
-| Argument | Type | Description |
+| आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
-| `<stack-id>` | string | **Required.** Stack ID. |
-| `--component` | string | **Required.** One of `public_tls`. |
-| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `--component` | string | **आवश्यक।** `public_tls` में से एक। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
 ## homelab api stacks requirements
 
@@ -435,11 +685,35 @@ homelab api stacks resume-enrollment <stack-id> [flags]
 | `--lease-id` | string | **आवश्यक।** सोर्स जॉब से पहले से बद्ध सटीक मैनेज्ड फ़ाउंडेशन लीज़। |
 | `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
+## homelab api stacks resume-remote-enrollment
+
+connect-remote StackKit डिप्लॉयमेंट का SSH नामांकन फिर से प्रयास करें।
+
+StackKit रोलआउट को दोबारा चलाए बिना connect-remote डिप्लॉयमेंट के लिए सहेजे गए SSH कनेक्शन पर Guard नामांकन को पुनः चलाता है। डिप्लॉयमेंट प्रमाणित ओनर का होना चाहिए और connect-remote ट्रांसपोर्ट का उपयोग करना चाहिए; क्रेडेंशियल इससे पहले से बंधे kombify Vault नोड एक्सेस आइटम से आता है, या जब कनेक्शन को पहले रीबाइंड करना हो तो `ssh_wallet_item_id` से। इस अनुबंध द्वारा सादा-पाठ पासवर्ड कभी स्वीकार नहीं किया जाता।
+
+```bash
+homelab api stacks resume-remote-enrollment <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/resume-remote-enrollment` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `resume_remote_enrollment` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `--ssh-wallet-item-id` | string | पुनः प्रयास से पहले स्टैक के सहेजे गए SSH कनेक्शन को पुनः बाइंड करने के लिए kombify Vault नोड एक्सेस आइटम। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
 ## homelab api stacks retry-rollout
 
 एक विफल StackKit डिप्लॉयमेंट रोलआउट को उसकी सटीक मौजूदा मैनेज्ड VM पर फिर से आज़माएँ।
 
 स्वामित्व वाले विफल डिप्लॉय, उसकी सटीक सक्रिय फ़ाउंडेशन लीज़ और कैनोनिकल नोड को एक सर्वर-साइड ऑपरेशन में सत्यापित करता है। निर्धारक टिकाऊ प्रतिस्थापन प्रोवाइडर VM निर्माण को बायपास करता है, हैंडलर में प्रवेश से पहले टिकाऊ `tenant/stack` संगतता निष्पादन दावा हासिल करता है, और इस ऑपरेशन की बार-बार की कॉल पर रीप्ले होता है। दावा रेप्लिका में एक ही StackKit डिप्लॉयमेंट के अलग-अलग जॉब क्रमबद्ध करता है और प्रोसेस क्रैश के बाद ऑपरेटर रीकंसिलिएशन तक `running` के रूप में फ़ेल-क्लोज़्ड रहता है।
+
+विशेषाधिकार प्राप्त रूट के लिए ओनर ऑप्ट-इन नियम से पहले सहेजे गए स्टैक में संभवतः कोई विफल डिप्लॉय जॉब न हो। उसके लिए अनुरोध `source_job_id` को छोड़ देता है और `candidate_spec` के रूप में ओनर का सटीक निपटान ले जाता है (सर्वर विवरण `privileged_route_decision` का एक तैयार विकल्प, जो `refused_fields` और प्रति विकल्प `changes` तथा यह भी बताता है कि इंस्टॉल किया गया StackKits रिलीज़ `correction` स्वीकार करता है या नहीं)। ऐसा विकल्प जिसका सुधार `not_supported`, `unverified` (रिलीज़ से पूछा नहीं जा सका; सर्वर विवरण फिर से पढ़ें), `not_applied` (Homelab के पास सर्वर के लागू सेटअप का कोई रिकॉर्ड नहीं है) या `on_server` (सेल्फ़-होस्टेड कंट्रोल प्लेन दूसरे फ़ैक्टर को सत्यापित नहीं करता, इसलिए ओनर StackKits CLI से सर्वर पर स्वयं प्रशासन को सुलभ रखता है) हो, कुछ भी सहेजे जाने से पहले अस्वीकार कर दिया जाता है। यह विकल्प सहेजे गए StackSpec के साथ रखा जाता है, जो तभी बदलता है जब उस विकल्प का रोलआउट सर्वर पर लागू हो जाए। तब तक निर्णय सर्वर विवरण में बना रहता है; जब तक वह रोलआउट अभी भी पूरा हो सकता है तब तक इसका `attempt` `running` रहता है और अन्यथा समाप्त होने पर (रद्द किए गए सहित) `failed` हो जाता है। विफल प्रयास के बाद वही विकल्प फिर से या कोई अन्य विकल्प सबमिट किया जा सकता है। रोलआउट तब स्टैक के लागू नोड StackSpec से बाइंड होता है, चल रहे स्टैक पर भी, और नोड केवल इस निर्णय के लिए अस्वीकृत संग्रहीत आशय को प्रतिस्थापित करता है। `source_job_id` के बिना इस निपटान के अलावा कुछ भी स्वीकार नहीं किया जाता। निपटान सबमिट करना, दोहराना या बदलना व्यक्ति के रूप में ओनर के स्वयं के साइन-इन में लिया जाने वाला निर्णय है, सेल्फ़-होस्टेड कंट्रोल प्लेन पर उसके ब्राउज़र सत्र में, कभी किसी एजेंट, टूल कुंजी या अन्य बेयरर टोकन का नहीं (`privileged_route_owner_decision_person_only`); प्रशासन को बाहर से सुलभ रखने के लिए पिछले पाँच मिनट के भीतर मल्टी-फ़ैक्टर साइन-इन भी आवश्यक है (`privileged_route_owner_step_up_required`)।
 
 ```bash
 homelab api stacks retry-rollout <stack-id> [flags]
@@ -454,11 +728,11 @@ homelab api stacks retry-rollout <stack-id> [flags]
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
 | `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
-| `--candidate-spec` | object | Optional canonical StackSpec repairing missing route, access and data dependencies of already admitted modules. The pinned CLI validates it; revision CAS and candidate digest bind retries. Applied installations must use their existing change-set authority. |
-| `--current-spec-hash` | string | Normalized current node intent hash for an exact failed INIT whose immutable retry lineage proves a prior failed APPLY on this runtime. Required only for that partial INIT recovery; rejected on other paths. This is solely the CLI atomic CAS precondition, never authorization. Obtain through the pinned CLI resolve on the same current canonical node document. The durable receipt seals this value and lineage against changed replay. |
+| `--candidate-spec` | object | पहले से स्वीकृत मॉड्यूल की अनुपस्थित रूट, एक्सेस और डेटा निर्भरताओं की मरम्मत करने वाला वैकल्पिक कैनोनिकल StackSpec। पिन किया गया CLI इसे सत्यापित करता है; रिवीज़न CAS और कैंडिडेट डाइजेस्ट पुनः प्रयासों को बाइंड करते हैं। लागू इंस्टॉलेशन को अपने मौजूदा चेंज-सेट अधिकार का उपयोग करना चाहिए, सिवाय ओनर के सटीक विशेषाधिकार प्राप्त रूट निपटान के। ऐसा कैंडिडेट जो तय करता है कि विशेषाधिकार प्राप्त रूट तक कैसे पहुँचा जाए, केवल साइन-इन व्यक्ति के रूप में ओनर से स्वीकार किया जाता है (अन्यथा `privileged_route_owner_decision_person_only`); इसे बाहर से सुलभ रखने के लिए पिछले पाँच मिनट के भीतर मल्टी-फ़ैक्टर साइन-इन भी आवश्यक है (`privileged_route_owner_step_up_required`)। |
+| `--current-spec-hash` | string | एक सटीक विफल INIT के लिए सामान्यीकृत वर्तमान नोड आशय हैश जिसकी अपरिवर्तनीय पुनः प्रयास वंशावली इस रनटाइम पर एक पूर्व विफल APPLY सिद्ध करती है। केवल उसी आंशिक INIT रिकवरी के लिए आवश्यक; अन्य पथों पर अस्वीकृत। यह केवल CLI की परमाणु CAS पूर्वशर्त है, कभी अधिकार नहीं। उसी वर्तमान कैनोनिकल नोड दस्तावेज़ पर पिन किए गए CLI resolve से प्राप्त करें। स्थायी रसीद बदले गए रीप्ले के विरुद्ध इस मान और वंशावली को सील करती है। |
 | `--lease-id` | string | **आवश्यक।** विफल जॉब से बद्ध सटीक सक्रिय मैनेज्ड फ़ाउंडेशन लीज़। |
-| `--owner-approved` | boolean | Required true when supplying a canonical initial-rollout repair candidate. |
-| `--source-job-id` | string | **आवश्यक।** अपरिवर्तनीय पुनःप्रयास प्रमाण के रूप में उपयोग किया जाने वाला सटीक विफल डिप्लॉय जॉब। |
+| `--owner-approved` | boolean | कैनोनिकल प्रारंभिक-रोलआउट मरम्मत कैंडिडेट प्रदान करते समय true आवश्यक। |
+| `--source-job-id` | string | अपरिवर्तनीय पुनः प्रयास साक्ष्य के रूप में उपयोग किया गया सटीक विफल डिप्लॉय जॉब। आवश्यक है जब तक candidate_spec कमिटेड StackSpec का ओनर का सटीक विशेषाधिकार प्राप्त रूट निपटान न हो (सर्वर विवरण `privileged_route_decision` का तैयार कैंडिडेट); ऐसा निपटान विफल डिप्लॉय जॉब के बिना भी चलता है, चल रहे स्टैक पर भी, और नोड अपने संग्रहीत आशय को केवल ठीक उसी निपटान से प्रतिस्थापित करता है। |
 | `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
 ## homelab api stacks routing ensure
@@ -483,7 +757,7 @@ homelab api stacks routing ensure <stack-id> [flags]
 | `--if-match` | string | वैकल्पिक ऑप्टिमिस्टिक-कॉन्करेंसी रूटिंग रिविज़न, उदाहरण के लिए `"3"`। |
 | `--domain` | string | **आवश्यक।** सामान्यीकृत कस्टम डोमेन; स्कीम, पथ, पोर्ट और वाइल्डकार्ड अस्वीकार किए जाते हैं। |
 | `--ensure-rollout` | boolean | रीकंसिलिएशन का अनुरोध करें, बिना यह संकेत दिए कि वह पहले ही भेजा या लागू किया जा चुका है। डिफ़ॉल्ट `false`। |
-| `--expectations` | object | Omission preserves expectations for the same domain/server/lease. An explicit empty object clears optional DNS and TLS pins. |
+| `--expectations` | object | छोड़ने पर उसी डोमेन/सर्वर/लीज़ के लिए अपेक्षाएँ सुरक्षित रहती हैं। स्पष्ट खाली ऑब्जेक्ट वैकल्पिक DNS और TLS पिन साफ़ करता है। |
 | `--lease-id` | string | मैनेज्ड लक्ष्य के लिए सटीक RuntimeLease। ऐसे लोकल/Basement ServerRuntime के लिए छोड़ दें जिसकी वास्तव में कोई लीज़ नहीं है; गढ़ी गई लीज़ अस्वीकार की जाती हैं। |
 | `--mode` | string | **आवश्यक।** इनमें से एक: `custom-domain`। |
 | `--provenance` | object | **आवश्यक।** |
@@ -532,43 +806,45 @@ homelab api stacks routing targets <stack-id> [flags]
 
 ## homelab api stacks stackkit run
 
-Queue an owned node's typed Advanced or backup operation.
+स्वामित्व वाले नोड का टाइप्ड उन्नत या बैकअप ऑपरेशन कतारबद्ध करें।
 
-Uses the same tenant- and owner-scoped dispatcher as the operator UI. The node executes through its authenticated channel, current release pin, native Advanced catalog and issued operation capability. Homelab never executes Terramate, apply, rollback, backup or restore itself. A mutation requires owner_approved; service locks and active server maintenance are checked before enqueue. Direct backup_run and backup_configure remain Basement-only; managed kits keep their schedule and sealed target-renewal authority. backup_configure derives the node's target and plan from existing custody and accepts no credential fields. advanced_change_set requires candidate_spec; rollback requires an exact rollback_target_ref; restore_drill may reuse a snapshot_anchor_id. ai_provider lets Private AI offer an external OpenAI-compatible provider: the kombify Vault seals the item wallet_item_id (the provider's API key) to the node, which must be listed as a host target of that item, the node binds it to ai_provider_base_url, and a drift reconcile applies the setting. ai_provider_disable removes it. Restore activation requires exactly one Idempotency-Key header, while other operations have no replay guarantee. Acceptance is not execution success; read the returned job and its scoped result to observe effects.
+ऑपरेटर UI जैसा ही टेनेंट- और ओनर-स्कोप्ड डिस्पैचर उपयोग करता है। नोड अपने प्रमाणित चैनल, वर्तमान रिलीज़ पिन, नेटिव उन्नत कैटलॉग और जारी की गई ऑपरेशन क्षमता के माध्यम से निष्पादित करता है। Homelab स्वयं कभी Terramate, apply, rollback, backup या restore निष्पादित नहीं करता। परिवर्तन के लिए owner_approved आवश्यक है; कतारबद्ध करने से पहले सेवा लॉक और सक्रिय सर्वर रखरखाव जाँचे जाते हैं। यह `owner_approved` में ओनर की स्वयं की पुष्टि के साथ ओनर का कंसोल रूट है (ऑपरेटर पैनल, Guard अपडेट अनुमोदन, स्वीकृति यात्राएँ); इसका कोई MCP टूल नहीं है। अपडेट और बैकअप रन के लिए एजेंट प्रविष्टि `run_managed_service_action` (`update`, `backup`) का शासित एक्शन कार्ड है, जिसके Decision का उत्तर एजेंट के उपकरण देते हैं। प्रत्यक्ष backup_run और backup_configure केवल Basement के लिए रहते हैं; प्रबंधित किट अपना शेड्यूल और सील लक्ष्य-नवीनीकरण अधिकार बनाए रखते हैं। backup_configure मौजूदा कस्टडी से नोड का लक्ष्य और प्लान निकालता है तथा कोई क्रेडेंशियल फ़ील्ड स्वीकार नहीं करता। advanced_change_set के लिए candidate_spec आवश्यक है। जब तक वर्तमान रिलीज़ स्टैक के सहेजे गए StackSpec को अस्वीकार करता है, candidate_spec `refused_fields` के साथ 409 `stackspec_correction_required` उत्तर देता है; ओनर पहले सर्वर पृष्ठ पर सही सेटिंग्स स्वीकार करता है, जो retry-rollout से जाता है। उस चयन से लेकर सर्वर द्वारा इसे लागू करने तक, सहेजी गई सेटिंग्स का हर अन्य लेखन और उन्हें सर्वर तक ले जाने वाला हर रोलआउट उसी कारण कोड के साथ 409 उत्तर देता है, deploy और apply सहित; अवलोकन, ड्राई रन और बैकअप रन संभव रहते हैं, और सर्वर का रीस्टार्ट, सिस्टम अपडेट तथा मरम्मत भी। rollback के लिए सटीक rollback_target_ref आवश्यक है; restore_drill एक snapshot_anchor_id पुनः उपयोग कर सकता है। ai_provider Private AI को बाहरी OpenAI-संगत प्रोवाइडर प्रदान करने देता है: kombify Vault आइटम wallet_item_id (प्रोवाइडर की API कुंजी) को नोड पर सील करता है, जिसे उस आइटम के होस्ट लक्ष्य के रूप में सूचीबद्ध होना चाहिए, नोड इसे ai_provider_base_url से बाइंड करता है, और ड्रिफ़्ट संरेखण सेटिंग लागू करता है। ai_provider_disable इसे हटाता है। ssh_trust_recipient और ssh_trust_apply सर्वर को ओनर के kombify Vault SSH CA पर भरोसा करने देते हैं: ssh_trust_recipient नोड से अपने ओनर-हस्ताक्षरित प्राप्तकर्ता वक्तव्य के साथ ओनर के recipient_challenge का उत्तर दिलाता है और उसे उस होस्ट लक्ष्य के साथ लौटाता है जिसे ओनर CA आइटम पर सूचीबद्ध करता है; ओनर फिर kombify Vault से ssh-ca-trust डिलीवरी माँगता है और ssh_trust_apply उसकी sealed_delivery नोड को सौंपता है, जो TrustedUserCAKeys और प्रत्येक स्थानीय उपयोगकर्ता के प्रिंसिपल इंस्टॉल करता है। रीस्टोर सक्रियण के लिए ठीक एक Idempotency-Key हेडर आवश्यक है, जबकि अन्य ऑपरेशनों की कोई रीप्ले गारंटी नहीं है। स्वीकृति निष्पादन सफलता नहीं है; प्रभाव देखने के लिए लौटाया गया जॉब और उसका स्कोप्ड परिणाम पढ़ें।
 
 ```bash
 homelab api stacks stackkit run <stack-id> [flags]
 ```
 
-<Warning>Requires confirmation: This operation can change the node deployment, replace its services or restore its data; approve the selected operation and exact target before dispatch. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
+<Warning>पुष्टि आवश्यक है: यह ऑपरेशन नोड डिप्लॉयमेंट बदल सकता है, इसकी सेवाओं को प्रतिस्थापित कर सकता है या इसका डेटा पुनर्स्थापित कर सकता है; डिस्पैच से पहले चुने गए ऑपरेशन और सटीक लक्ष्य को अनुमोदित करें। `--yes` दें या प्रॉम्प्ट का उत्तर दें; `--yes` के बिना गैर-इंटरैक्टिव रन किसी भी रिक्वेस्ट से पहले एग्ज़िट कोड 9 के साथ रुक जाता है।</Warning>
 
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/stacks/{id}/stackkit/operations` |
-| Changes state | Yes |
-| MCP tool | `run_stackkit_operation` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | कोई नहीं |
 
-| Argument | Type | Description |
+| आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
-| `<stack-id>` | string | **Required.** Stack ID. |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
 | `--activation-operation-id` | string | — |
-| `--agent-id` | string | **Required.** |
-| `--ai-provider-base-url` | string | https base URL of the OpenAI-compatible provider API for ai_provider. |
-| `--ai-provider-disable` | boolean | Remove the external provider instead of setting it. |
-| `--candidate-spec` | object | Canonical candidate StackSpec validated by the pinned node executor; required for advanced_change_set. |
+| `--agent-id` | string | **आवश्यक।** |
+| `--ai-provider-base-url` | string | ai_provider के लिए OpenAI-संगत प्रोवाइडर API का https बेस URL। |
+| `--ai-provider-disable` | boolean | इसे सेट करने के बजाय बाहरी प्रोवाइडर को हटाएँ। |
+| `--candidate-spec` | object | पिन किए गए नोड निष्पादक द्वारा सत्यापित कैनोनिकल कैंडिडेट StackSpec; advanced_change_set के लिए आवश्यक। |
 | `--operation-dry-run` | boolean | — |
 | `--offline` | boolean | — |
-| `--operation` | string | **Required.** One of `plan`, `apply`, `verify`, `upgrade`, `drift_detect`, `drift_reconcile`, `advanced_change_set`, `rollback`, `restore_drill`, `backup_run`, `backup_configure`, `backup_status`, `backup_restore`, `backup_restore_activate`, `backup_restore_recover`, `ai_provider`. |
+| `--operation` | string | **आवश्यक।** `plan`, `apply`, `verify`, `upgrade`, `drift_detect`, `drift_reconcile`, `advanced_change_set`, `rollback`, `restore_drill`, `backup_run`, `backup_configure`, `backup_status`, `backup_restore`, `backup_restore_activate`, `backup_restore_recover`, `ai_provider`, `ssh_trust_recipient`, `ssh_trust_apply` में से एक। |
 | `--owner-approved` | boolean | — |
+| `--recipient-challenge` | string | ओनर की ताज़ा चुनौती जिसका उत्तर नोड का प्राप्तकर्ता वक्तव्य देता है; केवल ssh_trust_recipient के लिए। |
 | `--restore-plan-hash` | string | — |
 | `--restore-result-id` | string | — |
-| `--rollback-target-ref` | string | Exact executor-state snapshot or change-set digest. |
+| `--rollback-target-ref` | string | सटीक निष्पादक-स्थिति स्नैपशॉट या चेंज-सेट डाइजेस्ट। |
+| `--sealed-delivery` | string | kombify Vault का सील किया गया ssh-ca-trust, ssh-ca-revoke या ssh-host-certificate लिफ़ाफ़ा (JSON पाठ, केवल सार्वजनिक सामग्री); केवल ssh_trust_apply के लिए। |
 | `--snapshot-anchor-id` | string | — |
-| `--stackkit` | string | Optional execution binding; normally derived from the stack's managed rollout. |
+| `--stackkit` | string | वैकल्पिक निष्पादन बाइंडिंग; सामान्यतः स्टैक के प्रबंधित रोलआउट से प्राप्त। |
 | `--target-release` | string | — |
-| `--wallet-item-id` | string | kombify Vault item holding the provider's API key for ai_provider. |
-| `--wallet-item-rotate` | boolean | Deliver a rotated item that replaces the version the node holds. |
-| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+| `--wallet-item-id` | string | ai_provider के लिए प्रोवाइडर की API कुंजी रखने वाला kombify Vault आइटम। |
+| `--wallet-item-rotate` | boolean | रोटेट किया गया आइटम डिलीवर करें जो नोड के पास मौजूद वर्ज़न को बदलता है। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
 ## homelab api stacks unified
 
@@ -587,6 +863,78 @@ homelab api stacks unified <stack-id> [flags]
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
 | `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+
+## homelab api stacks use-cases configuration
+
+स्वामित्व वाले एक StackKit डिप्लॉयमेंट का इंस्टॉल किया गया यूज़-केस कॉन्फ़िगरेशन प्राप्त करें।
+
+इंस्टॉल किए गए यूज़ केस को कॉन्फ़िगर करने या हटाने से पहले यह व्यू पढ़ें। स्वामित्व वाले स्टैक का `kit_deployment_id` `stack_id` के रूप में दें। पिन किया गया रिलीज़, इंस्टॉल किए गए वर्कलोड, उनके विकल्प और पात्रता, तथा जब बेसलाइन का निरीक्षण किया जा सके तो दोनों राइट के लिए आवश्यक नेटिव `expected_spec_hash` लौटाता है। यदि हैश अनुपस्थित है, तो राइट न करें। केवल सार्वजनिक सेटिंग्स और अपारदर्शी सीक्रेट संदर्भ दिखाए जाते हैं, कभी सीक्रेट मान नहीं। यह कॉल कॉन्फ़िगरेशन नहीं बदलता या रोलआउट शुरू नहीं करता।
+
+```bash
+homelab api stacks use-cases configuration <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/use-cases/configuration` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | `get_use_case_configuration` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+
+## homelab api stacks use-cases configure
+
+एक इंस्टॉल किए गए यूज़-केस वर्कलोड का कॉन्फ़िगरेशन बदलें।
+
+`expected_spec_hash` द्वारा नामित बेसलाइन के विरुद्ध एक इंस्टॉल किए गए कैटलॉग वर्कलोड (कंप्यूट, स्टोरेज और एक्सेलरेटर प्रोफ़ाइल, सार्वजनिक सेटिंग्स, सीक्रेट संदर्भ) के लिए नेटिव कॉन्फ़िगरेशन परिवर्तन तैयार करता है, कैंडिडेट को सहेजता है और इसे लागू करने वाले StackKit लाइफ़साइकल जॉब कतारबद्ध करता है। `Idempotency-Key` पुनः प्रयास को मूल स्वीकृति दोहराने योग्य बनाता है। जब स्टैक व्यस्त हो, कोई सेवा लॉक हो, कोई सर्वर रखरखाव में हो या बेसलाइन बदल गई हो तो 409 के साथ अस्वीकार किया जाता है।
+
+```bash
+homelab api stacks use-cases configure <stack-id> <workload> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/use-cases/{workload}/configure` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `configure_use_case` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `<workload>` | string | **आवश्यक।** इंस्टॉल किया गया कैटलॉग वर्कलोड स्लग। |
+| `--accelerator-profile` | string | — |
+| `--compute-profile` | string | — |
+| `--expected-spec-hash` | string | **आवश्यक।** यूज़-केस कॉन्फ़िगरेशन व्यू से पढ़ा गया नेटिव बेसलाइन हैश। |
+| `--secret-refs` | object | कैटलॉग कुंजी के अनुसार मौजूदा सीक्रेट संदर्भ। मान `secret://` संदर्भ होते हैं, कभी सीक्रेट सामग्री नहीं। |
+| `--settings` | object | कुंजी के अनुसार सार्वजनिक कैटलॉग सेटिंग्स; प्रत्येक मान स्ट्रिंग, बूलियन या संख्या होता है। |
+| `--storage-profile` | string | — |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api stacks use-cases remove
+
+StackKit डिप्लॉयमेंट से एक वर्कलोड या पूरा यूज़ केस हटाएँ।
+
+`expected_spec_hash` द्वारा नामित बेसलाइन के विरुद्ध नेटिव रिज़ॉल्वर के माध्यम से एक इंस्टॉल किए गए वर्कलोड, या कैटलॉग यूज़ केस के हर इंस्टॉल किए गए वर्कलोड को सेवानिवृत्त करता है, और StackKit लाइफ़साइकल जॉब कतारबद्ध करता है। वर्कलोड चलना बंद कर देता है लेकिन उसका डेटा सुरक्षित रहता है (`data_disposition: retain`)। `Idempotency-Key` पुनः प्रयास को मूल स्वीकृति दोहराने योग्य बनाता है; जब स्टैक व्यस्त हो, कोई सेवा लॉक हो या कोई सर्वर रखरखाव में हो तो 409 के साथ अस्वीकार किया जाता है।
+
+```bash
+homelab api stacks use-cases remove <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/use-cases/remove` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `remove_use_case` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `--expected-spec-hash` | string | **आवश्यक।** यूज़-केस कॉन्फ़िगरेशन व्यू से पढ़ा गया नेटिव बेसलाइन हैश। |
+| `--selector-kind` | string | **आवश्यक।** `workload`, `use_case` में से एक। |
+| `--selector-ref` | string | **आवश्यक।** वर्कलोड स्लग या कैटलॉग यूज़-केस ID; आस-पास कोई रिक्त स्थान नहीं। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
 
 ## homelab api stacks validate-import
 
@@ -623,3 +971,24 @@ homelab api stacks verify-chain <stack-id> [flags]
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
 | `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+
+## homelab api stacks workers assign
+
+एक अनुमोदित वर्कर सर्वर को स्वामित्व वाले स्टैक को सौंपें।
+
+कैनोनिकल सर्वर रनटाइम के माध्यम से ओनर के एक अनुमोदित, कनेक्टेड वर्कर को एक स्वामित्व वाले स्टैक से बाइंड करता है। जो वर्कर अभी अनुमोदित नहीं है, या पहले से किसी अन्य स्टैक का हिस्सा है, वह 409 उत्तर देता है; जिस स्टैक से वह पहले से जुड़ा है उसी को सौंपने पर कोई बदलाव नहीं होता। बॉडी खाली होती है।
+
+```bash
+homelab api stacks workers assign <stack-id> <worker-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/workers/{workerId}/assign` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `assign_worker_to_stack` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<stack-id>` | string | **आवश्यक।** स्टैक ID। |
+| `<worker-id>` | string | **आवश्यक।** |

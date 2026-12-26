@@ -2,15 +2,15 @@
 title: "homelab api jobs"
 description: "مرجع مولَّد لأوامر homelab api jobs"
 sidebarTitle: "jobs"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>مولَّد من إصدار Homelab v0.32.8 (المصدر `4c7d219a5d56`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
 
 ## homelab api jobs get
 
 جلب الحالة الحالية لمهمة واحدة مملوكة.
 
-هذا هو سطح الاستطلاع القياسي لواجهة المستخدم وعملاء API وأدوات MCP والوكلاء. تكشف `waiting_enrollment` عن انتظار غير نهائي؛ ويبقى الوصول إلى الهدف غير متاح حتى تُستأنف المهمة وتبلغ حالة نجاح نهائية.
+هذا هو سطح الاستعلام القياسي لواجهة المستخدم وعملاء API وأدوات MCP والوكلاء. يكشف `waiting_enrollment` عن انتظار غير نهائي؛ ويبقى الوصول إلى الهدف غير متاح حتى تُستأنف المهمة وتصل إلى حالة نجاح نهائية. التحديث المرقَّم لتطبيق مُدار واحد (`run_managed_service_action` ‏`update` مع `version` و`digest`) هو مهمة: يحمل جوابها `job_id` دون `action_card_id`؛ استعلم عن `state` هنا حتى تصبح نهائية؛ وتظهر نتيجتها في `result.application_update_outcome.result` ‏(`updated` أو `rolled_back` أو `rollback_failed` أو `refused` أو `unresolved`؛ و`finalized` بعد `accept_update`). وما دامت `operation_state` بقيمة `checkpointed`، تبقى البيانات السابقة محفوظة وتسمّي `next_actions` ما يغلقها: `accept_update` أو `rollback_update` مع `operation_id`. ويذكر نقل قاعدة بيانات تطبيق أيضًا `component_ref` و`database_product`، وبمجرد المقارنة `database_verification` مع `databases` و`tables` و`rows` المتساوية على الجانبين؛ وقد يستغرق حتى ثلاث ساعات. ويعمل كل إجراء خدمة مُدارة مغيّر آخر (`start`، `stop`، `restart`، `update` دون `version`، `backup`) كبطاقة إجراء محكومة: اقرأ نتيجتها عبر `get_action_card` و`action_card_id`. وتُقرأ مهمة صيانة الخادم عبر `get_server_maintenance_job`.
 
 ```bash
 homelab api jobs get <id> [flags]
@@ -30,7 +30,7 @@ homelab api jobs get <id> [flags]
 
 عرض المهام التي يملكها المستخدم المصادَق عليه.
 
-يُرجع حالة المهام نفسها المحصورة بالمالك التي تستخدمها واجهة المشغّل وعملاء الأتمتة. تبقى المهمة ذات `state: waiting` نشطة، وتجدول عملية المنسّق الحالية فحصها التالي؛ وهي ليست إجراء مزوّد فاشلاً. إذا أصبحت هذه الجدولة قديمة بعد إعادة تشغيل العملية، فاستخدم العملية `resumeStackEnrollment` ذات الهدف الدقيق.
+يعيد حالة المهام المحصورة بالمالك نفسها التي تستخدمها واجهة المشغّل وعملاء الأتمتة، الأحدث أولًا، كل عنصر كما يعيده `get_job`. تبقى المهمة ذات `state: waiting` نشطة وتجدول عملية المنسّق الحالية فحصها التالي؛ وليست إجراء مزوّد فاشلًا. وإذا تقادم ذلك الجدول بعد إعادة تشغيل عملية، استخدم عملية `resumeStackEnrollment` للهدف الدقيق. وعند فقدان رد تحديث تطبيق مرقَّم، ابحث عن مهمته هنا: مرِّر `service_id` (و`type` بقيمة `stackkit_lifecycle`). تحمل مهمة ذلك التحديث `result.service_action_receipt` مع `service_id` و`action` بقيمة `application_update` والإصدار الذي تثبّته (`version` و`digest`)؛ وتشغّل الخدمة الواحدة إجراء خدمة واحدًا على الأكثر في آنٍ واحد، لذا فإن التطابق غير النهائي هو الجاري، كما تسمّي المهمة المكتملة إصدارها في `result.application_update_outcome.target`. وتشير التطابقات المكتملة المتعددة إلى تحديثات منفصلة لا إلى استدعاء واحد. لا يحصل على `job_id` نفسه إلا المستدعي الذي يضبط Idempotency-Key بنفسه ويكرر الاستدعاء الدقيق بالمفتاح نفسه. لا يختار وكيل kombify المفتاح: يشتقه مضيفه من التشغيل واستدعاء الأداة، لذا يحمل استدعاؤه الجديد مفتاحًا جديدًا ويُعدّ طلبًا جديدًا. يطابق `search` النص المحجوب الذي تعرضه المهمة فقط. ولا تُدرَج مهام الصيانة للخادم هنا (`get_server_maintenance_job`).
 
 ```bash
 homelab api jobs list [flags]
@@ -47,6 +47,7 @@ homelab api jobs list [flags]
 | `--page` | integer | رقم الصفحة (الافتراضي 1). |
 | `--per-page` | integer | الافتراضي `50`. |
 | `--stack-id` | string | — |
+| `--service-id` | string | إعادة المهام التي يطابق هدف خدمتها المسجَّل هذا المعرّف فقط. |
 | `--state` | string | إحدى القيم: `pending`، `running`، `waiting`، `completed`، `failed`، `canceled`. |
 | `--type` | string | — |
 | `--search` | string | — |

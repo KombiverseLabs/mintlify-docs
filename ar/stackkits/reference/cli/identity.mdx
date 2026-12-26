@@ -1,6 +1,6 @@
 ---
 title: "stackkit identity"
-description: "إدارة مستوى الهوية المحلي المستقل"
+description: "إدارة مستوى الهوية المحلي المستقل. مرجع لأمر stackkit identity: الاستخدام والرايات والأمثلة."
 sidebarTitle: "identity"
 ---
 إدارة مستوى الهوية المحلي المستقل.
@@ -9,11 +9,367 @@ sidebarTitle: "identity"
 stackkit identity [flags]
 ```
 
-الأوامر الفرعية: [`stackkit identity projection`](#stackkit-identity-projection), [`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
+الأوامر الفرعية: [`stackkit identity agent-link`](#stackkit-identity-agent-link), [`stackkit identity join`](#stackkit-identity-join), [`stackkit identity kombify-signin`](#stackkit-identity-kombify-signin), [`stackkit identity projection`](#stackkit-identity-projection), [`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
+
+## stackkit identity agent-link
+
+تثبيت مفتاح Gateway الذي تُتحقَّق مقابله مظاريف وكلاء kombify أو عرضه أو إزالته.
+
+يصل وكيل kombify إلى /mcp لهذه العقدة بمظروف موقَّع من Gateway يتحقق منه Access Gate مقابل المفتاح المثبَّت هنا عند الربط ويربطه عبر مرجع D10 بحساب Homelab. يسلّم Homelab الرابط عبر Guard عند تسجيل الخادم كعقدة Connect وكلما تغيّر المفتاح أو الأعضاء المرتبطون. يثبّت install وثيقة المفتاح لتسجيل Guard الخاص بهذه العقدة ويربط معرّف kombify للمالك بمالك عهدة هذه العقدة وكل عضو مرتبط بحسابه. يتطلب تثبيت مفتاح أو إعادة إصداره أو تغيير المالك تحققًا معزَّزًا بمفتاح مرور المالك في Hub (ينتظر الطلب حتى `--wait` ويبقى مفتوحًا لخمس دقائق؛ ويلتقط إرسال لاحق الموافقة)؛ أما تغيير الأعضاء المرتبطين تحت المفتاح المثبَّت فلا يتطلب ذلك. يستبدل جيل ربط أعلى أو معرّف مفتاح Gateway جديد التثبيت؛ ولا يغيّر الطلب غير المتغيّر شيئًا. يحذف remove التثبيت عند فصل العقدة، ويعرض status ما هو مثبَّت.
+
+```bash
+stackkit identity agent-link [flags]
+```
+
+الأوامر الفرعية: [`stackkit identity agent-link install`](#stackkit-identity-agent-link-install), [`stackkit identity agent-link remove`](#stackkit-identity-agent-link-remove), [`stackkit identity agent-link status`](#stackkit-identity-agent-link-status)
+
+### stackkit identity agent-link install
+
+تثبيت مفتاح مظروف وكيل Gateway ومراجع D10 لهذه العقدة.
+
+```bash
+stackkit identity agent-link install [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--expect-sha256` | string | — | مطلوب: خلاصة sha256:&lt;hex&gt; لبايتات الملف الدقيقة (الطلب الذي أرسله Homelab) |
+| `--file` | string | — | ملف JSON نسبي لمساحة العمل من نوع stackkit.home-agent-link-request/v1 (بلا أسرار: المفتاح العام ومعرّف kombify للمالك ومعرّفات kombify للأعضاء المرتبطين وأسماء مستخدمي Pocket ID) |
+| `--json` | bool | — | إصدار الرابط المثبَّت كنتيجة أمر |
+| `--owner-approve` | bool | — | الموافقة على تثبيت هذا المفتاح لوصول الوكيل إلى هذه العقدة (المفتاح الجديد أو المالك الجديد يتطلب أيضًا تحققًا معزَّزًا بمفتاح مرور المالك) |
+| `--wait` | duration | `5m0s` | مدة الانتظار للتحقق المعزَّز بمفتاح مرور المالك عند الحاجة؛ يبقى الطلب مفتوحًا بعد انتظار أقصر |
+
+### stackkit identity agent-link remove
+
+حذف مفتاح Gateway المثبَّت؛ يُرفَض كل مظروف وكيل بعد ذلك.
+
+```bash
+stackkit identity agent-link remove [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--json` | bool | — | إصدار النتيجة كنتيجة أمر |
+| `--owner-approve` | bool | — | الموافقة على إزالة وصول الوكيل إلى هذه العقدة |
+
+### stackkit identity agent-link status
+
+عرض العقدة المثبَّتة والخادم وبصمة المفتاح والجيل والحسابات المربوطة.
+
+```bash
+stackkit identity agent-link status [flags]
+```
+
+## stackkit identity join
+
+ضم هذا الخادم إلى Authority الخاصة بـ homelab، أو الموافقة على الخوادم المنضمة وإدارتها في Authority.
+
+تتشارك عدة خوادم لـ homelab واحد Authority واحدة، وهي الخادم الذي يشغّل Pocket ID. يجهّز الخادم الإضافي طلب انضمام، ويوافق عليه المالك عبر تحقق معزَّز بمفتاح المرور في Authority، التي توقّع حزمة ثقة وCA وسيطًا لأسماء المضيفين الخاصة بالخادم، ثم يثبّت الخادم المنضم الحزمة بعد أن يؤكد المالك بصمة جذرها هناك. لا ينقل Homelab سوى الطلب والحزمة.
+
+```bash
+stackkit identity join [flags]
+```
+
+الأوامر الفرعية: [`stackkit identity join app`](#stackkit-identity-join-app), [`stackkit identity join approve`](#stackkit-identity-join-approve), [`stackkit identity join client`](#stackkit-identity-join-client), [`stackkit identity join install`](#stackkit-identity-join-install), [`stackkit identity join install-renewal`](#stackkit-identity-join-install-renewal), [`stackkit identity join leave`](#stackkit-identity-join-leave), [`stackkit identity join remove`](#stackkit-identity-join-remove), [`stackkit identity join renew`](#stackkit-identity-join-renew), [`stackkit identity join request`](#stackkit-identity-join-request), [`stackkit identity join status`](#stackkit-identity-join-status), [`stackkit identity join zone`](#stackkit-identity-join-zone)
+
+### stackkit identity join app
+
+تسجيل تطبيقات خادم منضم التي تتولى تسجيل دخول الأشخاص بنفسها في Authority.
+
+لا يشغّل الخادم المنضم Pocket ID، لذا تسجّل Authority تسجيل دخول تطبيقاته. يكتب الخادم المنضم طلبًا موقَّعًا واحدًا لها جميعًا، ويوافق عليه المالك عبر تحقق معزَّز بمفتاح المرور في Authority، ثم يربط الخادم المنضم الإجابة. يجوز لأي طرف نقل الوثيقتين: فكل سر مختوم بمفتاح لا يغادر الخادم المنضم أبدًا. كرّر الخطوات الثلاث عند إضافة تطبيق أو عنوانه أو إزالته: يسرد الطلب كل تطبيق، ويفقد أي تطبيق لم يعد مدرجًا تسجيل دخوله.
+
+```bash
+stackkit identity join app [flags]
+```
+
+الأوامر الفرعية: [`stackkit identity join app bind`](#stackkit-identity-join-app-bind), [`stackkit identity join app register`](#stackkit-identity-join-app-register), [`stackkit identity join app request`](#stackkit-identity-join-app-request)
+
+#### stackkit identity join app bind
+
+على خادم منضم: استلام تسجيل الدخول المسجَّل لتطبيقاته إلى العهدة.
+
+لا يقبل إلا إجابة Authority على الطلب المفتوح لهذا الخادم، ولمرة واحدة. شغّل stackkit apply بعد ذلك: فهو يهيّئ التطبيقات بتسجيل دخولها.
+
+```bash
+stackkit identity join app bind [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--clients` | string | — | **مطلوب.** الإجابة (stackkit.homelab-app-sign-in/v1) التي كتبتها Authority |
+
+#### stackkit identity join app register
+
+في Authority: تسجيل تطبيقات خادم منضم بمفتاح مرور المالك؛ تغادر الأسرار مختومة فقط.
+
+لا يقبل إلا طلبًا موقَّعًا من خادم منضم حالي، بعناوين ضمن الأسماء التي وافق عليها المالك له. بعد أن يوافق المالك على هذا الطلب بالذات في Hub، يسجّل Pocket ID في Authority كل تطبيق ضمن المجموعات نفسها كما على هذا الخادم ويحذف عملاء التطبيقات التي لم يعد الطلب يذكرها.
+
+```bash
+stackkit identity join app register [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--out` | string | — | كتابة العملاء المختومين إلى هذا الملف بدلًا من الإخراج القياسي |
+| `--request` | string | — | **مطلوب.** الطلب (stackkit.homelab-app-sign-in-request/v1) الذي كتبه الخادم المنضم |
+
+#### stackkit identity join app request
+
+على خادم منضم: كتابة طلب تسجيل الدخول لتطبيقات الخطة المولَّدة.
+
+يقرأ الخطة المولَّدة الحالية، لذا شغّل stackkit generate أولًا. يحتفظ التطبيق بالسر الذي لديه؛ ويطلب `--rotate` أسرارًا جديدة، وتنتهي الأسرار السابقة عندما تسجّل Authority الطلب. الطلب صالح لساعة واحدة ويستبدل أي طلب مفتوح.
+
+```bash
+stackkit identity join app request [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--out` | string | — | كتابة الطلب إلى هذا الملف بدلًا من الإخراج القياسي |
+| `--rotate` | bool | — | طلب سر جديد لكل تطبيق |
+
+### stackkit identity join approve
+
+في Authority: الموافقة على طلب انضمام بمفتاح مرور المالك وكتابة حزمة الثقة.
+
+رفع تحقق معزَّز للمالك من فئة join لهذا الطلب بالذات؛ يعرض Hub الخادم وكل اسم مضيف ورمز الطلب الذي طبعه الخادم المنضم، ويوافق عليه المالك هناك بمفتاح مرور على جهاز مالك مسجَّل خلال خمس دقائق. ثم يوقّع الجذر CA الوسيط للخادم (أسماء مضيفيه فقط، مصادقة الخادم فقط، مع استبعاد كل نطاقات IP وأسماء الهوية، وطول مسار 0، لمدة 90 يومًا) ويوقّع مفتاح المالك حزمة الثقة التي يثبّتها الخادم المنضم.
+
+مع `--member` يكون الطلب خاصًا بعضو Cloud في Modern Homelab ‏(stackkit.homelab-member-join-request/v1): لا يُوافَق عليه إلا عندما يثبّت هذا Home ويصدّق بالضبط مفتاح العضو الذي وقّعه، ويُفحَص مجددًا بعد مفتاح المرور؛ وتكون أسماء المضيفين هي تلك التي توجّهها خطة هذا Home من العضو، ولا تحمل الحزمة CA وسيطًا وتدوم 90 يومًا.
+
+```bash
+stackkit identity join approve [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--inventory` | string | — | مع `--member`: جرد خطة هذا Home (وإلا يُختار ملف جرد تقليدي واحد) |
+| `--member` | bool | — | الطلب هو طلب انضمام هوية لعضو Cloud في Modern Homelab |
+| `--out` | string | — | كتابة حزمة الثقة إلى هذا الملف بدلًا من الإخراج القياسي |
+| `--request` | string | — | **مطلوب.** ملف طلب الانضمام الذي كتبه الخادم المنضم (أو عضو Cloud مع `--member`) |
+
+### stackkit identity join client
+
+تسجيل عميل تسجيل دخول خادم منضم في Authority وربطه على الخادم المنضم.
+
+يسجّل TinyAuth على الخادم المنضم دخوله مقابل Pocket ID في Authority. تسجّل Authority عميل OIDC الخاص به بموجب تحقق معزَّز للمالك وتختم السر بمفتاح ولّده الناقل؛ ثم يصل السر إلى الخادم المنضم كعنصر Wallet فقط عبر تسليم المضيف (stackkit wallet-item import)، ويوجه client bind تطبيق TinyAuth إليه.
+
+```bash
+stackkit identity join client [flags]
+```
+
+الأوامر الفرعية: [`stackkit identity join client bind`](#stackkit-identity-join-client-bind), [`stackkit identity join client register`](#stackkit-identity-join-client-register)
+
+#### stackkit identity join client bind
+
+على خادم منضم: ربط TinyAuth بعميل Authority باستخدام سر عنصر Wallet مستورَد.
+
+يسمّي الربط العميل ومصدِّر Pocket ID الخاص بـ Authority وعنصر Wallet الذي استورده هذا الخادم (stackkit wallet-item import). تُكتَب بيئة TinyAuth الخاصة من العنصر في العهدة المشفَّرة؛ ولا يحتفظ السجل إلا بمرجع موقَّع من المالك.
+
+```bash
+stackkit identity join client bind [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--binding` | string | — | **مطلوب.** ربط العميل (stackkit.homelab-oidc-client-binding/v1) |
+
+#### stackkit identity join client register
+
+في Authority: تسجيل عميل TinyAuth لخادم منضم بمفتاح مرور المالك؛ يغادر السر مختومًا فقط.
+
+رفع تحقق معزَّز للمالك من فئة client-registration لهذا الخادم بالذات ومضيف TinyAuth ومفتاح الناقل. بعد موافقة المالك عليه في Hub، يسجّل Pocket ID في Authority عميل PKCE السري للخادم (أو يوحّده)، محصورًا بمجموعات الأسرة، ويضبط سرًا جديدًا ويكتبه مختومًا بـ HPKE لمفتاح الناقل. لا تحمل الوثيقة أي سر قابل للقراءة.
+
+```bash
+stackkit identity join client register [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--out` | string | — | كتابة العميل المختوم إلى هذا الملف بدلًا من الإخراج القياسي |
+| `--request` | string | — | **مطلوب.** طلب العميل (stackkit.homelab-oidc-client-request/v1) الذي كتبه الناقل |
+
+### stackkit identity join install
+
+على الخادم المنضم: تثبيت حزمة ثقة Authority تحت الجذر المثبَّت عند الطلب.
+
+لا تثبّت الحزمة إلا عندما تجيب عن الطلب المعلّق لهذا الخادم، وتحمل الجذر الذي ثبّته المالك مع طلب الانضمام، وتكون موقَّعة من مالك ذلك الجذر، ويملك CA الوسيط فيها النطاق المطلوب بالضبط. ثم اقرأ حالة التحقق لـ Authority مرة واحدة.
+
+مع `--member` يكون هذا الخادم عضو Cloud في Modern Homelab: يجب أن تكون الحزمة موقَّعة بمفتاح Home المثبَّت عند انضمام الأسطول وأن تجيب عن الطلب المعلّق لهذا الخادم بالضبط. تحل الثقة محل ثقة سابقة، ولا تحتاج إلى apply جديد، ويقرأ اللب الجاري حالة Home عبر الرابط بين المواقع. وينجح تثبيت الحزمة المثبَّتة مجددًا (النتيجة already-installed).
+
+```bash
+stackkit identity join install [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--bundle` | string | — | **مطلوب.** ملف حزمة الثقة الذي كتبته Authority |
+| `--member` | bool | — | هذا الخادم عضو Cloud في Modern Homelab |
+
+### stackkit identity join install-renewal
+
+على عضو Cloud: تثبيت حزمة هوية Home المجدَّدة والموقَّعة بمفتاح Home الذي ثبّتته عهدة الأسطول.
+
+لا تثبّت التجديد إلا إذا وقّعه مفتاح Home الذي ثبّته هذا العضو عند انضمام الأسطول، وسمّى Authority والعضو ومفتاح العميل نفسها كما في الحزمة المثبَّتة، ولم يحمل CA وسيطًا، وكان أحدث في كلا الوقتين، وساريًا الآن وبمدة لا تتجاوز 90 يومًا. لا تتغير سوى الأوقات وأسماء المضيفين ومفاتيح المصدِّر وحالات الإبطال. تُجدَّد الحزمة المثبَّتة المنتهية الصلاحية. وينجح تثبيت الحزمة المثبَّتة مجددًا (النتيجة already-installed).
+
+```bash
+stackkit identity join install-renewal [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--bundle` | string | — | **مطلوب.** ملف حزمة الثقة المجدَّد الذي كتبه Home |
+
+### stackkit identity join leave
+
+على خادم منضم أو عضو Cloud: إزالة ثقة Authority؛ لن يسجّل أحد دخوله هنا منها خلال ثوانٍ.
+
+```bash
+stackkit identity join leave [flags]
+```
+
+### stackkit identity join remove
+
+في Authority: إنهاء ثقة خادم منضم وعملاء تسجيل الدخول التابعين له.
+
+رفض قراءات حالة التحقق للخادم فورًا: لا يفتح أي جلسة متصفح جديدة، وتنتهي صلاحية كل بيان اعتماد لا يزال يقبله خلال عمر بيان الاعتماد البالغ ساعة واحدة. تُحذف عملاء تسجيل الدخول للخادم وتطبيقاته من Pocket ID في Authority، فلا يسجّل أحد دخوله هناك مجددًا. إذا لم يؤكد Pocket ID ذلك، يفشل الأمر ويبقى الخادم محذوفًا؛ أعد تشغيله للإتمام.
+
+```bash
+stackkit identity join remove <server-ref> [flags]
+```
+
+### stackkit identity join renew
+
+على Home: تجديد حزمة هوية عضو Cloud لمفتاح عميله الموافَق عليه، دون مفتاح مرور.
+
+إعادة توقيع حزمة ثقة العضو لمفتاح العميل الذي وافق عليه المالك عند الانضمام، لأسماء المضيفين التي توجّهها خطة هذا Home الآن من العضو، صالحة لمدة 90 يومًا. يُرفَض ما لم يكن مدخل الخادم المنضم للعضو حاليًا، وتثبيت مفتاحه مؤكَّدًا من المالك للمفتاح الذي أُقر الانضمام بموجبه، وشهادة هذا Home لذلك المفتاح سارية. يثبّتها العضو عبر identity join install-renewal. أما العضو الذي لم يضمّه Home بعد فيحصل بدلًا من الحزمة على الوثيقة &#123;schema: stackkit.homelab-member-renewal-outcome/v1, outcome: not-identity-joined, server&#125;.
+
+```bash
+stackkit identity join renew [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--inventory` | string | — | جرد خطة هذا Home (وإلا يُختار ملف جرد تقليدي واحد) |
+| `--out` | string | — | كتابة حزمة الثقة المجدَّدة إلى هذا الملف بدلًا من الإخراج القياسي |
+| `--server` | string | — | **مطلوب.** مرجع الخادم المنضم للعضو &lt;stackId&gt;/&lt;nodeRef&gt; |
+
+### stackkit identity join request
+
+على الخادم المنضم: تثبيت جذر Authority وإنشاء طلب الانضمام (مفاتيح عامة فقط).
+
+أدخل بصمة جذر Authority كما تعرضها Authority ‏(stackkit device bootstrap هناك، أو في Hub): لن تُثبَّت هنا أبدًا سوى حزمة ثقة تندرج تحت ذلك الجذر. ولّد مفتاح CA الوسيط لهذا الخادم (المحفوظ في عهدة المضيف) ومفتاح حالة التحقق الخاص به، واكتب طلب الانضمام: مراجع المالك والموقع والعقدة لهذا الخادم، وأسماء المضيفين التي يخدمها، والجذر المثبَّت، والمفتاحين العامين. لا يحمل الطلب أي سر. رمز الطلب الذي يطبعه هو نفسه الذي يراه المالك مجددًا في Hub قبل الموافقة.
+
+مع `--member` يكون هذا الخادم عضو Cloud مصدَّقًا في Modern Homelab: يسمّي الطلب (stackkit.homelab-member-join-request/v1) العضو ومفتاح قراءة الحالة الجديد الخاص به ويكون موقَّعًا بمفتاح عضوه؛ ويشتق Home أسماء المضيفين من خطته الخاصة ويكون مفتاحه هو المثبَّت عند انضمام الأسطول، لذا لا يُمرَّر أي من الرايتين. ويعيد تشغيله مجددًا الطلب والرمز نفسيهما ما دام Home لا يزال يقبله.
+
+```bash
+stackkit identity join request [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--authority-root` | string | — | بصمة جذر Authority ‏(SHA-256، ست عشري) التي قرأها المالك في Authority |
+| `--hostname` | strings | — | اسم مضيف يقدّمه هذا الخادم داخل نطاق homelab (قابل للتكرار)؛ لا يجوز لـ CA الوسيطة تسمية سوى هذه الأشجار الفرعية لـ DNS |
+| `--member` | bool | — | هذا الخادم عضو Cloud مصدَّق في Modern Homelab |
+| `--out` | string | — | كتابة الطلب إلى هذا الملف بدلًا من الإخراج القياسي |
+
+### stackkit identity join status
+
+عرض Authority المنضم إليها (على خادم منضم أو عضو Cloud) أو الخوادم المنضمة (في Authority).
+
+```bash
+stackkit identity join status [flags]
+```
+
+### stackkit identity join zone
+
+الإبلاغ عن موضع هذا الخادم في منطقة DNS لـ homelab، أو تثبيت المنطقة التي جمّعها Homelab.
+
+يجمّع Homelab منطقة homelab من موقع المنطقة لكل خادم وينقلها إلى كل خادم. لا يثبّت الخادم إلا ما تشهد به ثقة انضمامه: تثبّت Authority الأسماء التي وافق عليها المالك لكل خادم منضم، ويثبّت الخادم المنضم Authority على عنوان LAN في حزمتها والخوادم الأخرى كما تدرجها حالة التحقق الموقَّعة لـ Authority. إجابات DNS ليست هوية أبدًا: يتحقق TLS من كل اسم تحت الجذر.
+
+```bash
+stackkit identity join zone [flags]
+```
+
+الأوامر الفرعية: [`stackkit identity join zone install`](#stackkit-identity-join-zone-install), [`stackkit identity join zone site`](#stackkit-identity-join-zone-site)
+
+#### stackkit identity join zone install
+
+تثبيت منطقة homelab في محلِّل LAN لهذا الخادم بالقدر الذي تشهد به ثقة انضمامه.
+
+يرفض منطقة تسمّي نطاق homelab آخر أو عنوان Authority آخر، أو أسماء لخادم لم يوافق عليه المالك، أو اسم هوية. يُعاد تشغيل محلِّل LAN إذا كان يعمل أصلًا.
+
+```bash
+stackkit identity join zone install [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--zone` | string | — | **مطلوب.** منطقة homelab ‏(stackkit.homelab-dns-zone/v1) التي جمّعها Homelab |
+
+#### stackkit identity join zone site
+
+عرض دور هذا الخادم ونطاقه وعنوان LAN الخاص به لمنطقة homelab.
+
+```bash
+stackkit identity join zone site [flags]
+```
+
+## stackkit identity kombify-signin
+
+تفعيل أو تعطيل أو فحص تسجيل الدخول بحساب kombify الموافَق عليه من المالك على هذا homelab.
+
+يُعدّ تسجيل الدخول بحساب kombify إضافة اختيارية موافَقًا عليها من المالك لخدمات homelab على مستوى المستخدم. ويكون متوقفًا افتراضيًا (OFF) حتى عند تثبيت رابط وكيل، ويتطلب تحققًا معزَّزًا صريحًا بمفتاح مرور المالك في Hub لتشغيله أو إيقافه، ويُمسَح تلقائيًا عند فك الربط أو تدوير المفتاح أو جيل ربط جديد أو تغيير المالك. يترك تعطيل تسجيل الدخول بحساب kombify رابط الوكيل دون مساس. وتواصل مفتاح مرور homelab نفسه العمل دون اتصال وتبقى مطلوبة للإدارة وVault والأسرار والاسترداد.
+
+```bash
+stackkit identity kombify-signin [flags]
+```
+
+الأوامر الفرعية: [`stackkit identity kombify-signin disable`](#stackkit-identity-kombify-signin-disable), [`stackkit identity kombify-signin enable`](#stackkit-identity-kombify-signin-enable), [`stackkit identity kombify-signin status`](#stackkit-identity-kombify-signin-status)
+
+### stackkit identity kombify-signin disable
+
+تعطيل تسجيل الدخول بحساب kombify عبر تحقق معزَّز بمفتاح مرور المالك دون تعديل رابط الوكيل.
+
+```bash
+stackkit identity kombify-signin disable [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--json` | bool | — | إصدار الإسقاط المحدَّث كنتيجة أمر |
+| `--owner-approve` | bool | — | الموافقة على طلب تحقق معزَّز بمفتاح مرور المالك لتعطيل تسجيل الدخول بحساب kombify |
+| `--wait` | duration | `5m0s` | مدة الانتظار للتحقق المعزَّز بمفتاح مرور المالك في Hub |
+
+### stackkit identity kombify-signin enable
+
+تفعيل تسجيل الدخول بحساب kombify عبر تحقق معزَّز بمفتاح مرور المالك مرتبط بمفتاح العقدة المثبَّت وأصل تسجيل الدخول.
+
+```bash
+stackkit identity kombify-signin enable [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--json` | bool | — | إصدار الإسقاط المحدَّث كنتيجة أمر |
+| `--owner-approve` | bool | — | الموافقة على طلب تحقق معزَّز بمفتاح مرور المالك لتفعيل تسجيل الدخول بحساب kombify |
+| `--signin-origin` | string | — | أصل تسجيل الدخول القياسي https://&lt;host&gt; (الافتراضي هو Hub العام لهذه العقدة أو أصل kombifyid.com المرتبط بالمفتاح) |
+| `--wait` | duration | `5m0s` | مدة الانتظار للتحقق المعزَّز بمفتاح مرور المالك في Hub |
+
+### stackkit identity kombify-signin status
+
+عرض سياسة تسجيل الدخول المحلية بحساب kombify والمفتاح المُسقَط وأصل تسجيل الدخول وربط أعضاء D10.
+
+```bash
+stackkit identity kombify-signin status [flags]
+```
+
+| الراية | النوع | الافتراضي | الوصف |
+| --- | --- | --- | --- |
+| `--json` | bool | — | إصدار الإسقاط كنتيجة أمر |
 
 ## stackkit identity projection
 
-افحص إسقاطات الهوية المطلوبة الخالية من بيانات الاعتماد ووافق عليها محليًا.
+فحص إسقاطات الهوية المرغوبة الخالية من بيانات الاعتماد والموافقة عليها محليًا.
 
 ```bash
 stackkit identity projection [flags]
@@ -23,62 +379,62 @@ stackkit identity projection [flags]
 
 ### stackkit identity projection apply
 
-طبّق إسقاطًا واحدًا سبقت الموافقة عليه على PocketID المحلي.
+تطبيق إسقاط واحد موافَق عليه مسبقًا على PocketID المحلي.
 
 ```bash
 stackkit identity projection apply [flags]
 ```
 
-| الخيار | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
-| `--json` | bool | — | أخرج JSON بصيغة stackkit.command-result/v1 |
+| `--json` | bool | — | إصدار JSON بصيغة stackkit.command-result/v1 |
 | `--owner-approve` | bool | — | وافق صراحةً على عملية الهوية المحلية هذه |
 | `--projection-sha256` | string | — | قيمة sha256:&lt;hex&gt; الدقيقة لإسقاط جرت الموافقة عليه محليًا |
 
 ### stackkit identity projection approve
 
-أنشئ الموافقة الموقَّعة من المالك محليًا دون تعديل PocketID.
+إنشاء الموافقة المحلية الموقَّعة من المالك دون تعديل PocketID.
 
 ```bash
 stackkit identity projection approve [flags]
 ```
 
-| الخيار | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
 | `--file` | string | — | مسار مستند stackkit.desired-identity-projection/v1 القانوني |
-| `--json` | bool | — | أخرج JSON بصيغة stackkit.command-result/v1 |
-| `--owner-approve` | bool | — | وافق صراحةً على استيراد هذا الإسقاط المطلوب إلى الحيازة المحلية |
+| `--json` | bool | — | إصدار JSON بصيغة stackkit.command-result/v1 |
+| `--owner-approve` | bool | — | الموافقة صراحةً على استيراد هذا الإسقاط المرغوب إلى العهدة المحلية |
 
 ### stackkit identity projection inspect
 
-تحقق من إسقاط موقَّع واحد دون أي تعديل.
+التحقق من إسقاط موقَّع واحد دون تعديل.
 
 ```bash
 stackkit identity projection inspect [flags]
 ```
 
-| الخيار | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
 | `--file` | string | — | مسار مستند stackkit.desired-identity-projection/v1 القانوني |
-| `--json` | bool | — | أخرج JSON بصيغة stackkit.command-result/v1 |
+| `--json` | bool | — | إصدار JSON بصيغة stackkit.command-result/v1 |
 
 ### stackkit identity projection unlink
 
-افصل المزامنة الاختيارية دون حذف أي هوية محلية.
+فصل المزامنة الاختيارية دون حذف أي هوية محلية.
 
 ```bash
 stackkit identity projection unlink [flags]
 ```
 
-| الخيار | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
-| `--json` | bool | — | أخرج JSON بصيغة stackkit.command-result/v1 |
+| `--json` | bool | — | إصدار JSON بصيغة stackkit.command-result/v1 |
 | `--owner-approve` | bool | — | وافق صراحةً على عملية الهوية المحلية هذه |
 | `--projection-sha256` | string | — | قيمة sha256:&lt;hex&gt; الدقيقة لإسقاط جرت الموافقة عليه محليًا |
 
 ## stackkit identity workload-peer
 
-تبادل شهادات أحمال عمل Cloud التي وافق عليها المالك مع Home.
+تبادل شهادات أحمال عمل Cloud الموافَق عليها من المالك مع Home.
 
 ```bash
 stackkit identity workload-peer [flags]
@@ -88,13 +444,13 @@ stackkit identity workload-peer [flags]
 
 ### stackkit identity workload-peer enroll
 
-أصدر نظيرًا وأدخله لنشر Home مثبَّت واحد.
+إصدار ندّ وقبوله لنشر Home مثبَّت واحد.
 
 ```bash
 stackkit identity workload-peer enroll [flags]
 ```
 
-| الخيار | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
 | `--address` | string | — | مقبس loopback موجود للتوحيد (federation) يستخدمه فحص Cloud |
 | `--file` | string | — | ملف JSON عام للطلب أو بيانات الاعتماد |
@@ -106,13 +462,13 @@ stackkit identity workload-peer enroll [flags]
 
 ### stackkit identity workload-peer install
 
-ثبّت شهادة أصدرها Home باستخدام جذر جرى التحقق منه بصورة مستقلة.
+تثبيت شهادة صادرة عن Home باستخدام جذر مُتحقَّق منه بصورة مستقلة.
 
 ```bash
 stackkit identity workload-peer install [flags]
 ```
 
-| الخيار | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
 | `--address` | string | — | مقبس loopback موجود للتوحيد (federation) يستخدمه فحص Cloud |
 | `--file` | string | — | ملف JSON عام للطلب أو بيانات الاعتماد |
@@ -123,13 +479,13 @@ stackkit identity workload-peer install [flags]
 
 ### stackkit identity workload-peer probe
 
-اطلب الأصل عبر مقبس loopback موجود للتوحيد (federation).
+طلب الأصل عبر مقبس استرجاع اتحاد (federation loopback) قائم.
 
 ```bash
 stackkit identity workload-peer probe [flags]
 ```
 
-| الخيار | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
 | `--address` | string | — | مقبس loopback موجود للتوحيد (federation) يستخدمه فحص Cloud |
 | `--file` | string | — | ملف JSON عام للطلب أو بيانات الاعتماد |
@@ -140,13 +496,13 @@ stackkit identity workload-peer probe [flags]
 
 ### stackkit identity workload-peer request
 
-أنشئ مفتاحًا يحتفظ به Cloud أو أعد استخدامه، وصدّر CSR العام الخاص به.
+إنشاء مفتاح محفوظ في Cloud أو إعادة استخدامه وتصدير طلب توقيع شهادته (CSR) العام.
 
 ```bash
 stackkit identity workload-peer request [flags]
 ```
 
-| الخيار | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
 | `--address` | string | — | مقبس loopback موجود للتوحيد (federation) يستخدمه فحص Cloud |
 | `--file` | string | — | ملف JSON عام للطلب أو بيانات الاعتماد |
@@ -158,13 +514,13 @@ stackkit identity workload-peer request [flags]
 
 ### stackkit identity workload-peer revoke
 
-اسحب قبول Home الحالي للنظير.
+سحب قبول Home الحالي لندّ.
 
 ```bash
 stackkit identity workload-peer revoke [flags]
 ```
 
-| الخيار | النوع | الافتراضي | الوصف |
+| الراية | النوع | الافتراضي | الوصف |
 | --- | --- | --- | --- |
 | `--address` | string | — | مقبس loopback موجود للتوحيد (federation) يستخدمه فحص Cloud |
 | `--file` | string | — | ملف JSON عام للطلب أو بيانات الاعتماد |
@@ -172,4 +528,3 @@ stackkit identity workload-peer revoke [flags]
 | `--owner-approve` | bool | — | وافق صراحةً على عملية هوية حمل العمل المحلية هذه |
 | `--peer-ref` | string | — | هوية نظير حمل العمل الصريحة |
 | `--server-name` | string | — | اسم خادم أصل Home المثبَّت |
-

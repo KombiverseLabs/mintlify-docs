@@ -2,9 +2,139 @@
 title: "homelab api servers"
 description: "مرجع مولَّد لأوامر homelab api servers"
 sidebarTitle: "servers"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+
+## homelab api servers access authorize-key
+
+تثبيت مفتاح SSH عام واحد من kombify Vault على خادم مُدار لوصول SSH المباشر للمالك.
+
+يثبّت المفتاح العام لعنصر SSH في kombify Vault على خادم مُدار متصل ويسجل إذن SSH للمالك. يسمّي جسم الطلب عنصر kombify Vault ‏(`wallet_item_id`، ولا يحمل مادة المفتاح أبدًا) ويجب أن يتضمن `confirm: true`. يلزم إعادة مصادقة حديثة للوصول إلى الخادم (403 `server_access_step_up_required` دونها): على Homelab نفسه تُقدَّم عبر الجلسة المسجَّلة أو كحقلَي `reauth_timestamp` و`reauth_signature`؛ وعبر Gateway لا يُحتسب إلا وقت تسجيل دخول الشخص الذي يوقّعه الطرف (بعمر لا يتجاوز 5 دقائق، وليس وكيلًا أو تسجيل دخول جهاز أبدًا) ويُتجاهل الحقلان. يُرفَض على الحساب التجريبي، وعندما يكون وصول SSH للمالك معطّلًا للخادم (409)، وعندما يكون kombify Vault غير متاح (503).
+
+```bash
+homelab api servers access authorize-key <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/access/authorized-key` |
+| يغيّر الحالة | نعم |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--confirm` | boolean | **مطلوب.** إحدى القيم: `true`. |
+| `--reauth-signature` | string | — |
+| `--reauth-timestamp` | string | — |
+| `--wallet-item-id` | string | **مطلوب.** عنصر kombify Vault الذي يحمل مفتاح SSH. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api servers access show
+
+قراءة حقائق وصول المالك لخادم واحد.
+
+يجيب بهوية SSH المُدارة لخادم مستأجر (المضيف والمستخدم والمنفذ ومفتاح المضيف المؤكَّد وأمر SSH) وحقيقتَي طرفية المتصفح. `host_terminal` هي صدفة الخادم وتُقدَّم عبر SSH المُدار فقط: `managed_servers_only` على خادم دون عقد إيجار مُدار، أو `turned_off`، أو سبب SSH مُدار (`server_&lt;connection&gt;`، `managed_access_unavailable`، `invalid_access_identity`، `confirmed_host_key_required`، `managed_ssh_custody_unavailable`). أما `application_terminal` فهي صدفة داخل إحدى حاويات التطبيقات المُدارة على الخادم: على خادم مستأجر عبر SSH المُدار نفسه، وإلا عبر kombify Guard للخادم. أسبابها هي `turned_off` (تُبلَّغ أولًا دائمًا، لذا فهي تقرأ مفتاح المالك أيضًا)، و`server_offline`، وأسباب SSH المُدار على خادم مستأجر، وعلى أي خادم آخر `guard_not_connected` أو `guard_update_required` أو `guard_layout_legacy` أو `guard_identity_upgrade_required` أو `repair_required` أو `engine_unsupported` أو `host_turned_off` أو `guard_terminal_unavailable`. ما دامت طرفية Guard غير معروضة للمالك، تحمل الحقيقتان معًا حقيقة SSH المُدار الواحدة بأسبابها (`server_&lt;connection&gt;` و`guard_terminal_unavailable` و`managed_access_unavailable` وأسباب عهدة SSH)، و`turned_off` عندما يكون مفتاح المالك المحفوظ متوقفًا. والسبب الخاص بكل خدمة هو حقل `terminal` في قراءات الخدمة.
+
+```bash
+homelab api servers access show <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/access` |
+| يغيّر الحالة | لا |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+
+## homelab api servers applied-state
+
+قراءة ما ثبّته آخر apply مُتحقَّق منه على خادم واحد.
+
+الحالة المطبَّقة لخادم مملوك واحد: إصدار StackKits، وجيل التطبيق، ولكل حمل عمل حالة استخدامه والبديل المختار وحالته، كما سجلها آخر Apply مُتحقَّق منه لعقدة هذا الخادم (نشر مكتمل أو Apply مصنَّف يحمل ناتج StackKits المثبَّت فيه ملخص Apply المُتحقَّق منه، أو Verify متصل بالإصدار المسجَّل للعقدة، بما في ذلك Verify المرسَل بعد تهيئة حالة استخدام أو إزالتها)، مرتبطة بالخادم الذي كان يحمل العقدة آنذاك. لا تقرأ المواصفة المحفوظة أبدًا: فما طُلب هو عرض التهيئة لا هذه القراءة. لا يُعتمَد إلا على `status` بقيمة `current`. تعني `changing` أن مهمة دورة حياة للنشر قيد التشغيل؛ وتعني `stale` أن أحدث دليل (`evidence_at`، وهو Apply مُتحقَّق منه أو فحص انحراف سليم بعده) أقدم من 24 ساعة (`expires_at`)؛ وتعني `unverified` أن تغيير دورة حياة (ترقية، تراجع، تهيئة أو إزالة حالة استخدام، تسوية انحراف، تحديث تطبيق، تشغيل أو إيقاف خدمة، تفعيل استعادة، نقل إلى داخل النشر، نشر فاشل أو متدهور) أو انحرافًا مكتشفًا حدث بعد آخر Apply مُتحقَّق منه، أو انتهت مهمة كهذه دون تسجيل نتيجتها (`lifecycle_change_unrecorded`، مثل مهمة مُتخلّى عنها بعد توقف عمليتها)، وتبقى `workloads` فارغة حتى يعيد Apply أو Verify متصل لتلك العقدة التحقق؛ وتعني `unavailable` أنه لم يُسجَّل قط Apply مُتحقَّق منه لعقدة هذا الخادم، أو أُخذ السجل أثناء حمل خادم آخر للعقدة، أو أن الخادم ليس في أي نشر حزمة، أو يتعذر تمييز عقدته. يتقدم `apply_generation` مع كل تغيير في السجل ولا يتكرر لعقدة واحدة أبدًا: فأي قيمة محتفَظ بها تحت جيل أقدم تكون قديمة. لا يسمّي حمل العمل `use_case` و`alternative` إلا عندما يحلّ كتالوج حالات الاستخدام للإصدار نفسه وحداته المطبَّقة (`resolution` بقيمة `catalog`)؛ وإلا يوضح `resolution` السبب. وتكون `edition` بقيمة `public` أو `private` مع `edition_status` بقيمة `recorded` فقط عندما يسجل الإصدار المطبق الدقيق نسخته. وإلا تكون `edition` بقيمة null مع `edition_status` بقيمة `not_recorded`؛ ولا تُستنتَج أبدًا. لا تحمل الاستجابة أي عنوان أو بيان اعتماد أو رمز أو بيانات خادم آخر، وهي خاصة وغير مخزَّنة مؤقتًا.
+
+```bash
+homelab api servers applied-state <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/applied-state` |
+| يغيّر الحالة | لا |
+| أداة MCP | `get_server_applied_state` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+
+## homelab api servers availability get
+
+مدى توفر الخادم، كما رُصد وكما أكّده المالك.
+
+الفئة التي يقرؤها مخطِّط التخطيط لهذه الآلة (`always-on` أو `part-time` أو `unknown`) ومصدرها. تجمع الفئة المرصودة انتقالات اتصال الخادم على مدى 14 يومًا: `always-on` عند توفر 97 % فأكثر، و`part-time` دون 90 %، و`unknown` بينهما وكلما كانت مدة الرصد أقل من ثلاثة أيام. وتأكيد المالك، عند وجوده، هو الفئة؛ بينما تبقى الفئة المرصودة بجانبه. للمالك فقط.
+
+```bash
+homelab api servers availability get <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/availability` |
+| يغيّر الحالة | لا |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+
+## homelab api servers availability set
+
+تأكيد أو تصحيح مدى توفر الخادم.
+
+يحدد المالك ما إذا كانت الآلة تعمل طوال الوقت (`always-on`) أم تُطفأ في بعض الأوقات (`part-time`). يُحفَظ هذا التصريح بجانب ما رصده Guard ويحل محل الفئة المرصودة لأغراض التخطيط. وتسحبه القيمة `unknown` أو `null`. للمالك فقط؛ وأي مستدعٍ آخر يحصل على 404.
+
+```bash
+homelab api servers availability set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/servers/{serverId}/availability` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `set_server_availability` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--class` | string | **مطلوب.** always-on أو part-time للتأكيد؛ unknown أو null لسحب التأكيد. أحد القيم: `always-on`، `part-time`، `unknown`، `null`. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api servers confirm-server-home
+
+إدخال المنزل الموجود على هذا الخادم تحت الإدارة.
+
+يظهر المنزل الذي ثبّته شخص باستخدام مثبّت StackKits قبل ربط الخادم بوصفه `home` على الخادم. يؤكد المالك المسجّل دخوله للخادم مرة واحدة انضمام هذا المنزل إلى حسابه. ويوافق التأكيد أيضًا على خادم لا يزال بانتظار الموافقة، ويسجل المنزل، ويبدأ مهمة تحدّثه إلى إصدار StackKits من kombify داخل مجلده الخاص؛ وعندئذ يقدّم المنزل قيم `stack_actions` نفسها كأي منزل آخر. يكرر جسم الطلب المجلد والهوية اللذين رآهما المالك، ويُرفَض الخادم إذا أبلغ بحلول ذلك الوقت عن منزل آخر. لا يُقبَل الطلب إلا ما دامت `allowed_actions` تحتوي على `join_home`، ومن تسجيل دخول المالك نفسه فقط في جميع الخطط: يتلقى الوكيل أو الرمز المفوَّض الرد 403. يعيد تكرار الاستدعاء المهمة الجارية أو يعيد تشغيل مهمة فاشلة. يحمل الرد 409 قيمة `reason_code` الخاصة بـ `home.reason`.
+
+```bash
+homelab api servers confirm-server-home [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/home` |
+| يغيّر الحالة | نعم |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--server-id` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--folder` | string | **مطلوب.** `home.folder` كما عُرض للمالك. |
+| `--instance-id` | string | **مطلوب.** `home.instance_id` كما عُرض للمالك. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api servers detach
 
@@ -30,6 +160,56 @@ homelab api servers detach <server-id> [flags]
 | `--confirm-server-id` | string | **مطلوب.** يجب أن يساوي تماماً معامل المسار serverId. |
 | `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
+## homelab api servers drives change
+
+استخدام محرك متصل، أو تحديث نسخته الاحتياطية، أو التوقف عن استخدامه.
+
+يتطلب ملكية الخادم و`owner_approved`. لا يحتاج تسجيل دخول المالك نفسه إلى أي خطة أو استحقاق، لأن النسخ الاحتياطي جزء من كل homelab؛ أما الوكيل أو الرمز المفوَّض أو مفتاح الأداة فيحتاج أيضًا إلى `homelab.inventory.operate` الذي يُعدّ جزءًا من الخطط المدفوعة. يقرأ `use` قائمة المحركات من الخادم أولًا: لا يُقبَل التهيئة (`erase`) إلا لمحرك لم يُعثَر عليه على شيء، مع مساواة `confirm_name` و`confirm_size_bytes` لما يبلّغ عنه الخادم الآن. يحدّث `copy_now` نسخة النسخ الاحتياطي في الخلفية. يُنهي `stop` استخدامًا واحدًا ولا يحذف شيئًا. قيمة 409 `reason_code` هي أحد: update_required، offline، not_applicable، erase_confirmation_required، drive_missing، drive_unusable، drive_not_empty، drive_in_use، drive_full، drive_not_closed، drive_driver_missing، no_backup_yet، copy_running أو drive_operation_failed.
+
+```bash
+homelab api servers drives change <server-id> [flags]
+```
+
+<Warning>يتطلب تأكيدًا: تغيّر هذه العملية الغرض الذي يُستخدَم لأجله محرك متصل بالخادم؛ ومع خيار المسح تهيّئ محركًا فارغًا. مرِّر `--yes` أو أجب عن المطالبة؛ يتوقف التشغيل غير التفاعلي دون `--yes` قبل أي طلب برمز الخروج 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/drives` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `change_server_drive` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--action` | string | **مطلوب.** أحد القيم: `use`، `copy_now`، `stop`. |
+| `--confirm-name` | string | — |
+| `--confirm-size-bytes` | integer | — |
+| `--drive-id` | string | — |
+| `--erase` | boolean | — |
+| `--owner-approved` | boolean | **مطلوب.** |
+| `--purpose` | string | أحد القيم: `backup`، `media`. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api servers drives list
+
+قراءة محركات الأقراص المتصلة لخادم مملوك ونسخة النسخ الاحتياطي الثانية.
+
+ملكية الخادم في المستأجر هي التفويض بأكمله؛ لا يُستشار أي خطة أو استحقاق. تكون `support` بقيمة `available` عندما يعلن Guard الحالي للخادم عن `stackkit.drives.v1` (إصدار StackKits المثبَّت فيه يشحن `stackkit drive`)، و`update_required` عندما لا يفعل ذلك بعد، و`offline` دون اتصال حالي، و`not_applicable` لخادم مستأجر ليس له محرك يمكن لمالكه توصيله. يُسأل الخادم المتاح فقط؛ ويشغّل `stackkit drive list` و`stackkit drive status`. الردود خاصة ويجب عدم تخزينها مؤقتًا.
+
+```bash
+homelab api servers drives list <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/drives` |
+| يغيّر الحالة | لا |
+| أداة MCP | `list_server_drives` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+
 ## homelab api servers get
 
 جلب دورة حياة الخادم القياسي واتصاله وحالته الصحية وقنواته.
@@ -47,6 +227,94 @@ homelab api servers get <server-id> [flags]
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
 | `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+
+## homelab api servers host container-action
+
+تشغيل حاوية غير مُدارة واحدة أو إيقافها أو إعادة تشغيلها عبر kombify Guard للخادم.
+
+يتطلب استحقاق `homelab.servers.maintenance` الموقَّع من الطرف وملكية الخادم في المستأجر ومنحة تشغيل الجرد على الخادم وGuard متصلًا وحديثًا يعلن عن `stackkit.host-operate.v1`. يُفكّ ترميز الجسم بصرامة: مفاتيح بأحرف صغيرة دقيقة هي `container` (اسم حاوية أو معرّفها) و`action` ‏(start أو stop أو restart)، دون تكرار ودون حقول غير معروفة ودون راية موافقة. الإجراء هو بطاقة إجراء RIL محكومة واحدة، وهي مسار الكتابة الوحيد له: يربط العنصر الأولي `start-host-container` أو `stop-host-container` أو `restart-host-container` هذا الفعل وهذه الحاوية (`host-container-ref`) بدقة على عقدة الخادم، ويُجاب عن قرار Gateway الواحد الخاص بها من تجهيزات الوكيل المنفّذ (D-2026-10-23-06)، ويجري عبر الإيجار نفسه والحجز أحادي الاستخدام وإثبات العقدة والمُرسِل والأدلة كما في `/v1/ril/action-cards`. يجب أن تملك حزمة الخادم خطة مطبَّقة (409 `host_action_plan_unavailable`). تسمّي الاستجابة البطاقة في `action_card_id` وتنفيذها في `job_id`؛ اقرأها عبر `get_action_card`: تحمل الأدلة حكم Guard. يحلّ Guard الحاوية إلى معرّفها الكامل ويرفض أي حاوية يديرها StackKits أو تحمل أي تسمية StackKits ‏(`container_managed`، استخدم إجراءات الخدمات المُدارة) وأي حاوية تُزال عند توقفها (`container_autoremove` لأن ذلك يُعدّ حذفًا) ووكلاء المنصة أنفسهم (`container_protected`)، ثم ينفّذ على ذلك المعرّف ويقرأ الحالة مجددًا؛ ويفشل الإجراء الذي لا يصل إلى حالته المستهدفة بـ `state_not_reached`. لا يُحذَف شيء: فإزالة حاوية أو بياناتها ليست إجراءً. تتقارب إعادة المحاولة بـ Idempotency-Key نفسه على البطاقة نفسها بدل تشغيل الإجراء مرتين، ويعيد جسم مختلف تحت المفتاح نفسه 409. لا يوجد مسار صدفة حر. حالات الرفض وثائق client-error-envelope/v1؛ قيمة 409 `reason_code` هي أحد: node_protected أو agent_not_connected أو heartbeat_stale أو agent_capability_missing أو container_protected أو host_action_stack_unavailable أو host_action_plan_unavailable على المسار، أو سبب إجراء محكوم (الاستحقاق، تعديل حزمة جارٍ، صيانة، هدف قديم) عند إنشاء البطاقة أو بدئها. وتظهر حالات رفض Guard وإخفاقاته (container_managed، container_autoremove، container_not_found، engine_unavailable، precheck_failed، action_failed، state_not_reached، readback_failed) كرموز ملخص أدلة البطاقة `guard-refused-&lt;code&gt;` و`guard-failed-&lt;code&gt;` (الرمز بشرطات). لم يعد إجراء المضيف يظهر في الجدول الزمني للخادم: فالبطاقة هي سجله.
+
+```bash
+homelab api servers host container-action <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/host/container-actions` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `run_server_container_action` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--action` | string | **مطلوب.** أحد القيم: `start`، `stop`، `restart`. |
+| `--container` | string | **مطلوب.** اسم حاوية أو معرّفها من قائمة الحاويات. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api servers host containers
+
+قراءة كل حاوية لخادم مملوك، مُدارة كانت أم لا، عبر kombify Guard الخاص به.
+
+نفس التفويض وحالات الرفض لقائمة العمليات. يشغّل Guard أمر `docker ps --all` ثابتًا واحدًا ويبلّغ عن معرّف كل حاوية واسمها وصورتها وحالتها ووضعها ومنافذها المنشورة ومشروع Compose. وتكون `managed` بقيمة true لحاوية يديرها StackKits ولا يجوز تغييرها إلا بإجراءات الخدمات المُدارة؛ وأي حاوية أخرى مثل تطبيق منشور يدويًا تكون غير مُدارة. ولا يُبلَّغ عن تسميات غير هاتين. وتجيب العقدة التي بلا محرك Docker يمكن الوصول إليه بـ 409 `engine_unavailable`. الردود خاصة ويجب عدم تخزينها مؤقتًا.
+
+```bash
+homelab api servers host containers <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/host/containers` |
+| يغيّر الحالة | لا |
+| أداة MCP | `list_server_containers` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--limit` | integer | — |
+
+## homelab api servers host processes
+
+قراءة جدول العمليات لخادم مملوك عبر kombify Guard الخاص به.
+
+يتطلب استحقاق `homelab.servers.maintenance` الموقَّع من الطرف وملكية الخادم في المستأجر وGuard متصلًا وحديثًا يعلن عن `stackkit.host-inspect.v1`. يشغّل Guard أمر `ps` ثابتًا واحدًا ويعيد أكثر العمليات انشغالًا أولًا مع المستخدم وحصة المعالج والذاكرة والعمر ووحدة systemd واسم الملف التنفيذي. لا يُبلَّغ عن سطر الأوامر أبدًا لأن الوسائط تحمل أسرارًا عادةً. حالات الرفض هي وثائق client-error-envelope/v1 يكون فيها 409 `reason_code` أحد: node_protected أو agent_not_connected أو heartbeat_stale أو agent_capability_missing. الردود خاصة ويجب عدم تخزينها مؤقتًا.
+
+```bash
+homelab api servers host processes <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/servers/{serverId}/host/processes` |
+| يغيّر الحالة | لا |
+| أداة MCP | `list_server_processes` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--limit` | integer | — |
+
+## homelab api servers host systemd-action
+
+تشغيل وحدة خدمة واحدة أو إيقافها أو إعادة تشغيلها عبر kombify Guard للخادم.
+
+نفس التفويض والقبول لإجراء الحاوية. يأخذ الجسم المفاتيح الدقيقة بأحرف صغيرة `unit` (اسم وحدة `.service` واحد) و`action` ‏(start أو stop أو restart) دون راية موافقة. الإجراء هو العنصر الأولي المحكوم `start-host-unit` أو `stop-host-unit` أو `restart-host-unit` (الوحدة في `host-unit-ref`)، على مسار البطاقة نفسه كإجراء الحاوية. وتُرفَض وحدات مسار الإدارة (Guard وخدمات kombify وStackKits وsshd وDocker وcontainerd وsystemd نفسه وD-Bus وحزمة الشبكة وجدار الحماية وVPN والساعة ونحوها) هنا ومجددًا من Guard ‏(`unit_protected`)، وكذلك عند حماية اسم بديل للوحدة أو وحدة تتطلبها؛ وتجيب الوحدة غير المعروفة بـ `unit_not_found`، والمثيل القالبي غير الجاري بـ `unit_instance_unknown`. يقرأ Guard حالة الوحدة بعد الإجراء؛ وتحمل أدلة البطاقة حكمه. وسلوك إعادة المحاولة والرفض مماثل لإجراء الحاوية.
+
+```bash
+homelab api servers host systemd-action <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/host/systemd-actions` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `run_server_systemd_action` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--action` | string | **مطلوب.** أحد القيم: `start`، `stop`، `restart`. |
+| `--unit` | string | **مطلوب.** اسم وحدة خدمة واحدة، مثل الوحدة التي تبلّغ عنها عملية. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api servers list
 
@@ -70,9 +338,9 @@ homelab api servers list [flags]
 
 ## homelab api servers maintenance cancel
 
-Cancel an owned maintenance job before execution starts.
+إلغاء مهمة صيانة مملوكة قبل بدء التنفيذ.
 
-Uses the same tenant, entitlement, server and requesting-owner scope as the job read. Cancellation and execution claim use the same queued-state compare-and-set. Repeating a successful cancellation returns its receipt; a claimed or finished job returns maintenance_not_cancellable. Cancelling never claims to stop a command that has already reached the server.
+يستخدم نطاق المستأجر والاستحقاق والخادم والمالك الطالب نفسه لقراءة المهمة: فصلاحية سحب مهمة في الصف تعود للشخص المالك للخادم الذي طلب المهمة، ويعمل وكيله بها. لا حاجة لأصل صيانة مفوَّض لأن الإلغاء يسحب عملًا لم يصل إلى الخادم بعد فحسب. يستخدم الإلغاء وحجز التنفيذ المقارنة والاستبدال نفسها لحالة الصف. تعيد إعادة إلغاء ناجح إيصاله؛ وتعيد المهمة المحجوزة أو المنتهية maintenance_not_cancellable. ولا يدّعي الإلغاء أبدًا إيقاف أمر وصل إلى الخادم بالفعل.
 
 ```bash
 homelab api servers maintenance cancel <server-id> <job-id> [flags]
@@ -81,19 +349,19 @@ homelab api servers maintenance cancel <server-id> <job-id> [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/servers/{serverId}/actions/{jobId}/cancel` |
-| Changes state | Yes |
-| MCP tool | None |
+| يغيّر الحالة | نعم |
+| أداة MCP | `cancel_server_maintenance_job` |
 
-| Argument | Type | Description |
+| الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **Required.** Canonical server runtime ID. |
-| `<job-id>` | string | **Required.** |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `<job-id>` | string | **مطلوب.** |
 
 ## homelab api servers maintenance get
 
 قراءة مهمة صيانة واحدة لخادم مملوك.
 
-محصورة مثل POST: استحقاق `homelab.servers.maintenance` الموقَّع من Edge، والمستأجر، وملكية الخادم، ومهمة تخص هذا الخادم وطلبها المستدعي. وأي شيء آخر يُرجع 404. لمهام الصيانة دفتر خاص بها ولا تُقدَّم عبر `/api/v1/jobs/&#123;id&#125;`. لا توجد نقطة نهاية للسجلات: تحمل المهمة نتيجتها، ويحمل الفشل رمزه الثابت مع إرشادات للمستخدم.
+محصور مثل POST: استحقاق `homelab.servers.maintenance` الموقَّع من الطرف والمستأجر وملكية الخادم ومهمة تنتمي إلى هذا الخادم وطلبها المستدعي. وأي شيء آخر يعيد 404. لمهام الصيانة دفترها الخاص ولا تُخدَم عبر `/api/v1/jobs/&#123;id&#125;` (`get_job`): اقرأ `job_id` الذي يجيب به `run_server_maintenance_action` هنا. تحمل os_update_plan المكتملة قيمة `plan_digest` والخطة في `result` (الحزم والأعداد والأسماء المحتجَزة)؛ وتحمل os_update قيمة `result.outcome`؛ وتحمل reboot قيمة `reboot.boot_id_changed` وهي الدليل الوحيد على إعادة تشغيل الخادم. استعلم حتى تصبح `state` بقيمة completed أو failed أو cancelled (`waiting` و`awaiting_node_return` ليستا نهائيتين). لا توجد نقطة نهاية للسجلات: تحمل المهمة نتيجتها، ويحمل الفشل رمزه الثابت مع إرشاد للمستخدم.
 
 ```bash
 homelab api servers maintenance get <server-id> <job-id> [flags]
@@ -112,9 +380,9 @@ homelab api servers maintenance get <server-id> <job-id> [flags]
 
 ## homelab api servers maintenance impact
 
-Preview service and stack impact before confirming OS maintenance.
+معاينة تأثير الخدمات والحزم قبل صيانة نظام التشغيل.
 
-Requires the signed maintenance entitlement and ownership of the server. Lists canonical service placement and stack membership, with reasons and inventory freshness and completeness. An empty services array means no affected services only when inventory.status is current. An incomplete, stale or unavailable inventory cannot authorize maintenance. The digest binds the server, operation and material dependency snapshot; ordinary observation timestamps do not invalidate unchanged impact. Responses are private and must not be cached.
+يتطلب استحقاق الصيانة الموقَّع وملكية الخادم. يسرد التوضع القياسي للخدمات وعضوية الحزم مع الأسباب وحداثة الجرد واكتماله. لا تعني مصفوفة services الفارغة عدم وجود خدمات متأثرة إلا عندما تكون inventory.status بقيمة current. ولا يمكن لجرد غير مكتمل أو قديم أو غير متاح تفويض الصيانة. تربط الخلاصة الخادم والعملية ولقطة التبعيات الجوهرية؛ ولا تُبطل الطوابع الزمنية العادية للرصد تأثيرًا غير متغيّر. الردود خاصة ويجب عدم تخزينها مؤقتًا.
 
 ```bash
 homelab api servers maintenance impact <server-id> [flags]
@@ -123,19 +391,19 @@ homelab api servers maintenance impact <server-id> [flags]
 | | |
 | --- | --- |
 | HTTP | `GET /api/v1/servers/{serverId}/maintenance-impact` |
-| Changes state | No |
-| MCP tool | `get_server_maintenance_impact` |
+| يغيّر الحالة | لا |
+| أداة MCP | `get_server_maintenance_impact` |
 
-| Argument | Type | Description |
+| الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **Required.** Canonical server runtime ID. |
-| `--action` | string | **Required.** One of `os_update`, `reboot`. |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--action` | string | **مطلوب.** أحد القيم: `os_update`، `reboot`. |
 
 ## homelab api servers maintenance run
 
 ضع خطة تحديث نظام التشغيل أو تحديثه أو إعادة تشغيل خادم مملوك في قائمة الانتظار.
 
-Requires the Edge-signed `homelab.servers.maintenance` entitlement, ownership of the server in the tenant, and current server-bound standing authority for delegated native MCP calls. These three ordinary actions require no fresh MFA or separate owner_approved assertion. Reboot and os_update require expected_impact_digest from the preview the user confirmed. Impact is compared atomically at admission and again at execution claim; changed or incomplete evidence sends no command and requires a refreshed preview and renewed confirmation with a new request key. The body is decoded strictly: exact lowercase keys, no duplicates, no unknown fields. A replay with the same Idempotency-Key returns the stored receipt before target validation. One reboot or OS update and, separately, one update plan may be active per server; a job not finished by its deadline fails with `deadline_exceeded` and frees its slot. The action is offered in `allowed_actions` only when the server agent advertises `stackkit.host-maintenance.v1`, and `reboot` only when the server also reports `host_boot_id`. Refusals are client-error-envelope/v1 documents; 409 `reason_code` is one of control_plane_host, substrate_node, protected_demo_server, service_locked, maintenance_active, node_operation_active, plan_stale, agent_capability_missing, boot_id_unknown, agent_not_connected, heartbeat_stale, inventory_revision_stale, idempotency_key_reused, impact_confirmation_required, impact_changed or impact_unavailable; 403 carries entitlement_required or maintenance_origin_authority_denied.
+يتطلب استحقاق `homelab.servers.maintenance` الموقَّع من الطرف وملكية الخادم في المستأجر والسلطة الدائمة الحالية المرتبطة بالخادم لاستدعاءات MCP الأصلية المفوَّضة. لا تتطلب هذه الإجراءات الاعتيادية الثلاثة مصادقة MFA حديثة ولا تأكيد owner_approved منفصلًا ولا موافقة شخص: فالوكيل الحائز لتلك السلطة يشغّلها مباشرة. يتطلب reboot وos_update قيمة expected_impact_digest وهي snapshot_digest لقراءة `get_server_maintenance_impact` حديثة للخادم والإجراء نفسهما؛ كما يتطلب os_update قيمة expected_plan_digest وهي `plan_digest` لمهمة os_update_plan مكتملة مقروءة عبر `get_server_maintenance_job`. الخلاصات شروط مسبقة تربط الاستدعاء بالتأثير والخطة اللذين بُني عليهما القرار وليست خطوة موافقة. يُقارَن التأثير ذريًا عند القبول ومجددًا عند حجز التنفيذ؛ ولا ترسل الأدلة المتغيّرة أو غير المكتملة أي أمر وتتطلب قراءة تأثير حديثة ومفتاح طلب جديدًا. يحمل الجواب `job_id`؛ تابعه عبر `get_server_maintenance_job` حتى تصبح المهمة نهائية. يُفكّ ترميز الجسم بصرامة: مفاتيح بأحرف صغيرة دقيقة، دون تكرار، ودون حقول غير معروفة. تعيد الإعادة بـ Idempotency-Key نفسه الإيصال المحفوظ قبل التحقق من الهدف. يجوز أن تكون إعادة تشغيل أو تحديث نظام تشغيل واحد، وبشكل منفصل خطة تحديث واحدة، نشطة لكل خادم؛ وتفشل المهمة التي لا تكتمل قبل مهلتها بـ `deadline_exceeded` وتحرّر مكانها. لا يُعرَض الإجراء في `allowed_actions` إلا عندما يعلن وكيل الخادم عن `stackkit.host-maintenance.v1`، ولا يُعرَض `reboot` إلا عندما يبلّغ الخادم أيضًا عن `host_boot_id`. حالات الرفض وثائق client-error-envelope/v1؛ قيمة 409 `reason_code` هي أحد: control_plane_host، substrate_node، protected_demo_server، service_locked، maintenance_active، node_operation_active، plan_stale، agent_capability_missing، boot_id_unknown، agent_not_connected، heartbeat_stale، inventory_revision_stale، idempotency_key_reused، impact_confirmation_required، impact_changed أو impact_unavailable؛ ويحمل 403 قيمة entitlement_required أو maintenance_origin_authority_denied.
 
 ```bash
 homelab api servers maintenance run <server-id> [flags]
@@ -151,10 +419,55 @@ homelab api servers maintenance run <server-id> [flags]
 | --- | --- | --- |
 | `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 | `--action` | string | **مطلوب.** إحدى القيم: `os_update_plan`، `os_update`، `reboot`. |
-| `--expected-impact-digest` | string | Required for os_update and reboot, forbidden for os_update_plan. snapshot_digest of the current impact preview confirmed for this exact server and action. Changing it under an existing Idempotency-Key is a conflict; a renewed confirmation uses a new key. |
+| `--expected-impact-digest` | string | مطلوب لـ os_update وreboot، وممنوع لـ os_update_plan. قيمة snapshot_digest من قراءة `get_server_maintenance_impact` حديثة لهذا الخادم والإجراء بالذات. يُعدّ تغييره تحت Idempotency-Key قائم تعارضًا؛ وتستخدم قراءة التأثير الجديدة مفتاحًا جديدًا. |
 | `--expected-inventory-revision` | integer | **مطلوب.** |
 | `--expected-plan-digest` | string | لـ os_update فقط: قيمة plan_digest لخطة os_update_plan مكتملة لهذا الخادم لا يزيد عمرها عن 15 دقيقة. |
 | `--owner-approved` | boolean | حقل قديم اختياري؛ لا يمنح صلاحية الصيانة. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api servers maintenance-window end
+
+إنهاء نافذة الصيانة للخادم الآن.
+
+يُنهي النافذة النشطة الآن؛ ويبقى الوقت حتى الآن وقتًا مخطَّطًا. يجيب بالحالة غير النشطة نفسها عند عدم وجود نافذة نشطة. للمالك فقط.
+
+```bash
+homelab api servers maintenance-window end <server-id> [flags]
+```
+
+<Warning>يتطلب تأكيدًا: تُنهي هذه العملية الصيانة المخطَّط لها الآن؛ وتستأنف إشعارات تعذّر الوصول وتنبيهات الخادم. مرِّر `--yes` أو أجب عن المطالبة؛ يتوقف التشغيل غير التفاعلي دون `--yes` قبل أي طلب برمز الخروج 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/servers/{serverId}/maintenance-window` |
+| يغيّر الحالة | نعم |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+
+## homelab api servers maintenance-window set
+
+إعلان صيانة مخطَّط لها للخادم، تبدأ الآن.
+
+يبدأ نافذة صيانة الآن وينهيها عند `ends_at` (في المستقبل، بحد أقصى 7 أيام). ما دامت نشطة تكون `maintenance.active` للخادم بقيمة true، ويُحتسب الوقت كوقت مخطَّط في تقرير التوفر (خارج `observed_seconds` و`down_seconds`، كـ `maintenance_seconds` وحالة اليوم `maintenance`)، ولا يُرفع إشعار `node.unreachable` / `node.recovered` ولا أي تنبيه وقت تشغيل لذلك الخادم. تُغلَق النافذة التي لا تزال جارية الآن وتُستبدَل. هذا ليس إجراء خادم ولا يحتاج إلى تحقق معزَّز. للمالك فقط؛ وأي مستدعٍ آخر يحصل على 404.
+
+```bash
+homelab api servers maintenance-window set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/servers/{serverId}/maintenance-window` |
+| يغيّر الحالة | نعم |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--ends-at` | string | **مطلوب.** يجب أن يكون في المستقبل. |
+| `--reason` | string | — |
 | `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api servers network get
@@ -175,7 +488,7 @@ homelab api servers network get <server-id> [flags]
 
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **مطلوب.** معرّف تشغيل الخادم المعتمد. |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 
 ## homelab api servers network rebind
 
@@ -197,7 +510,7 @@ homelab api servers network rebind <server-id> [flags]
 
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **مطلوب.** معرّف تشغيل الخادم المعتمد. |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 
 ## homelab api servers ports
 
@@ -235,22 +548,42 @@ homelab api servers reach set <server-id> [flags]
 | --- | --- |
 | HTTP | `PUT /api/v1/servers/{serverId}/reach` |
 | يغيّر الحالة | نعم |
-| أداة MCP | لا توجد |
+| أداة MCP | `set_server_public_reach` |
 
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **مطلوب.** معرّف تشغيل الخادم المعتمد. |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 | `--enabled` | boolean | **مطلوب.** |
 | `--service` | string | مطلوب عند التفعيل. تسمية المسار؛ مسار kombify.me هو &lt;base&gt;-&lt;service&gt;-&lt;server suffix&gt;. |
 | `--target-port` | integer | مطلوب عند التفعيل. المنفذ الذي تستمع عليه الخدمة على loopback لمضيف Guard الثابت. |
 | `--target-scheme` | string | إحدى القيم: `http`, `https`. الافتراضي `"http"`. |
-| `--body` | json | جسم طلب JSON بصيغة `application/json`، كقيمة حرفية أو `@path` أو `-` للقراءة من stdin. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api servers repair-server-binding
+
+تحضير أمر الاقتران الذي يعيد إقران هذا الخادم.
+
+يُصدر أمر تثبيت لمرة واحدة لخادم لم يثبّت Guard فيه مفتاح توقيع رابط. يُعاد الرمز مرة واحدة. وتبقى الأوامر المغيّرة للحالة مرفوضة حتى يُعاد إقران الخادم.
+
+```bash
+homelab api servers repair-server-binding [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/servers/{serverId}/binding-repair` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `repair_server_binding` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--server-id` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 
 ## homelab api servers security auto-repair get
 
 اقرأ موافقة المالك على الإصلاح الأمني التلقائي.
 
-الخادم الذي لا يملك موافقة، أو انتهت موافقته، يظل للمراقبة فقط.
+الخادم الذي لا يملك موافقة أو انتهت صلاحية موافقته يكون للمراقبة فقط. تكون `active` صحيحة ما دامت الموافقة مفعّلة وسارية؛ وتمثل `controls` الضوابط التي تغطيها، و`expires_at` موعد انتهائها، و`allowed_controls` المجموعة الآمنة التي يجوز للموافقة تسميتها، و`version` إصدار السياسة الذي يسمّيه الإصلاح المحلي في Guard. وتكون `expires_at` و`approved_at` و`approved_by` فارغة أو null ما دام الخادم لم يحصل على موافقة قط. الردود خاصة ويجب عدم تخزينها مؤقتًا.
 
 ```bash
 homelab api servers security auto-repair get <server-id> [flags]
@@ -264,7 +597,7 @@ homelab api servers security auto-repair get <server-id> [flags]
 
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **مطلوب.** معرّف تشغيل الخادم المعتمد. |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 
 ## homelab api servers security auto-repair set
 
@@ -282,21 +615,21 @@ homelab api servers security auto-repair set <server-id> [flags]
 | --- | --- |
 | HTTP | `PUT /api/v1/servers/{serverId}/security/auto-repair` |
 | يغيّر الحالة | نعم |
-| أداة MCP | لا توجد |
+| أداة MCP | `set_server_security_auto_repair` |
 
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **مطلوب.** معرّف تشغيل الخادم المعتمد. |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 | `--controls` | string\[\] | — |
 | `--enabled` | boolean | **مطلوب.** |
 | `--expires-at` | string | — |
-| `--body` | json | جسم طلب JSON بصيغة `application/json`، كقيمة حرفية أو `@path` أو `-` للقراءة من stdin. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api servers security findings
 
 اعرض النتائج المفتوحة وسجل النتائج الحديث لخادم واحد.
 
-هذا سجل النتائج وراء `security` و`recovery` وتنبيهات Guard الخاصة بالخادم. تمثل كل نتيجة حادثة واحدة: تُفتح عند أول رصد لحقيقة غير صحيحة وتُحل عند رصدها صحيحة مجددًا، مع تنبيه واحد كحد أقصى، `alerted_at`، وحل واحد. يُحتفَظ بالسجل 90 يومًا.
+دفتر النتائج الكامن وراء تنبيهات `security` و`recovery` وGuard للخادم. النتيجة الواحدة حلقة واحدة: تُفتَح عند أول رصد خاطئ لحقيقة وتُحل عند رصدها صحيحة مجددًا، مع تنبيه واحد على الأكثر (`alerted_at`) وحل واحد. يُحتفَظ بالسجل لمدة 90 يومًا. يعيد الدفتر 200 نتيجة على الأكثر فُتحت خلال آخر 90 يومًا، الأحدث أولًا، مقسّمة إلى `open` (غير محلولة) و`history` (محلولة)؛ ولا تُدرَج النتيجة غير المحلولة التي فُتحت قبل ذلك أو تجاوزت ذلك الحد، لذا تُقرأ الضوابط المنحرفة الحالية من `security.findings`. وتُقرأ نتيجة واحدة من الدفتر عبر `id` أو `key`. يسمّي `key` الجهة التي تنتمي إليها النتيجة: `control:&lt;control&gt;` لضابط أمن مضيف (الاسم الذي يأخذه `repair_server_security` في `controls`)، و`recovery:\*` للنسخ الاحتياطي وتمارين الاستعادة، و`guard:\*` لـ Guard نفسه. تحمل كل نتيجة `severity` وحقائق `expected` و`observed` و`reason_code` و`remediation_capability` (لا يمكن إصلاح سوى ضوابط `automatic` عبر مسار الإصلاح) و`opened_at` و`last_seen_at`، وهو أحدث دليل لها. ويمثل `security` الوضع الأمني المُقيَّم حاليًا للخادم من الإسقاط الذي يحمله نموذج قراءة الخادم: `state` (`unknown` ليس ممتثلًا أبدًا) و`reason_code` و`observed_at` و`expires_at` للأدلة وكل ضابط غير ممتثل الآن، بما فيها غير المعروفة؛ ولا يعرض الاستثناء الموافَق عليه من المالك هنا سوى تاريخ انتهائه، ولا يعرض مالكه ولا نص السبب أبدًا. ويغيب عند تعذر قراءة الوضع. لا يثبت دفتر بلا نتائج مفتوحة شيئًا بمفرده: يبيّن `security.state` و`security.observed_at` ما إذا كان المضيف قد رُصد ومتى. يرصد kombify Guard المضيف؛ ولا تبلّغ هذه القراءة إلا بما رصده. الردود خاصة ويجب عدم تخزينها مؤقتًا.
 
 ```bash
 homelab api servers security findings <server-id> [flags]
@@ -310,11 +643,13 @@ homelab api servers security findings <server-id> [flags]
 
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **مطلوب.** معرّف تشغيل الخادم المعتمد. |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 
 ## homelab api servers security repairs list
 
 اعرض الإصلاحات الأمنية الحديثة لخادم واحد.
+
+أحدث 50 إصلاحًا للخادم، الأحدث أولًا، كل منها كما أجاب به طلب الإصلاح: إصلاح مشغّل، أو إصلاح تلقائي بموافقة المالك، أو إصلاح نفّذه Guard بموجب سياسة محلية (`mode`). يسجل إصلاح المشغّل الوكيل المنفّذ عندما يشهد Gateway بوجوده. يُتابَع الإصلاح هنا عبر `id` حتى يصبح `status` نهائيًا: `queued` و`dispatched` ليستا نهائيتين؛ أما `succeeded` و`manual_required` و`blocked` (رفض StackKits خطوة واحدة على الأقل قبل تغيير أي شيء لها: خطوة قد تقطع مسار الإدارة أو تغلق الوصول على المالك، مع `reason_code` للخطوة مثل `no_authorized_key`؛ أو متطلب مضيف لا يثبّته الإصلاح مثل عدم وجود apt أو sshd؛ أو ضابط لا يستعيده إصلاح هذا الموقع أو لم يُرصَد؛ وقد تكون خطوات أخرى قد طُبقت) و`failed` و`expired` و`outcome_unknown` (لم تصل نتيجة) فنهائية. يعطي `steps` النتيجة لكل ضابط وهو ما ينبغي الإبلاغ عنه. ولا يثبت الإصلاح إلا ملاحظة لاحقة: اقرأ الضابط مجددًا عبر list_server_security_findings وقارن `security.observed_at` الخاص به مع `finished_at` للإصلاح. الردود خاصة ويجب عدم تخزينها مؤقتًا.
 
 ```bash
 homelab api servers security repairs list <server-id> [flags]
@@ -328,13 +663,13 @@ homelab api servers security repairs list <server-id> [flags]
 
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **مطلوب.** معرّف تشغيل الخادم المعتمد. |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 
 ## homelab api servers security repairs request
 
 أصلح ضوابط أمن المضيف المسمّاة والمنحرفة.
 
-يطلب إصلاحًا محدودًا لضوابط تُظهر أدلة أمن مضيف حديثة أنها منحرفة وقابلة للإصلاح التلقائي. يلزم مالك الخادم واستحقاق `homelab.servers.maintenance` الموقّع من Edge وتسجيل دخول حديث متعدد العوامل، لا يتجاوز عمره 300 ثانية. يصل الإصلاح كأمر Guard ذي نوع محدد ومسجّل، يشغّل `stackkit host security repair --apply` للضوابط المسمّاة وحدها؛ ويرفض StackKits، قبل أي تغيير، تغييرًا يقطع مسار الإدارة أو يمنع المالك من الدخول. الحدود: إصلاح واحد لكل خادم في المرة، 409 `repair_in_progress`؛ وفترة تهدئة لكل ضابط، 429 `repair_cooldown`؛ وميزانية محاولات يومية لكل ضابط، 429 `repair_attempts_exhausted`؛ وقاطع بعد إخفاقات متتالية، 429 `repair_circuit_open`. تحمل استجابات 429 قيمة `retry_after`. يُرفض الضابط المتوافق، 409 `control_not_drifted`، أو المشمول باستثناء معتمد، `control_has_exception`، أو اليدوي، `control_not_repairable`، أو المنتظر لمفتاح SSH معتمد، `needs_authorized_key`، أو غير المرصود. يُفك ترميز الجسم بصرامة.
+يطلب إصلاحًا محدودًا للضوابط التي تبلّغ أدلة أمن المضيف الحديثة بأنها منحرفة وقابلة للإصلاح تلقائيًا. يتطلب مالك الخادم، واستحقاق `homelab.servers.maintenance` الموقَّع من الطرف، وعلى جلسة الشخص نفسه تسجيل دخول متعدد العوامل حديثًا (بعمر لا يتجاوز 300 ثانية)؛ ولا يحتاج الوكيل الذي يعمل بالنيابة عن الشخص إلى تحقق معزَّز. يسير الإصلاح كأمر Guard مصنَّف ومؤرَّخ يشغّل `stackkit host security repair --apply` للضوابط المسماة بالضبط؛ ويرفض StackKits، قبل تغيير أي شيء، أي تغيير قد يقطع مسار الإدارة أو يغلق الوصول على المالك. الحدود: إصلاح واحد لكل خادم في آنٍ واحد (409 `repair_in_progress`)، وفترة تهدئة لكل ضابط (429 `repair_cooldown`)، وميزانية محاولات يومية لكل ضابط (429 `repair_attempts_exhausted`)، وقاطع دائرة بعد إخفاقات متتالية (429 `repair_circuit_open`)؛ وتحمل ردود 429 الحقل `retry_after`. ويُرفَض الضابط الممتثل (409 `control_not_drifted`)، أو المشمول باستثناء موافَق عليه (`control_has_exception`)، أو اليدوي (`control_not_repairable`)، أو المحجوب بسبب مفتاح SSH مفوَّض (`needs_authorized_key`)، أو غير المرصود. يُفكّ ترميز الجسم بصرامة. الجواب هو سجل الإصلاح: تابع `id` الخاص به عبر `list_server_security_repairs` حتى يصبح `status` نهائيًا، ثم اقرأ نتيجة الضابط مجددًا لأن الملاحظة التالية وحدها هي التي تثبت الإصلاح.
 
 ```bash
 homelab api servers security repairs request <server-id> [flags]
@@ -346,13 +681,13 @@ homelab api servers security repairs request <server-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/servers/{serverId}/security/repairs` |
 | يغيّر الحالة | نعم |
-| أداة MCP | لا توجد |
+| أداة MCP | `repair_server_security` |
 
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **مطلوب.** معرّف تشغيل الخادم المعتمد. |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 | `--controls` | string\[\] | **مطلوب.** |
-| `--body` | json | جسم طلب JSON بصيغة `application/json`، كقيمة حرفية أو `@path` أو `-` للقراءة من stdin. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api servers security verify
 
@@ -368,11 +703,11 @@ homelab api servers security verify <server-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/servers/{serverId}/security/verify` |
 | يغيّر الحالة | نعم |
-| أداة MCP | لا توجد |
+| أداة MCP | لا شيء |
 
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `<server-id>` | string | **مطلوب.** معرّف تشغيل الخادم المعتمد. |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
 
 ## homelab api servers summary
 
@@ -393,6 +728,28 @@ homelab api servers summary [flags]
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
 | `--tenant` | string | — |
+
+## homelab api servers terminal-access set
+
+تشغيل طرفيتَي المتصفح لخادم واحد أو إيقافهما.
+
+مفتاح المالك لكلتا طرفيتَي المتصفح للخادم: صدفة الخادم عبر SSH المُدار وطرفية التطبيق. لا يُقيَّد الإيقاف أبدًا ويُنهي جلسات الطرفية الحية للخادم؛ ولا يحتاج التشغيل إلى إعادة مصادقة حديثة لأن كل جلسة تطلب واحدة. يجيب بحقائق وصول الخادم بعد التغيير. ومفتاح الخادم الخاص (`homelab guard terminal off`) منفصل ويُقرأ كـ `host_turned_off`. لا يجوز استدعاؤه إلا لمالك الخادم كشخص في جلسة متصفح ضمن مستأجر الخادم: عبر Gateway مستخدم أصيل مُتحقَّق منه بلا وكيل (ويشمل رمز تسجيل دخول الشخص نفسه الذي يوقّعه Gateway كالشخص)، وعلى Homelab ملف تعريف ارتباط جلسته. وتُرفَض الوكلاء والمستخدمون المفوَّضون والحسابات التجريبية وحسابات الآلات والخدمات ومفاتيح API واستدعاءات MCP والرموز الحاملة المقدَّمة مباشرة إلى Homelab بـ 403 `owner_session_required`. يسري التغيير بمجرد حفظه؛ وترد الكتابة الفاشلة بـ 503 `terminal_access_not_saved` ولا تغيّر شيئًا. وبعد الإيقاف، تُرفَض الجلسات الجديدة فورًا وتنتهي الجلسات الجارية خلال 30 ثانية على كل نسخة لمستوى التحكم. وما دامت طرفية Guard غير معروضة للمالك، لا يُقبَل سوى التشغيل، حتى يستعيد الخادم الذي تُرك متوقفًا عند سحب الطرفية طرفياته من مالكه؛ وأي شيء آخر يعيد 404.
+
+```bash
+homelab api servers terminal-access set <server-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/servers/{serverId}/terminal-access` |
+| يغيّر الحالة | نعم |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<server-id>` | string | **مطلوب.** معرّف وقت تشغيل الخادم القياسي. |
+| `--enabled` | boolean | **مطلوب.** |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api servers transitions
 

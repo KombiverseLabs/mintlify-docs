@@ -2,9 +2,9 @@
 title: "homelab api monthly-runtimes"
 description: "مرجع مولَّد لأوامر homelab api monthly-runtimes"
 sidebarTitle: "monthly-runtimes"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>مولَّد من إصدار Homelab v0.32.8 (المصدر `4c7d219a5d56`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
 
 ## homelab api monthly-runtimes cleanup-readback
 
@@ -25,6 +25,28 @@ homelab api monthly-runtimes cleanup-readback <lease-id> [flags]
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
 | `<lease-id>` | string | **مطلوب.** معرّف عقد إيجار وقت التشغيل الشهري. |
+
+## homelab api monthly-runtimes creation-pause
+
+قراءة ما إذا كان إنشاء الخوادم المُدارة الجديدة متوقفًا مؤقتًا.
+
+يعيد حماية الإنشاء للحساب المسجّل دخوله لمزوّد مُدار ومنطقة واحدة: ready، أو paused بعد إخفاقات مزوّد مؤهِّلة متكررة (مع عدد الإخفاقات وفئة الإخفاق الأخير ووقت استئناف الإنشاء)، أو held بينما عملية إنشاء واحدة لا تزال قيد التنفيذ أو التسوية. يُحجز الإنشاء فقط؛ وتبقى قراءة الخوادم القائمة وإيقافها وحذفها متاحة.
+
+```bash
+homelab api monthly-runtimes creation-pause [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/runtime/creation-pauses` |
+| يغيّر الحالة | لا |
+| أداة MCP | `get_managed_creation_pause` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--provider-id` | string | **مطلوب.** |
+| `--region` | string | التوضع المطلوب، وهو منطقة من `provider_regions` ضمن `locations` للعرض؛ يُحذف لاختيار الافتراضي. |
+| `--offering-id` | string | عرض وقت تشغيل مُدار اختياري يُفحَص مقابل السعة المتاحة الحية للمزوّد. |
 
 ## homelab api monthly-runtimes decommission
 
@@ -50,6 +72,49 @@ homelab api monthly-runtimes decommission <lease-id> [flags]
 | `--force` | boolean | الافتراضي `false`. |
 | `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
+## homelab api monthly-runtimes export
+
+طلب حزمة التصدير من المُدار إلى المستضاف ذاتيًا داخل نافذة التصدير.
+
+محصور بالمالك، وفقط ما دامت نافذة التصدير مفتوحة. يسجّل الطلب ويدوّن أول وقت له على تعليق الفوترة للخادم، ثم يعيد بيان الحزمة: مواصفة الحزمة (مقروءة عبر مسار تصدير الحزمة)، وقرص الخادم المتوقف المحتفَظ به لدى المزوّد، ولقطات النسخ الاحتياطي في مخزن الكائنات المُدار للحزمة، ويُحتفَظ بكل منها حتى export_window_ends_at. تُسلَّم بايتات الحزمة من تخزين الكائنات لا عبر هذه الواجهة أبدًا: تحمل الاستجابة صفحة محدودة واحدة من روابط GET الموقَّعة مسبقًا قصيرة الأجل (15 دقيقة) لنسخ الحزمة الاحتياطية، مُصدَرة برمز التخزين الخاص بكل حزمة. تنقّل بين الصفحات عبر continuation_token حتى تصبح backup_truncated بقيمة false. يحافظ تكرار الطلب على وقت الطلب الأول ويُصدر روابط جديدة.
+
+```bash
+homelab api monthly-runtimes export <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/export` |
+| يغيّر الحالة | نعم |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<lease-id>` | string | **مطلوب.** معرّف عقد إيجار وقت التشغيل الشهري. |
+| `--continuation-token` | string | مؤشر مبهم من backup_next_continuation_token للصفحة السابقة. |
+| `--max-keys` | integer | الروابط في كل صفحة؛ 0 أو الغياب يعني 100. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api monthly-runtimes export-window
+
+قراءة نافذة التصدير لوقت تشغيل مُدار معلَّق أو منتهٍ.
+
+محصور بالمالك. عندما ينتهي الاشتراك خلف خادم مُدار أو يُتنازَع على دفعه، يُوقَف الخادم في مكانه وتُفتح نافذة التصدير البالغة 30 يومًا وفق البند 17.2 (الحالة open، وclosed بعد export_window_ends_at). ويبلّغ الخادم الذي بلا مثل هذا التعليق عن الحالة none. لا يحتاج إلى استحقاق وقت التشغيل المُدار الذي فقده الحساب المعلَّق. لا يعيد بايتات الأرشيف أبدًا؛ وتسمّي المكوّنات مكان حفظ كل جزء من حزمة التصدير.
+
+```bash
+homelab api monthly-runtimes export-window <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monthly-runtimes/{lease_id}/export-window` |
+| يغيّر الحالة | لا |
+| أداة MCP | `get_monthly_runtime_export_window` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<lease-id>` | string | **مطلوب.** معرّف عقد إيجار وقت التشغيل الشهري. |
+
 ## homelab api monthly-runtimes get
 
 جلب حالة وقت التشغيل الشهري.
@@ -72,7 +137,7 @@ homelab api monthly-runtimes get <lease-id> [flags]
 
 عرض عروض وقت التشغيل الشهري.
 
-يُرجع عروض وقت التشغيل بالاشتراك العامة والمستقلة عن المزوّد.
+يعيد عروض الاشتراك مع الباقة التي يوفرها كل مزوّد والترتيب الافتراضي للمزوّدين. تتطلب Premium وLarge خطة All You Need. يقدّم كل مزوّد كل عرض. تسمّي `locations` كل موقع يمكن للحساب طلب خادم فيه، والافتراضي أولًا؛ الحجم وسعره متساويان في كل مكان. يحصل الحساب ذو إقامة البيانات في الاتحاد الأوروبي على المواقع داخل الاتحاد الأوروبي فقط. ويمكن معرفة ما إذا كان موقع يقبل خادمًا الآن عبر `GET /api/v1/runtime/creation-pauses` مع المزوّد ومنطقته هناك.
 
 ```bash
 homelab api monthly-runtimes offerings [flags]
@@ -175,7 +240,7 @@ homelab api monthly-runtimes resolve-custody <lease-id> [flags]
 
 تعطيل وصول SSH للمالك لهذا الجيل.
 
-يزيل كل مفتاح أذن به المالك من العقدة مع الإبقاء على مفتاح قناة التنفيذ الخاص بـ Kombify، ويسجّل المنحة المعطَّلة بحيث تُرفض مفاتيح المالك الجديدة حتى يُفعَّل SSH مجدداً.
+يزيل كل مفتاح أذن به المالك من العقدة مع الإبقاء على مفتاح قناة التنفيذ الخاص بـ kombify، ويسجّل المنحة المعطَّلة بحيث تُرفض مفاتيح المالك الجديدة حتى يُفعَّل SSH مجدداً.
 
 ```bash
 homelab api monthly-runtimes ssh disable <lease-id> [flags]

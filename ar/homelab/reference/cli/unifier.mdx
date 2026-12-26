@@ -2,9 +2,9 @@
 title: "homelab api unifier"
 description: "مرجع مولَّد لأوامر homelab api unifier"
 sidebarTitle: "unifier"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>مولَّد من إصدار Homelab v0.32.8 (المصدر `4c7d219a5d56`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
 
 ## homelab api unifier analyze
 
@@ -25,6 +25,118 @@ homelab api unifier analyze [flags]
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
 | `--body` | json | **مطلوب.** جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api unifier discard-creation-draft
+
+إنهاء مسودة المالك المسجّل دخوله لعملية إنشاء واحدة.
+
+يزيل مسودة المالك لعملية إنشاء واحدة، بعد إنشاء مقبول أو عندما يتركها المالك. تنجح إزالة مسودة غير موجودة.
+
+```bash
+homelab api unifier discard-creation-draft [flags]
+```
+
+<Warning>يتطلب تأكيدًا: تتجاهل هذه العملية إجابات المالك غير المكتملة لعملية الإنشاء هذه. مرِّر `--yes` أو أجب عن المطالبة؛ يتوقف التشغيل غير التفاعلي دون `--yes` قبل أي طلب برمز الخروج 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/creation/drafts/{key}` |
+| يغيّر الحالة | نعم |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--key` | string | **مطلوب.** عملية الإنشاء وهدفها، كما يسمّيها المعالج (stack-create، stack-install-&lt;server&gt;، add-use-case-&lt;stack&gt;، add-server-&lt;stack&gt;). |
+
+## homelab api unifier get-creation-draft
+
+قراءة الموضع الذي وصل إليه المالك المسجّل دخوله في عملية إنشاء واحدة.
+
+يعيد مسودة المالك لعملية إنشاء واحدة: الخطوة الحالية وأبعد خطوة والإجابات غير السرية، بحيث يمكن متابعة إنشاء بدأ في إطار ما (نافذة kombify Cloud المنبثقة أو لوحة أو خطوة واحدة) في إطار آخر أو على جهاز آخر. تختفي المسودة المنتهية الصلاحية؛ ودون مسودة يكون الجواب `draft: null`.
+
+```bash
+homelab api unifier get-creation-draft [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/creation/drafts/{key}` |
+| يغيّر الحالة | لا |
+| أداة MCP | `read_creation_draft` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--key` | string | **مطلوب.** عملية الإنشاء وهدفها، كما يسمّيها المعالج (stack-create، stack-install-&lt;server&gt;، add-use-case-&lt;stack&gt;، add-server-&lt;stack&gt;). |
+
+## homelab api unifier layout recommend
+
+حساب تخطيط أحمال عمل مُتحقَّق منه وتسجيله لتغيير مخطَّط له.
+
+يخطّط أين تعمل الأهداف المختارة لتغيير add-server أو add-use-case. يُخطَّط لتغيير add-server على عقد نشر StackKit المملوك؛ بينما يُخطَّط لتغيير add-use-case عبر كل خادم في homelab المالك ضمن المستأجر (جميع عمليات النشر المملوكة والخوادم المجردة المتصلة)، ويسمّي `target` مكان التنفيذ: `extend` لتوسيع نشر (النشر في `stack_id` أو غيره)، أو `found` لتأسيس نشر جديد على خادم مجرد (للمعلومات فقط). يتحقق من الخيار بفحص الجدوى المثبَّت في StackKits، وعندما يكون مجديًا يسجله كتوصية مفتوحة يمكن للمالك قبولها داخل تشغيل المعالج على النشر المستهدف أو رفضها أو تأجيلها. يُعاد الخيار غير المُتحقَّق منه بحالة `unverified` ودون معرّف. يحمل `pins` اختيارات المالك لـ "اختر خادمًا آخر" (من معرّف حالة الاستخدام إلى معرّف الخادم): يعيد المخطِّط الحل معها على النشر الذي يعلن الخوادم المختارة، وتُتحقَّق النتيجة مثل أي نتيجة أخرى. يثبّت تغيير add-server فقط على خوادم النشر الذي ينضم إليه الخادم؛ ويُرفَض أي خادم خارج عمليات نشر المالك في هذا المستأجر بـ `layout_pin_server_unavailable`. يسجّل المقترح دون تغيير أي بنية تحتية.
+
+```bash
+homelab api unifier layout recommend [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/recommendations` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `recommend_layout` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--compute-profile` | string | — |
+| `--flow` | string | **مطلوب.** أحد القيم: `add-server`، `add-use-case`. |
+| `--goals` | string\[\] | **مطلوب.** |
+| `--pins` | object | اختيار المالك للخادم لكل حالة استخدام، من معرّف حالة الاستخدام إلى معرّف الخادم. يجب أن ينتمي كل خادم مختار إلى نشر واحد للمالك في هذا المستأجر (ولـ add-server، النشر الذي ينضم إليه الخادم)، ويجب أن تكون كل حالة استخدام مثبَّتة جزءًا من `goals`. |
+| `--planned-node` | object | العقدة التي يجلبها تشغيل add-server عندما يكون حجمها معروفًا قبل تسجيلها. |
+| `--stack-id` | string | **مطلوب.** |
+| `--use-case-capabilities` | object | — |
+| `--use-case-settings` | object | — |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api unifier layout reject
+
+رفض توصية تخطيط واحدة.
+
+يوسم توصية تخطيط مفتوحة أو مؤجَّلة للمالك المصادَق عليه كمرفوضة حتى لا تُعرَض مجددًا، ويعيد عرضها المحدَّث. وتجيب التوصية في أي حالة أخرى بـ 409 `layout_recommendation_changed`.
+
+```bash
+homelab api unifier layout reject <recommendation-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/recommendations/{id}/reject` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `reject_layout_recommendation` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<recommendation-id>` | string | **مطلوب.** معرّف توصية التخطيط. |
+
+## homelab api unifier layout snooze
+
+تأجيل توصية تخطيط واحدة إلى وقت لاحق.
+
+يُخفي توصية تخطيط مفتوحة أو مؤجَّلة للمالك المصادَق عليه حتى `until`، الذي يجب أن يكون في المستقبل وضمن 90 يومًا، ويعيد عرضها المحدَّث. وتجيب التوصية في أي حالة أخرى بـ 409 `layout_recommendation_changed`.
+
+```bash
+homelab api unifier layout snooze <recommendation-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/recommendations/{id}/snooze` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `snooze_layout_recommendation` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<recommendation-id>` | string | **مطلوب.** معرّف توصية التخطيط. |
+| `--until` | string | **مطلوب.** نهاية الغفوة، بحد أقصى 90 يومًا قادمًا. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api unifier pipeline preview
 
@@ -83,6 +195,68 @@ homelab api unifier pipeline validate [flags]
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
 | `--body` | json | **مطلوب.** جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api unifier put-creation-draft
+
+الاحتفاظ بالموضع الذي وصل إليه المالك المسجّل دخوله في عملية إنشاء واحدة.
+
+يستبدل مسودة المالك لعملية إنشاء واحدة ويجدّد انتهاء صلاحيتها (بعد سبعة أيام من آخر كتابة). اقرأ المسودة الحالية أولًا عند استئناف إعداد قيد التقدم. يسجل الحفظ التقدم فقط ولا يبدأ نشرًا. يُفكّ ترميز الجسم بصرامة. وتُرفَض الإجابات التي تحمل كلمة مرور أو عبارة مرور أو رمزًا أو مفتاحًا أو أي سر آخر في حقل مُسمّى له بالخطأ `creation_draft_secret_field` دون حفظها أو تجريدها أبدًا؛ ويسمّي الرد اسم الحقل لا قيمته أبدًا. وتُزال مسودات المالك المنتهية الصلاحية مع الكتابة.
+
+```bash
+homelab api unifier put-creation-draft [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/creation/drafts/{key}` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `put_creation_draft` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--key` | string | **مطلوب.** عملية الإنشاء وهدفها، كما يسمّيها المعالج (stack-create، stack-install-&lt;server&gt;، add-use-case-&lt;stack&gt;، add-server-&lt;stack&gt;). |
+| `--answers` | object | **مطلوب.** إجابات المعالج دون أسرار، بحد أقصى 48 KiB. |
+| `--furthest` | string | **مطلوب.** أحد القيم: `goals`، `server`، `access`، `users`، `login`. |
+| `--process` | string | **مطلوب.** أحد القيم: `stack`، `place-on-server`، `add-server`، `add-server-found`، `join-on-server`، `add-use-case`، `homelab-settings`. |
+| `--step` | string | **مطلوب.** أحد القيم: `goals`، `server`، `access`، `users`، `login`. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api unifier recommendations
+
+ترتيب StackKits لأهداف اختيار المعالج وخدماته.
+
+يحسب توصيات StackKit مرتّبة من الأهداف المختارة ومسار النشر وسطحه وجرد العمال والإفصاح الذاتي للمالك المصادَق عليه. آمن ومتكرر الأثر نفسه: لا يُحفَظ شيء. وتبقى الحالة غير الجاهزة (`incomplete` أو `stale` أو `degraded`) إجابة مفيدة تسمّي الأدلة المطلوب تقديمها.
+
+```bash
+homelab api unifier recommendations [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/recommendations` |
+| يغيّر الحالة | لا |
+| أداة MCP | `recommend_stackkits` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--available-goals` | string\[\] | حالات الاستخدام التي يقدّمها الكتالوج المنشور. |
+| `--compute-profile` | string | — |
+| `--concurrent-workloads` | integer | الافتراضي `2`. |
+| `--deployment-lane` | string | **مطلوب.** أحد القيم: `saas`، `self-hosted`. |
+| `--goals` | string\[\] | — |
+| `--kit-slug` | string | سياق ذاكرة استشاري للحزمة/اللب. |
+| `--provider-id` | string | — |
+| `--runtime-offering-id` | string | عرض المزوّد المخطَّط الصريح؛ يحدّد مع provider_id باقته الفعلية. |
+| `--selection-intent` | string | يسأل all أيًا من available_goals ينبغي لقالب full-homelab تحديدها مسبقًا. أحد القيم: `all`. |
+| `--server-capacity` | object | سعة تخطيط استشارية، وليست أبدًا حقائق نشر مصادَقًا عليها. |
+| `--server-fit` | object | الخادم المستهدف أو العرض المُدار لتقييم ملاءمة الحزمة كاملة. |
+| `--services` | string\[\] | — |
+| `--smart-home-context` | object | — |
+| `--smart-home-settings` | object | قرارات إعدادات المنزل الذكي حسب المعرّف. |
+| `--surface` | string | **مطلوب.** أحد القيم: `easy`، `techie`. |
+| `--use-case-capabilities` | object | — |
+| `--use-case-settings` | object | — |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api unifier unify
 

@@ -2,9 +2,9 @@
 title: "homelab api workers"
 description: "homelab api workers कमांड के लिए जनरेट किया गया संदर्भ"
 sidebarTitle: "workers"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Homelab v0.64.2 रिलीज़ (सोर्स `a3ef7bf012d4`) से जनरेट किया गया। इंस्टॉल किए गए वर्ज़न के लिए `homelab api <command> --help` ही प्रामाणिक है।</Note>
 
 ## homelab api workers approve
 
@@ -159,7 +159,7 @@ homelab api workers outcomes resolve <id> <command-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/workers/{id}/outcomes/{command_id}/resolve` |
 | स्टेट बदलता है | हाँ |
-| MCP टूल | कोई नहीं |
+| MCP टूल | `resolve_guard_unresolved_outcome` |
 
 | आर्ग्युमेंट | प्रकार | विवरण |
 | --- | --- | --- |
@@ -169,3 +169,110 @@ homelab api workers outcomes resolve <id> <command-id> [flags]
 | `--expected-revision` | integer | **आवश्यक।** |
 | `--note` | string | **आवश्यक।** |
 | `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api workers security-updates set
+
+सर्वर का सुरक्षा-अपडेट अधिकार सेट करें।
+
+वर्कर के ओनर के लिए सर्वर का ओवरराइड टियर सहेजता है और ऑडिट लॉग में उसके अभिनेता के साथ परिवर्तन रिकॉर्ड करता है; `inherit` ओवरराइड हटा देता है ताकि सर्वर टेनेंट डिफ़ॉल्ट का अनुसरण करे। प्रतिवर्ती। टियर सहेजने से सर्वर पर कोई क्रिया शुरू नहीं होती।
+
+```bash
+homelab api workers security-updates set <id> <tier> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/workers/{id}/security-update-policy` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `set_server_security_update_policy` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<id>` | string | **आवश्यक।** संसाधन ID। |
+| `<tier>` | string | **आवश्यक।** `off`, `advisory_only`, `automatic_checked_fixes`, `inherit` में से एक। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api workers security-updates show
+
+सर्वर का सुरक्षा-अपडेट अधिकार पढ़ें।
+
+वर्कर के ओनर के लिए: टेनेंट डिफ़ॉल्ट, सर्वर का ओवरराइड, प्रभावी टियर और इस सर्वर के लिए रिमोट-एक्शन गार्ड का निर्णय (ताज़ा साक्ष्य के बिना सर्वर `unknown` होता है और `node_unknown` के साथ अस्वीकार किया जाता है)। टियर: `off` (डिफ़ॉल्ट; अनुपस्थित या अपठनीय नीति का भी यही अर्थ है: kombify ग्राहक की ओर से कोई सुरक्षा-अपडेट क्रिया नहीं करता), `advisory_only` (जाँचा गया सुधार एक क्लिक में प्रस्तावित होता है) और `automatic_checked_fixes` (रखरखाव विंडो में जाँचे गए सुधार, §4.5 Automatic)। `opt_out_cvss7` और `break_glass` मॉडल किए गए हैं लेकिन प्रस्तावित नहीं किए जाते और सहेजे नहीं जा सकते। नीति स्टेज्ड है: टियर सहेजने से कुछ शुरू नहीं होता, और जब तक शर्तों के पाठ की कानूनी स्वीकृति दर्ज न हो (`remote_action`), रिमोट-एक्शन गार्ड हर टियर को अस्वीकार करता है। हर टियर में सलाह दिखाई और सूचित की जाती है।
+
+```bash
+homelab api workers security-updates show <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/security-update-policy` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | `get_server_security_update_policy` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<id>` | string | **आवश्यक।** संसाधन ID। |
+
+## homelab api workers tenant-handoff confirm
+
+सेवानिवृत्त सर्वर के कमांड साक्ष्य के हैंडऑफ़ की पुष्टि करें।
+
+ओनर, अलग किए गए या सेवानिवृत्त सर्वर के संरक्षक के रूप में, पुष्टि करता है कि उसका Guard अभी भी जो कमांड साक्ष्य रखता है (जर्नल प्रविष्टियाँ, परिणाम और पहचान स्थिति) वह `export` (ऐसा आर्काइव जिसे ऑपरेटर सर्वर से बाहर ले जाता है) या `quarantine` (Guard स्थिति के बाहर केवल-root निर्देशिका) द्वारा सर्वर छोड़ सकता है। प्रतिक्रिया एक-बार का `confirmation` ठीक एक बार दिखाती है और 72 घंटे के लिए वैध होती है। यह उस होस्ट कुंजी से बंधी होती है जिसका उपयोग वर्कर ने किया था। ऑपरेटर इसे `homelab agent handoff `--server` --confirmation-file` को देता है, जो कंट्रोल प्लेन से इस सर्वर की कुंजी के लिए इसे सत्यापित करवाता है, फिर साक्ष्य को स्थानांतरित और सुरक्षित रूप से हटा देता है तथा रसीद दर्ज करता है। ऐसे सर्वर को पेयर करना जिसकी होस्ट कुंजी ने किसी अन्य टेनेंट की सेवा की, या जो किसी अन्य टेनेंट का साक्ष्य घोषित करता है, तब तक अस्वीकार किया जाता है (409 `tenant_handoff_required`) जब तक उस टेनेंट की रसीद उपभोग न हो जाए। रसीद समाप्ति से पहले, पुष्ट कुंजी सिद्ध करने वाली पेयरिंग द्वारा एक बार उपभोग होती है; केवल वही पेयरिंग इसे 15 मिनट के भीतर दोहरा सकती है (अन्यथा 409 `tenant_handoff_invalid`)। इसके लिए ओनर और ताज़ा मल्टी-फ़ैक्टर साइन-इन (अधिकतम 300 सेकंड पुराना) आवश्यक है। जब तक वर्कर रद्द या अस्वीकृत न हो 409 `tenant_handoff_worker_active`, ऐसे वर्कर के लिए जिसने कभी होस्ट कुंजी बाइंड नहीं की 409 `tenant_handoff_unbindable`। किसी अन्य टेनेंट या ओनर का वर्कर 404 होता है।
+
+```bash
+homelab api workers tenant-handoff confirm <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/tenant-handoff` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | कोई नहीं |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<id>` | string | **आवश्यक।** संसाधन ID। |
+| `--disposition` | string | **आवश्यक।** `export`, `quarantine` में से एक। |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api workers updates set
+
+सर्वर की अपडेट सेटिंग सेट करें।
+
+वर्कर के ओनर के लिए सर्वर की अपडेट सेटिंग (`ask`, `automatic` या `with_stackkits_releases`) सहेजता है और ऑडिट लॉग में उसके अभिनेता के साथ परिवर्तन रिकॉर्ड करता है। गैर-null `application_window` केवल `automatic` के साथ स्वीकार किया जाता है। अनुरोध सेटिंग को प्रतिस्थापित करता है; विंडो छोड़ने या null देने से वह साफ़ हो जाती है। StackKits रिलीज़ अपना मौजूदा व्यवहार बनाए रखते हैं। प्रतिवर्ती।
+
+```bash
+homelab api workers updates set <id> <behavior> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/workers/{id}/stackkits-update/behavior` |
+| स्टेट बदलता है | हाँ |
+| MCP टूल | `set_server_update_setting` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<id>` | string | **आवश्यक।** संसाधन ID। |
+| `<behavior>` | string | **आवश्यक।** `ask`, `automatic`, `with_stackkits_releases` में से एक। |
+| `--application-window` | string | — |
+| `--body` | json | JSON रिक्वेस्ट बॉडी (`application/json`) लिटरल के रूप में, `@path` के रूप में, या stdin के लिए `-`। |
+
+## homelab api workers updates show
+
+सर्वर की अपडेट सेटिंग और लंबित StackKits रिलीज़ पढ़ें।
+
+वर्कर के ओनर के लिए। `behavior` अपने StackKits रिलीज़ और इसके द्वारा प्रबंधित एप्लिकेशन के लिए सर्वर की एक अपडेट सेटिंग है (D-2026-11-12-06): `ask` (डिफ़ॉल्ट; जाँचे गए एप्लिकेशन वर्ज़न एक क्लिक में प्रस्तावित होते हैं), `automatic` (StackKits रिलीज़ बिना क्लिक के शुरू होते हैं; जाँचे गए एप्लिकेशन वर्ज़न उस क्रिया के उपलब्ध होने पर रखरखाव विंडो में लागू होते हैं) या `with_stackkits_releases` (एप्लिकेशन केवल StackKits रिलीज़ के साथ बदलते हैं)। सुरक्षा सुधार हर सेटिंग में प्रस्तावित किए जाते हैं। प्रति-एप्लिकेशन तथ्य सेवा के `version` पर होते हैं। कॉन्फ़िगर की गई एप्लिकेशन विंडो जाँचे गए व्यक्तिगत एप्लिकेशन अपडेट पर लागू होती है। नोड योग्यता पूरी होने तक स्वचालित एप्लिकेशन निष्पादन निष्क्रिय रहता है।
+
+```bash
+homelab api workers updates show <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/stackkits-update` |
+| स्टेट बदलता है | नहीं |
+| MCP टूल | `get_server_update_setting` |
+
+| आर्ग्युमेंट | प्रकार | विवरण |
+| --- | --- | --- |
+| `<id>` | string | **आवश्यक।** संसाधन ID। |

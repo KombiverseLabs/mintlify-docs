@@ -2,15 +2,15 @@
 title: "homelab api homelab"
 description: "مرجع مولَّد لأوامر homelab api homelab"
 sidebarTitle: "homelab"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>مولَّد من إصدار Homelab v0.32.8 (المصدر `4c7d219a5d56`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
 
 ## homelab api homelab get
 
 جلب المختبر المنزلي للمستدعي وعمليات نشر StackKit التابعة له.
 
-يحدد مظلة Homelab القياسية للمالك المصادَق عليه مع عمليات نشر StackKit التابعة لها. تكون `homelab` قيمة null عندما يحتوي ملء البيانات السابقة (backfill) على عمليات نشر دون صف Homelab بعد؛ وإذا غاب الاثنان فإن المسار يُرجع 404.
+يحلّ مظلة Homelab القياسية للمالك المصادَق عليه مع عمليات نشر StackKit التابعة لها. تكون `homelab` بقيمة null بينما يحتوي الملء الخلفي على عمليات نشر دون صف Homelab بعد؛ ومع غيابهما معًا يكون المسار 404. وتسمّي `homelab.identity_authority` سلطة الهوية (الخادم الذي يشغّل Pocket ID) وأصل الهوية.
 
 ```bash
 homelab api homelab get [flags]
@@ -21,6 +21,30 @@ homelab api homelab get [flags]
 | HTTP | `GET /api/v1/homelab` |
 | يغيّر الحالة | لا |
 | أداة MCP | `get_homelab` |
+
+## homelab api homelab identity-join
+
+ضم نشر حزمة واحد من homelab إلى Authority الهوية الخاصة بـ homelab.
+
+يضم خادم نشر الحزمة هذا إلى الخادم الذي يشغّل Pocket ID الخاص بـ homelab (مؤشر سلطة homelab، وليس اختيار عميل أبدًا). تشغّل المهمة StackKits CLI المثبَّت على كل خادم: طلب الانضمام المثبَّت على `authority_root` (بصمة الجذر التي يقرؤها المالك في وحدة تحكم Authority أو Hub)، وموافقة المالك بمفتاح المرور في Hub الخاص بـ Authority (تنتظر المهمة حتى خمس دقائق)، وتثبيت حزمة الثقة الموقَّعة من Authority، وتسجيل عميل تسجيل دخول الخادم المنضم في Authority (موافقة ثانية بمفتاح المرور) مع تسليم سره عبر kombify Vault الخاص بـ homelab فقط، ومنطقة DNS لـ homelab على كل خادم. ينضم الخادم بعد StackKit init الخاص به وقبل أول apply له؛ ويكون نطاقه الخاص دائمًا ضمن أسماء المضيفين. ينقل Homelab الوثائق ولا يوقّع أيًا منها. يتطلب Idempotency-Key واحدًا بالضبط؛ وتعيد الإعادة المهمة نفسها ولا تطلب الموافقة مجددًا. وعلى نشر الحزمة الخاص بـ Modern Homelab (الـ Authority مع رابط نشط)، تؤكد المهمة خادمه في Cloud بدلًا من ذلك: طلب انضمام عضو Cloud، وموافقة الشخص بمفتاح المرور في Hub الخادم المنزلي بالرمز الذي يعرضه ترويسة homelab، والتثبيت على Cloud والتحقق منه؛ ولا يُمرَّر `authority_root` ولا `hostnames`.
+
+```bash
+homelab api homelab identity-join <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/homelab/kit-deployments/{id}/identity-join` |
+| يغيّر الحالة | نعم |
+| أداة MCP | `start_homelab_identity_join` |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `<stack-id>` | string | **مطلوب.** معرّف الـ stack. |
+| `--authority-root` | string | بصمة SHA-256 لجذر Authority كما تعرضها Authority؛ لن تُثبَّت سوى حزمة ثقة تندرج تحته. مطلوبة إلا لخادم Cloud في Modern Homelab. |
+| `--hostnames` | string\[\] | أسماء إضافية يخدمها الخادم داخل نطاق homelab؛ يُضاف نطاقه الخاص دائمًا. |
+| `--owner-approved` | boolean | **مطلوب.** إحدى القيم: `true`. |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api homelab rename
 
