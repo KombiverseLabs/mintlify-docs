@@ -2,15 +2,38 @@
 title: "homelab api services"
 description: "homelab api services 命令的生成参考"
 sidebarTitle: "services"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+
+## homelab api services enrich-catalog-entry
+
+读取尚未成为服务的应用的目录提案。
+
+与 `getServiceEnrichment` 相同的提案，适用于在尚不存在任何服务时的自由文本查询、镜像引用或容器名称（例如审查容器以进行 Stack it 时）。三个字段至少需要一个。它不会更改任何内容，也不需要幂等键。
+
+```bash
+homelab api services enrich-catalog-entry [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/catalog/enrich` |
+| 更改状态 | 是 |
+| MCP 工具 | 无 |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--container-name` | string | — |
+| `--image` | string | 容器镜像引用。 |
+| `--query` | string | 自由文本应用名称。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api services execute-application-adoption
 
 在所有者明确批准后执行经审查的精确源计划。
 
-重新验证保留的摘要、源身份、修订和发布版本。只有经身份验证的固定版本 CLI 保管回执才能确立归属。账户、配置和持久数据均保留；不会创建新的运行时。不支持迁移到另一个节点或通用接管。
+重新验证保留的摘要、源身份、修订版本和发布版本。只有经过认证的已固定 CLI 托管回执才能建立成员资格。账户、配置和持久数据都会保留；adopt_in_place 不会创建新的运行时。模式 stack_it 会执行已审查的自有应用计划摘要。不支持移动到其他 Node。
 
 ```bash
 homelab api services execute-application-adoption [flags]
@@ -26,11 +49,45 @@ homelab api services execute-application-adoption [flags]
 | --- | --- | --- |
 | `--service-id` | string | **必填。** 规范服务运行时 ID。 |
 | `--plan-id` | string | **必填。** |
+| `--adopt-compose-project` | boolean | 仅 Stack it 计划：纳管容器所属的整个 Compose 项目，而不是单个容器。默认 `false`。 |
+| `--cpus` | number | 仅 Stack it 计划：重建应用的 CPU 限制（核心数）。省略时保留提议的限制。 |
 | `--expected-inventory-revision` | integer | **必填。** |
-| `--mode` | string | 可选值：`adopt_in_place`. |
+| `--http-port` | integer | 仅 Stack it 计划：Web UI 监听的容器端口。省略时保留检测到的端口。 |
+| `--http-service` | string | 仅 Stack it 计划，配合 adopt_compose_project true：提供 Web UI 的 Compose 服务。 |
+| `--memory-mib` | integer | 仅 Stack it 计划：重建应用的内存限制（MiB）。省略时保留提议的限制。 |
+| `--mode` | string | `adopt_in_place`、`stack_it`、`restore_original`、`release_original` 之一。 |
+| `--monitoring-integration` | boolean | 仅 Stack it 计划：选择与用户活动监控栈的原生集成。默认 `false`。 |
+| `--no-outbound` | boolean | 仅 Stack it 计划：阻止重建应用的出站网络访问。默认 `false`。 |
+| `--own-application-name` | string | 仅 Stack it 计划（模式 stack_it）：容器变成的自有应用名称。小写字母、数字和单个连字符，以字母开头且不以 kombify 或 stackkit 开头。省略时保留从容器派生的名称。 |
 | `--owner-approved` | boolean | 默认值 `false`. |
 | `--plan-digest` | string | — |
-| `--body` | json | JSON 请求体（`application/json`），可以是字面值、`@path`，或使用 `-` 从 stdin 读取。 |
+| `--security-observability` | boolean | 仅 Stack it 计划：选择此堆叠应用的 Guard 更新与 CVE 可观测性和漏洞通知。默认 `false`。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api services execute-own-application-operation
+
+批准一项已审查的自有应用变更。
+
+执行已完成的干跑所审查的确切步骤，最晚在完成后 15 分钟内，且每次审查仅执行一次（start、stop、restart、rollback、tag update、checkpoint rollback 或 checkpoint discard），并附带其审查摘要。Homelab 为此应用、操作、动作和审查摘要签发 own-application.lifecycle 能力（最多 15 分钟）；节点会拒绝任何其他能力。标签更新会重新解析标签、对数据创建检查点、进行验证，并在失败时回滚镜像和数据。需要 Owner 批准。
+
+```bash
+homelab api services execute-own-application-operation [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/own-application/operations/{jobId}/execute` |
+| 更改状态 | 是 |
+| MCP 工具 | `execute_own_application_operation` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--service-id` | string | **必填。** 规范服务运行时 ID。 |
+| `--job-id` | string | **必填。** |
+| `--expected-inventory-revision` | integer | **必填。** |
+| `--owner-approved` | boolean | **必填。** |
+| `--review-digest` | string | **必填。** |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api services get
 
@@ -49,6 +106,47 @@ homelab api services get <service-id> [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `<service-id>` | string | **必填。** 规范的服务运行时 ID。 |
+
+## homelab api services get-own-application-operation
+
+读取一项自有应用操作及其节点应答。
+
+返回任务状态和投影后的节点应答：结果和原因代码、审查摘要、标签更新的先前和目标镜像（target_check 始终为 not_checked_by_kombify）、带保留大小的数据检查点，以及针对日志的脱敏尾部。
+
+```bash
+homelab api services get-own-application-operation [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/own-application/operations/{jobId}` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_own_application_operation` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--service-id` | string | **必填。** 规范服务运行时 ID。 |
+| `--job-id` | string | **必填。** |
+
+## homelab api services get-service-enrichment
+
+读取一个服务的目录提案（显示名称、厂商、链接、徽标）。
+
+解析 kombify 为调用方自有栈中某个服务提议的应用元数据：当镜像、容器名称或标签匹配某个目录条目时返回该条目，否则返回一个可由连接模式 Web 查询补全的后备提案（主页和文档链接）。查询为只读且有缓存；绝不会更改服务。其他所有者的服务读取为未找到。
+
+```bash
+homelab api services get-service-enrichment [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/enrichment` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_service_enrichment` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--service-id` | string | **必填。** 规范服务运行时 ID。 |
 
 ## homelab api services list
 
@@ -69,9 +167,32 @@ homelab api services list [flags]
 | `--stack-id` | string | — |
 | `--server-id` | string | — |
 
+## homelab api services list-service-automatic-update-holds
+
+读取所拥有服务上尚未完成的自动更新尝试。
+
+返回最多 20 次尝试，不确定结果在前，组内按创建时间从新到旧排列。不确定结果需要协调。
+
+```bash
+homelab api services list-service-automatic-update-holds [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/automatic-update-holds` |
+| 更改状态 | 否 |
+| MCP 工具 | `list_service_automatic_update_holds` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--service-id` | string | **必填。** 规范服务运行时 ID。 |
+| `--expected-server-id` | string | 如果此服务已移动到另一服务器，则拒绝请求。 |
+
 ## homelab api services logs
 
 读取最新一页有界、已脱敏的 StackKits 服务日志。
+
+返回 `request_service_logs` 为此服务和游标收集的最新页面：节点仍在收集时为 `queued` 或 `running`，已完成时为 `completed` 并带脱敏条目和 `next_cursor`，尚未请求任何页面时为 `empty`。读取绝不会联系节点。
 
 ```bash
 homelab api services logs <service-id> [flags]
@@ -81,7 +202,7 @@ homelab api services logs <service-id> [flags]
 | --- | --- |
 | HTTP | `GET /api/v1/registry/services/{serviceId}/logs` |
 | 更改状态 | 否 |
-| MCP 工具 | `get_managed_service_logs` |
+| MCP 工具 | `get_service_logs` |
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
@@ -111,9 +232,9 @@ homelab api services metrics [flags]
 
 ## homelab api services prepare-application-adoption
 
-评估一个精确指定的现有 Home Assistant Container，以便原地接管。
+为确切的一个未纳管容器规划 Stack it，或原地评估 Home Assistant。
 
-将与源绑定的评估保存在现有持久任务存储中。需要已连接的 Guard 和具备相应能力的精确已发布 CLI 版本。此只读评估操作不会确立 Stacked 归属。
+模式 stack_it 计划将任何未纳管的单容器重建为自有应用（作为新容器重新创建；原容器停止并保留）。模式 adopt_in_place 原地评估 Home Assistant Container。将绑定源的评估保留在现有持久化任务存储中。需要已连接的 Guard 和确切具备能力的已发布 CLI 版本。此只读操作不会建立 Stacked 成员资格。
 
 ```bash
 homelab api services prepare-application-adoption [flags]
@@ -128,11 +249,20 @@ homelab api services prepare-application-adoption [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `--service-id` | string | **必填。** 规范服务运行时 ID。 |
+| `--adopt-compose-project` | boolean | 仅 Stack it 计划：纳管容器所属的整个 Compose 项目，而不是单个容器。默认 `false`。 |
+| `--cpus` | number | 仅 Stack it 计划：重建应用的 CPU 限制（核心数）。省略时保留提议的限制。 |
 | `--expected-inventory-revision` | integer | **必填。** |
-| `--mode` | string | 可选值：`adopt_in_place`. |
+| `--http-port` | integer | 仅 Stack it 计划：Web UI 监听的容器端口。省略时保留检测到的端口。 |
+| `--http-service` | string | 仅 Stack it 计划，配合 adopt_compose_project true：提供 Web UI 的 Compose 服务。 |
+| `--memory-mib` | integer | 仅 Stack it 计划：重建应用的内存限制（MiB）。省略时保留提议的限制。 |
+| `--mode` | string | `adopt_in_place`、`stack_it`、`restore_original`、`release_original` 之一。 |
+| `--monitoring-integration` | boolean | 仅 Stack it 计划：选择与用户活动监控栈的原生集成。默认 `false`。 |
+| `--no-outbound` | boolean | 仅 Stack it 计划：阻止重建应用的出站网络访问。默认 `false`。 |
+| `--own-application-name` | string | 仅 Stack it 计划（模式 stack_it）：容器变成的自有应用名称。小写字母、数字和单个连字符，以字母开头且不以 kombify 或 stackkit 开头。省略时保留从容器派生的名称。 |
 | `--owner-approved` | boolean | 默认值 `false`. |
 | `--plan-digest` | string | — |
-| `--body` | json | JSON 请求体（`application/json`），可以是字面值、`@path`，或使用 `-` 从 stdin 读取。 |
+| `--security-observability` | boolean | 仅 Stack it 计划：选择此堆叠应用的 Guard 更新与 CVE 可观测性和漏洞通知。默认 `false`。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api services read-application-adoption-plan
 
@@ -155,9 +285,9 @@ homelab api services read-application-adoption-plan [flags]
 
 ## homelab api services read-application-connector
 
-读取节点拥有的连接器状态和当前已发布传输的执行准入。
+读取一个服务的本地连接器审查。
 
-返回不含秘密的投影。支持目录不可用时，仍为不可派发的 SourcePreview；支持版本上的证据过期时，需要当前的只读验证。可派发性还要求当前规范的主机密钥、节点和租约权限。
+需要所有者操作此服务器的权限。返回无密钥的本地连接器状态，以及针对该服务的至多一项具体已审查变更。连接器状态记录本地保留的凭据，而 dispatchable 记录当前可用性。活动连接器在其验证过期、密钥已过期、本地交付未确认或其绑定不再匹配时不可调度。withdrawal_required 记录标识该服务上先前的一次安装。在先前的链接被退役之前，只能提供 revoke。可选的 mcp_setup 值单独于凭据状态和可调度性报告所请求的 MCP 设置结果。source_preview 为 true 表示不提供新的已审查变更，change 为 null。非 null 的 change 会将一个操作绑定到其 expected_inventory_revision 和 review_digest，并且只能完全按返回原样提交。
 
 ```bash
 homelab api services read-application-connector [flags]
@@ -167,7 +297,7 @@ homelab api services read-application-connector [flags]
 | --- | --- |
 | HTTP | `GET /api/v1/services/{serviceId}/connector` |
 | 更改状态 | 否 |
-| MCP 工具 | `read_application_connector` |
+| MCP 工具 | 无 |
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
@@ -190,17 +320,108 @@ homelab api services release-application-lifecycle [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `--service-id` | string | **必填。** 规范服务运行时 ID。 |
+| `--adopt-compose-project` | boolean | 仅 Stack it 计划：纳管容器所属的整个 Compose 项目，而不是单个容器。默认 `false`。 |
+| `--cpus` | number | 仅 Stack it 计划：重建应用的 CPU 限制（核心数）。省略时保留提议的限制。 |
 | `--expected-inventory-revision` | integer | **必填。** |
-| `--mode` | string | 可选值：`adopt_in_place`. |
+| `--http-port` | integer | 仅 Stack it 计划：Web UI 监听的容器端口。省略时保留检测到的端口。 |
+| `--http-service` | string | 仅 Stack it 计划，配合 adopt_compose_project true：提供 Web UI 的 Compose 服务。 |
+| `--memory-mib` | integer | 仅 Stack it 计划：重建应用的内存限制（MiB）。省略时保留提议的限制。 |
+| `--mode` | string | `adopt_in_place`、`stack_it`、`restore_original`、`release_original` 之一。 |
+| `--monitoring-integration` | boolean | 仅 Stack it 计划：选择与用户活动监控栈的原生集成。默认 `false`。 |
+| `--no-outbound` | boolean | 仅 Stack it 计划：阻止重建应用的出站网络访问。默认 `false`。 |
+| `--own-application-name` | string | 仅 Stack it 计划（模式 stack_it）：容器变成的自有应用名称。小写字母、数字和单个连字符，以字母开头且不以 kombify 或 stackkit 开头。省略时保留从容器派生的名称。 |
 | `--owner-approved` | boolean | 默认值 `false`. |
 | `--plan-digest` | string | — |
-| `--body` | json | JSON 请求体（`application/json`），可以是字面值、`@path`，或使用 `-` 从 stdin 读取。 |
+| `--security-observability` | boolean | 仅 Stack it 计划：选择此堆叠应用的 Guard 更新与 CVE 可观测性和漏洞通知。默认 `false`。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api services release-service-automatic-update-hold
+
+释放一个失败的自动更新保留，而不启动更新。
+
+原所有者仍必须拥有该服务及其服务器。对同一次尝试和摘要，决定是幂等的。它会影响该应用在整个租户中的资格。未知结果需要协调。其他保留、全局停止和策略仍然有效。
+
+```bash
+homelab api services release-service-automatic-update-hold [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/automatic-update-holds/release` |
+| 更改状态 | 是 |
+| MCP 工具 | 无 |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--service-id` | string | **必填。** 规范服务运行时 ID。 |
+| `--expected-server-id` | string | 如果此服务已移动到另一服务器，则拒绝请求。 |
+| `--claim-id` | string | **必填。** |
+| `--digest` | string | **必填。** |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api services request-logs
+
+请求一页新鲜、有限且脱敏的 StackKits 服务日志。
+
+向服务的代理请求其最新日志行，并绑定到该服务所在服务器的新清单修订版本。节点会将一个限定大小的页面收集到持久化读取任务中；使用同一路径的 `GET`（`get_service_logs`）读取该页面，或用 `get_job` 跟进 `job_id`。它不会更改任何内容，并且在冻结服务上保持开放。该服务必须在 `allowed_actions` 中声明 `logs`。相同 Idempotency-Key 下的完全重放会汇聚到同一任务，同一键下的不同正文返回 409；原始 Idempotency-Key 绝不会被持久化。
+
+```bash
+homelab api services request-logs <service-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/{serviceId}/logs` |
+| 更改状态 | 否 |
+| MCP 工具 | `request_service_logs` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<service-id>` | string | **必填。** 规范的服务运行时 ID。 |
+| `--cursor` | string | 上一页的 StackKits 不透明游标。 |
+| `--expected-inventory-revision` | integer | **必填。** |
+| `--limit` | integer | 默认 100。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api services resolve-stacked-original
+
+恢复或移除 Stack it 保留的原容器。
+
+模式 restore_original（在 7 天保留期内）会移除重建的自有应用并保留其卷，然后再次启动原应用。模式 release_original 会移除已停止的原应用；其数据保留。两者都需要 Owner 批准。
+
+```bash
+homelab api services resolve-stacked-original [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/stack-it/original` |
+| 更改状态 | 是 |
+| MCP 工具 | `resolve_stacked_original` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--service-id` | string | **必填。** 规范服务运行时 ID。 |
+| `--adopt-compose-project` | boolean | 仅 Stack it 计划：纳管容器所属的整个 Compose 项目，而不是单个容器。默认 `false`。 |
+| `--cpus` | number | 仅 Stack it 计划：重建应用的 CPU 限制（核心数）。省略时保留提议的限制。 |
+| `--expected-inventory-revision` | integer | **必填。** |
+| `--http-port` | integer | 仅 Stack it 计划：Web UI 监听的容器端口。省略时保留检测到的端口。 |
+| `--http-service` | string | 仅 Stack it 计划，配合 adopt_compose_project true：提供 Web UI 的 Compose 服务。 |
+| `--memory-mib` | integer | 仅 Stack it 计划：重建应用的内存限制（MiB）。省略时保留提议的限制。 |
+| `--mode` | string | `adopt_in_place`、`stack_it`、`restore_original`、`release_original` 之一。 |
+| `--monitoring-integration` | boolean | 仅 Stack it 计划：选择与用户活动监控栈的原生集成。默认 `false`。 |
+| `--no-outbound` | boolean | 仅 Stack it 计划：阻止重建应用的出站网络访问。默认 `false`。 |
+| `--own-application-name` | string | 仅 Stack it 计划（模式 stack_it）：容器变成的自有应用名称。小写字母、数字和单个连字符，以字母开头且不以 kombify 或 stackkit 开头。省略时保留从容器派生的名称。 |
+| `--owner-approved` | boolean | 默认值 `false`. |
+| `--plan-digest` | string | — |
+| `--security-observability` | boolean | 仅 Stack it 计划：选择此堆叠应用的 Guard 更新与 CVE 可观测性和漏洞通知。默认 `false`。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api services run-action
 
-将所有者授权的 StackKits 服务操作加入队列。
+运行一项受治理的 StackKits 服务操作。
 
-根据最新的规范清单推导栈、服务器、代理、Kit 和服务的授权。精确重放会通过持久的任务回执收敛；原始 Idempotency-Key 从不持久化。每次变更之后都会先执行 StackKits 验证，然后才更改测量状态。在服务器重启或更新期间，由代理执行的操作会以 409 `maintenance_active` 拒绝。
+从最新的规范清单推导栈、服务器、代理、kit 和服务权限。对于绑定到服务器的租约，Gateway 还会验证服务的放置，并将原始请求固定到该服务器；放置发生变化会拒绝该操作。每个由代理执行的变更（`start`、`stop`、`restart`、`update`、`backup`，包括已纳管应用）都作为一张受治理的 RIL 操作卡运行，这是其唯一写入路径：操作卡由服务、其服务器和 worker 推导（已纳管应用使用其确切容器，`update` 使用已固定版本，`backup` 使用栈的备份契约），其唯一一次 Gateway Decision 由执行代理的配置设备响应（没有逐调用批准标志），而绑定执行器的原语（`start-service`、`stop-service`、`restart-service`、`update-service` 或 `run-backup`）通过与 `/v1/ril/action-cards` 相同的租约、一次性认领、节点证明、调度器和证据运行。响应在 `action_card_id` 中给出操作卡，在 `job_id` 中给出其执行；使用 `get_action_card` 回读其状态和证据。唯一的例外是受管应用或其数据库的带版本更新（带 `version` 和 `digest` 的 `update`）以及关闭它（`accept_update`、`rollback_update`）：每个都作为一次所有者批准的生命周期任务运行；响应携带 `job_id` 而没有 `action_card_id`，使用 `get_job` 读取；丢失的响应可通过 `list_jobs` 和 `service_id` 找到，其回执会给出发布版本。`freeze` 和 `unfreeze` 在控制平面中设置所有者保护栏，不会到达节点。此操作只更改服务：日志页面通过 `POST /api/v1/registry/services/&#123;serviceId&#125;/logs` 请求，并在同一路径上用 `GET` 读取。相同 Idempotency-Key 下的完全重放会汇聚到同一回执，同一键下的不同正文返回 409；原始 Idempotency-Key 绝不会被持久化。kombify 代理不选择键：其主机会从运行和工具调用推导该键，因此该单一工具调用的重试会汇聚，而新调用就是新请求。遇到服务活动操作的新请求会以 409 拒绝并给出该 `job_id` 或 `action_card_id`；一旦该操作结束，新请求就是新操作，因此请回读结果而不是重复调用。启动或重启会在实测状态变化之前先执行 StackKits verify。服务器正在重启或更新时，代理执行的操作会以 409 `maintenance_active` 拒绝；备份由受管托管的 kit 会以 403 `managed_backup_custody` 拒绝 `backup`；被锁定的服务、应用组或（对于 `update`）栈会在两个入口都被拒绝。
 
 ```bash
 homelab api services run-action <service-id> [flags]
@@ -219,36 +440,65 @@ homelab api services run-action <service-id> [flags]
 
 ## homelab api services setup-application-connector
 
-在节点上确保或撤销一个已声明且拥有的 Home Assistant 连接器。
+提交某个服务的精确已审查连接器变更。
 
-需要新鲜的后端所有权、正向 operate 授权、精确的当前库存和所有者批准。只通过 Guard 将封闭定义的关联元数据传输给已发布的固定版本 CLI；其本地 signedApply 和所有者设置权限始终必需。派发前存储持久意图；确认结果未知时，仅以只读方式协调原操作。当前 v0.51.8 缺少支持目录，返回不可派发的 SourcePreview。凭据保留在节点保管中。
+仅提交连接器读取返回的精确变更，且 owner_approved 为 true。expected_inventory_revision 和小写 SHA 的 review_digest 仍必须与当前已审查变更匹配。Ensure 需要 enable_assist_if_missing 为 true，revoke 要求该字段不存在。后续变更需要新的读取和新的所有者批准。代理的同意绝不能替代所有者批准。不会接受或返回任何连接器字面密钥或其他凭据，凭据保留在本地节点托管中。使用相同 Idempotency-Key 和相同变更的重用会返回原始任务，而使用不同变更重用则返回 409。source_preview 为 true 时以 503 拒绝新变更。
 
 ```bash
 homelab api services setup-application-connector [flags]
 ```
 
-<Warning>需要确认：此操作为这个精确服务签发或撤销已审查、由节点拥有的 Home Assistant 连接器凭据。传入 `--yes` 或回答提示；非交互式运行未提供 `--yes` 时，会在发出任何请求前以退出码 9 停止。</Warning>
+<Warning>需要确认：此操作会更改本地 Home Assistant 连接。连接后会在本服务器上存储一把拥有完整所有者权限的轮换密钥，并在受支持的版本上添加带 Assist 的 MCP Server（如尚不存在）。设备暴露范围保持不变，代理需要单独授权。断开连接会吊销本地密钥，并保留已安装的 MCP Server。传入 `--yes` 或回答提示；未使用 `--yes` 的非交互式运行会在发出任何请求之前以退出码 9 停止。</Warning>
 
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/services/{serviceId}/connector` |
 | 更改状态 | 是 |
-| MCP 工具 | `setup_application_connector` |
+| MCP 工具 | 无 |
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `--service-id` | string | **必填。** 规范服务运行时 ID。 |
 | `--action` | string | **必填。** 可选值：`ensure`, `revoke`. |
+| `--enable-assist-if-missing` | boolean | 仅 ensure 时存在且为 true，revoke 时不存在。`true` 之一。 |
+| `--expected-inventory-revision` | integer | **必填。** 绑定到正在提交的确切已审查变更的清单修订。 |
+| `--owner-approved` | boolean | **必填。** Owner 对此确切已审查变更的批准。`true` 之一。 |
+| `--review-digest` | string | **必填。** 与正在提交的确切已审查变更匹配的小写 SHA 摘要。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api services start-own-application-operation
+
+读取、审查或备份通过 Stack it 纳管的自有应用。
+
+为由 StackKits 作为自有应用运行且经 Stack it 纳管的应用，排队执行一个 StackKits 自有应用步骤：status 或 logs（读取）、backup（经 Owner 批准，包含每个自有应用卷的节点快照），或变更的干跑：review（start、stop、restart、rollback 或 remove）、update_review（其自有镜像的更新版本标签，可选 allow_major）、checkpoint_rollback_review 或 checkpoint_discard_review（标签更新的数据检查点）。干跑不会更改任何内容，并返回执行绑定的审查摘要。
+
+```bash
+homelab api services start-own-application-operation [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/own-application/operations` |
+| 更改状态 | 是 |
+| MCP 工具 | `start_own_application_operation` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--service-id` | string | **必填。** 规范服务运行时 ID。 |
+| `--action` | string | 仅 review。`start`、`stop`、`restart`、`rollback`、`remove` 之一。 |
+| `--allow-major` | boolean | 仅 update_review；准入另一个 major 版本或未指定版本的运行镜像。默认 `false`。 |
+| `--checkpoint` | string | 仅检查点审查；创建该检查点的标签更新操作 ID。 |
 | `--expected-inventory-revision` | integer | **必填。** |
-| `--lifespan-days` | integer | **必填。** |
-| `--owner-approved` | boolean | **必填。** 可选值：`true`. |
-| `--body` | json | JSON 请求体（`application/json`），可以是字面值、`@path`，或使用 `-` 从 stdin 读取。 |
+| `--image-tag` | string | 仅 update_review；应用自身镜像的更新版本标签。 |
+| `--operation` | string | **必填。** `status`、`logs`、`backup`、`review`、`update_review`、`checkpoint_rollback_review`、`checkpoint_discard_review` 之一。 |
+| `--owner-approved` | boolean | 仅 backup。默认 `false`。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api services verify-application-connector
 
-Refresh the current node-owned connector through a distinct read-only job.
+以所有者身份刷新现有的 Home Assistant 连接。
 
-Retains the original signed setup operation and exact receipt, requires current published catalog and positive backend node/resource authority, and never reissues setup. Ordinary authenticated inventory reconciliation uses the same consumer for stale projections. Current v0.51.8 remains nondispatchable SourcePreview.
+需要操作此服务器的权限。计划或手动检查可以在半衰期续期现有本地密钥并刷新其本地交付。它不能注册、授予代理访问权限，也不能更改所有者、部署或设备选择。对丢失的设置响应进行恢复时，会检查原始回执，而不续期或重写密钥。发送空对象。服务会加载自己的源、节点、回执和权限。如果权限已更改，请求会以 409 失败。源不可用时返回 503。
 
 ```bash
 homelab api services verify-application-connector [flags]
@@ -257,10 +507,10 @@ homelab api services verify-application-connector [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/services/{serviceId}/connector/verify` |
-| Changes state | No |
-| MCP tool | `verify_application_connector` |
+| 更改状态 | 是 |
+| MCP 工具 | 无 |
 
-| Argument | Type | Description |
+| 参数 | 类型 | 说明 |
 | --- | --- | --- |
-| `--service-id` | string | **Required.** Canonical service runtime ID. |
-| `--body` | json | **Required.** JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+| `--service-id` | string | **必填。** 规范服务运行时 ID。 |
+| `--body` | json | **必填。** JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |

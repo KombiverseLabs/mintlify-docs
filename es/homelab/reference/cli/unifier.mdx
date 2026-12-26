@@ -2,9 +2,9 @@
 title: "homelab api unifier"
 description: "Referencia generada de los comandos homelab api unifier"
 sidebarTitle: "unifier"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>Generado a partir del release v0.32.8 de Homelab (fuente `4c7d219a5d56`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
+<Note>Generado a partir del release v0.64.2 de Homelab (fuente `a3ef7bf012d4`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
 
 ## homelab api unifier analyze
 
@@ -25,6 +25,118 @@ homelab api unifier analyze [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `--body` | json | **Obligatorio.** Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api unifier discard-creation-draft
+
+Termina el borrador del propietario que ha iniciado sesión para un proceso de creación.
+
+Elimina el borrador del propietario de un proceso de creación, tras una creación aceptada o cuando el propietario lo abandona. Eliminar un borrador inexistente tiene éxito.
+
+```bash
+homelab api unifier discard-creation-draft [flags]
+```
+
+<Warning>Requiere confirmación. Esta operación descarta las respuestas sin terminar del propietario para este proceso de creación. Pasa `--yes` o responde a la pregunta; una ejecución no interactiva sin `--yes` se detiene antes de cualquier solicitud con el código de salida 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/creation/drafts/{key}` |
+| Cambia el estado | Sí |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--key` | string | **Obligatorio.** El proceso de creación y su destino, tal como lo nombra el asistente (stack-create, stack-install-&lt;server&gt;, add-use-case-&lt;stack&gt;, add-server-&lt;stack&gt;). |
+
+## homelab api unifier get-creation-draft
+
+Lee dónde está el propietario que ha iniciado sesión en un proceso de creación.
+
+Devuelve el borrador del propietario de un proceso de creación: el paso actual y el más lejano y las respuestas no secretas, para que una creación iniciada en un marco (la ventana emergente de kombify Cloud, una hoja, un paso) continúe en otro o en otro dispositivo. Un borrador caducado desaparece; sin borrador la respuesta es `draft: null`.
+
+```bash
+homelab api unifier get-creation-draft [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/creation/drafts/{key}` |
+| Cambia el estado | No |
+| Herramienta MCP | `read_creation_draft` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--key` | string | **Obligatorio.** El proceso de creación y su destino, tal como lo nombra el asistente (stack-create, stack-install-&lt;server&gt;, add-use-case-&lt;stack&gt;, add-server-&lt;stack&gt;). |
+
+## homelab api unifier layout recommend
+
+Calcula y registra un diseño de workload verificado para un cambio planificado.
+
+Planifica dónde se ejecutan los objetivos seleccionados para un cambio de añadir servidor o añadir caso de uso. Un cambio de añadir servidor se planifica en los nodos de su despliegue de StackKit propio; un cambio de añadir caso de uso se planifica sobre cada servidor del homelab del propietario en el tenant (todos los despliegues propios y servidores sin gestionar conectados), y `target` nombra dónde se lleva a cabo: `extend` un despliegue (el de `stack_id` u otro), o `found` un despliegue nuevo en un servidor sin gestionar (solo información). Verifica la opción con la comprobación de viabilidad fijada de StackKits y, cuando es viable, la registra como una recomendación abierta que el propietario puede aceptar dentro de la ejecución del asistente en el despliegue de destino, rechazar o posponer. Una opción que no está verificada se devuelve con estado `unverified` y sin id. `pins` lleva las elecciones "Elegir otro servidor" del propietario (id de caso de uso a id de servidor): el planificador las vuelve a resolver en el despliegue que declara los servidores elegidos, y el resultado se verifica como cualquier otro. Un cambio de añadir servidor solo se fija a servidores del despliegue al que se une el servidor; un servidor fuera de los despliegues del propietario en este tenant se rechaza con `layout_pin_server_unavailable`. Registra la propuesta pero no cambia ninguna infraestructura.
+
+```bash
+homelab api unifier layout recommend [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/recommendations` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `recommend_layout` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--compute-profile` | string | — |
+| `--flow` | string | **Obligatorio.** Uno de `add-server`, `add-use-case`. |
+| `--goals` | string\[\] | **Obligatorio.** |
+| `--pins` | object | Elección de servidor del propietario por caso de uso, id de caso de uso a id de servidor. Cada servidor elegido debe pertenecer a un despliegue del propietario en este tenant (para add-server, el despliegue al que se une el servidor), y cada caso de uso fijado debe formar parte de `goals`. |
+| `--planned-node` | object | El nodo que trae una ejecución add-server, cuando su tamaño se conoce antes de inscribirse. |
+| `--stack-id` | string | **Obligatorio.** |
+| `--use-case-capabilities` | object | — |
+| `--use-case-settings` | object | — |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api unifier layout reject
+
+Rechaza una recomendación de diseño.
+
+Marca como rechazada una recomendación de diseño abierta o pospuesta del propietario autenticado para que ya no se ofrezca, y devuelve su vista actualizada. Una recomendación en cualquier otro estado responde 409 `layout_recommendation_changed`.
+
+```bash
+homelab api unifier layout reject <recommendation-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/recommendations/{id}/reject` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `reject_layout_recommendation` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<recommendation-id>` | string | **Obligatorio.** Id de recomendación de diseño. |
+
+## homelab api unifier layout snooze
+
+Pospone una recomendación de diseño hasta un momento posterior.
+
+Oculta una recomendación de diseño abierta o pospuesta del propietario autenticado hasta `until`, que debe estar en el futuro y dentro de 90 días, y devuelve su vista actualizada. Una recomendación en cualquier otro estado responde 409 `layout_recommendation_changed`.
+
+```bash
+homelab api unifier layout snooze <recommendation-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/recommendations/{id}/snooze` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `snooze_layout_recommendation` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<recommendation-id>` | string | **Obligatorio.** Id de recomendación de diseño. |
+| `--until` | string | **Obligatorio.** Fin del aplazamiento, como máximo 90 días por delante. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api unifier pipeline preview
 
@@ -83,6 +195,68 @@ homelab api unifier pipeline validate [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `--body` | json | **Obligatorio.** Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api unifier put-creation-draft
+
+Conserva dónde está el propietario que ha iniciado sesión en un proceso de creación.
+
+Reemplaza el borrador del propietario de un proceso de creación y renueva su caducidad (siete días después de la última escritura). Lee primero el borrador existente cuando reanudes una configuración en curso. Guardar solo registra el progreso; no inicia un despliegue. El cuerpo se decodifica estrictamente. Las respuestas que llevan una contraseña, frase de contraseña, token, clave u otro secreto en un campo nombrado para ello se rechazan con `creation_draft_secret_field`, nunca se almacenan ni se eliminan; la respuesta nombra el campo, nunca su valor. Los borradores caducados del propietario se eliminan con la escritura.
+
+```bash
+homelab api unifier put-creation-draft [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/creation/drafts/{key}` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `put_creation_draft` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--key` | string | **Obligatorio.** El proceso de creación y su destino, tal como lo nombra el asistente (stack-create, stack-install-&lt;server&gt;, add-use-case-&lt;stack&gt;, add-server-&lt;stack&gt;). |
+| `--answers` | object | **Obligatorio.** Respuestas del asistente sin secretos, como máximo 48 KiB. |
+| `--furthest` | string | **Obligatorio.** Uno de `goals`, `server`, `access`, `users`, `login`. |
+| `--process` | string | **Obligatorio.** Uno de `stack`, `place-on-server`, `add-server`, `add-server-found`, `join-on-server`, `add-use-case`, `homelab-settings`. |
+| `--step` | string | **Obligatorio.** Uno de `goals`, `server`, `access`, `users`, `login`. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api unifier recommendations
+
+Clasifica StackKits para los objetivos y servicios de una selección del asistente.
+
+Calcula recomendaciones de StackKit clasificadas a partir de los objetivos seleccionados, el carril y la superficie de despliegue, y el inventario de workers y la autodeclaración del propietario autenticado. Seguro e idempotente: no se almacena nada. Un estado no listo (`incomplete`, `stale`, `degraded`) sigue siendo una respuesta útil que nombra la evidencia que falta aportar.
+
+```bash
+homelab api unifier recommendations [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/recommendations` |
+| Cambia el estado | No |
+| Herramienta MCP | `recommend_stackkits` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--available-goals` | string\[\] | Casos de uso que ofrece el catálogo publicado. |
+| `--compute-profile` | string | — |
+| `--concurrent-workloads` | integer | Predeterminado `2`. |
+| `--deployment-lane` | string | **Obligatorio.** Uno de `saas`, `self-hosted`. |
+| `--goals` | string\[\] | — |
+| `--kit-slug` | string | Contexto de memoria del kit/core como aviso. |
+| `--provider-id` | string | — |
+| `--runtime-offering-id` | string | Oferta de proveedor planificada explícita; junto con provider_id identifica su paquete real. |
+| `--selection-intent` | string | all pregunta cuáles de available_goals debe preseleccionar la plantilla de homelab completo. Uno de `all`. |
+| `--server-capacity` | object | Capacidad de planificación como aviso, nunca hechos de despliegue atestiguados. |
+| `--server-fit` | object | Servidor de destino u oferta gestionada para la evaluación de ajuste de stack completo. |
+| `--services` | string\[\] | — |
+| `--smart-home-context` | object | — |
+| `--smart-home-settings` | object | Decisiones de ajustes de Smart Home por id. |
+| `--surface` | string | **Obligatorio.** Uno de `easy`, `techie`. |
+| `--use-case-capabilities` | object | — |
+| `--use-case-settings` | object | — |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api unifier unify
 

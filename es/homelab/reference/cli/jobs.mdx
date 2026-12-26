@@ -2,15 +2,15 @@
 title: "homelab api jobs"
 description: "Referencia generada de los comandos homelab api jobs"
 sidebarTitle: "jobs"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>Generado a partir del release v0.32.8 de Homelab (fuente `4c7d219a5d56`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
+<Note>Generado a partir del release v0.64.2 de Homelab (fuente `a3ef7bf012d4`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
 
 ## homelab api jobs get
 
 Obtiene el estado actual de un trabajo propio.
 
-Esta es la superficie canónica de sondeo para la UI, los clientes de la API, las herramientas MCP y los agentes. `waiting_enrollment` expone una espera no terminal; el acceso al destino sigue sin estar disponible hasta que el trabajo se reanuda y alcanza un estado terminal de éxito.
+Esta es la superficie de sondeo canónica para la UI, clientes de API, herramientas MCP y agentes. `waiting_enrollment` expone una espera no terminal; el acceso al destino sigue no disponible hasta que el trabajo se reanuda y alcanza un estado de éxito terminal. La actualización versionada de una aplicación gestionada (`run_managed_service_action` `update` con `version` y `digest`) es un trabajo: su respuesta lleva `job_id` y ningún `action_card_id`; sondea aquí su `state` hasta que sea terminal; su resultado es `result.application_update_outcome.result` (`updated`, `rolled_back`, `rollback_failed`, `refused` o `unresolved`; `finalized` después de `accept_update`). Mientras su `operation_state` es `checkpointed`, los datos anteriores aún se conservan y `next_actions` nombra lo que lo cierra: `accept_update` o `rollback_update` con su `operation_id`. El movimiento de la base de datos de una aplicación también indica `component_ref`, `database_product` y, una vez comparados, `database_verification` con las `databases`, `tables` y `rows` encontradas iguales en ambos lados; puede ejecutarse hasta tres horas. Cualquier otra acción mutante de servicio gestionado (`start`, `stop`, `restart`, `update` sin `version`, `backup`) se ejecuta como una tarjeta de acción gobernada: lee su resultado con `get_action_card` y su `action_card_id`. Un trabajo de mantenimiento del servidor se lee con `get_server_maintenance_job`.
 
 ```bash
 homelab api jobs get <id> [flags]
@@ -30,7 +30,7 @@ homelab api jobs get <id> [flags]
 
 Lista los trabajos propiedad del usuario autenticado.
 
-Devuelve el mismo estado de trabajos, limitado al propietario, que usan la UI del operador y los clientes de automatización. Un trabajo con `state: waiting` sigue activo y el proceso actual del orquestador programa su siguiente comprobación; no es una acción fallida del proveedor. Si esa programación queda obsoleta tras reiniciar el proceso, usa la operación `resumeStackEnrollment` con el destino exacto.
+Devuelve el mismo estado de trabajos delimitado al propietario que usa la UI del operador y los clientes de automatización, los más nuevos primero, cada elemento tal como lo devuelve `get_job`. Un trabajo con `state: waiting` permanece activo y el proceso orquestador actual programa su siguiente comprobación; no es una acción fallida del proveedor. Si esa programación se vuelve obsoleta tras reiniciar un proceso, usa la operación `resumeStackEnrollment` de destino exacto. Cuando se perdió la respuesta de una actualización versionada de aplicación, encuentra su trabajo aquí: pasa `service_id` (y `type` `stackkit_lifecycle`). Un trabajo de esa actualización lleva `result.service_action_receipt` con el `service_id`, la `action` `application_update` y la versión que instala (`version`, `digest`); un servicio ejecuta como máximo una acción de servicio a la vez, así que una coincidencia no terminal es la que se está ejecutando, y un trabajo finalizado también nombra su versión en `result.application_update_outcome.target`. Varias coincidencias finalizadas son actualizaciones distintas, no una sola llamada. Solo quien llama que establece la Idempotency-Key por sí mismo obtiene el mismo `job_id` al repetir exactamente la llamada con esa clave. Un agente de kombify no elige la clave: su host la deriva de la ejecución y de la llamada a la herramienta, de modo que su propia llamada nueva lleva una clave nueva y es una solicitud nueva. `search` coincide solo con el texto redactado que muestra un trabajo. Los trabajos de mantenimiento de un servidor no se listan aquí (`get_server_maintenance_job`).
 
 ```bash
 homelab api jobs list [flags]
@@ -47,6 +47,7 @@ homelab api jobs list [flags]
 | `--page` | integer | Número de página (predeterminado: 1). |
 | `--per-page` | integer | Predeterminado: `50`. |
 | `--stack-id` | string | — |
+| `--service-id` | string | Devuelve solo trabajos cuyo objetivo de servicio registrado coincide con este id. |
 | `--state` | string | Uno de `pending`, `running`, `waiting`, `completed`, `failed`, `canceled`. |
 | `--type` | string | — |
 | `--search` | string | — |

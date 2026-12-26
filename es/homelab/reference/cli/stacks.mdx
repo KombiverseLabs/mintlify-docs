@@ -2,15 +2,36 @@
 title: "homelab api stacks"
 description: "Referencia generada de los comandos homelab api stacks"
 sidebarTitle: "stacks"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generado a partir del release v0.64.2 de Homelab (fuente `a3ef7bf012d4`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
+
+## homelab api stacks copy-key status
+
+Muestra quién guarda la clave de las copias de un hogar en otra ubicación.
+
+De forma predeterminada, kombify guarda la clave y puede abrir las copias para recuperar el hogar. `holder` es quién puede abrir las copias desde las que volvería el hogar, `can_change` si eso puede cambiar ahora y `reason_code` por qué no. Mientras `change` está presente, el holder de ahí es el siguiente: surte efecto con la primera copia completa bajo la nueva clave y hasta entonces las copias anteriores permanecen como están. También responde para hardware propio; allí el propietario siempre guarda la clave (`own_hardware`). Para un Modern Homelab, `server_id` selecciona el almacén propio de ese servidor (por defecto es el servidor del hogar, y un `server_id` desconocido se rechaza con 404 `server_not_found`); para cualquier otro hogar `server_id` deja la respuesta igual. Leer no cambia nada ni abre ninguna copia.
+
+```bash
+homelab api stacks copy-key status <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/copy-key` |
+| Cambia el estado | No |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `--server-id` | string | Servidor de un Modern Homelab cuyo almacén de copias se lee (predeterminado el servidor del hogar cuando se omite; rechazado con 404 `server_not_found` cuando no es un servidor de ese hogar). Se ignora en hogares de un solo servidor. |
 
 ## homelab api stacks create
 
 Crea un despliegue de StackKit en el Homelab del propietario.
 
-Crea un despliegue interno de StackKit bajo el Homelab único del propietario B2C autenticado a partir de la carga útil canónica de stack-spec de StackKits indicada como `stack_spec`. La ruta heredada `/stacks` y el campo de respuesta `stack_id` identifican ese despliegue; no crean ni seleccionan un segundo producto Homelab. Una instancia de Homelab puede servir a muchos propietarios, cada uno con su propio Homelab. Las cargas útiles heredadas `user_config`/kombination se siguen aceptando en este límite de compatibilidad. Los clientes del asistente deben enviar un `X-Idempotency-Key` estable; los reintentos con la misma clave y la misma carga útil devuelven el despliegue, el servidor planificado y el trabajo de aprovisionamiento originales.
+Crea un despliegue interno de StackKit bajo el Homelab singleton del propietario B2C autenticado a partir del payload canónico stack-spec de StackKits suministrado como `stack_spec`. La ruta heredada `/stacks` y el campo de respuesta `stack_id` identifican ese despliegue; no crean ni seleccionan un segundo producto Homelab. Una instancia de Homelab puede servir a muchos propietarios, cada uno con su propio Homelab. Los payloads heredados `user_config`/kombination siguen aceptándose en este límite de compatibilidad. Los clientes del asistente deben enviar un `X-Idempotency-Key` estable; los reintentos con la misma clave y payload devuelven el despliegue, servidor planificado y trabajo de aprovisionamiento originales.
 
 ```bash
 homelab api stacks create [flags]
@@ -60,6 +81,8 @@ homelab api stacks deploy <stack-id> [flags]
 
 Da de baja un despliegue de StackKit y su infraestructura.
 
+Elimina el stack a través de sus nodos: StackKits elimina cada workload aplicado en el servidor que lo ejecuta, y después el plano de control libera el stack. Cuando se eliminó un servidor que contenía el stack, el nodo no puede responder; la solicitud se rechaza entonces con `server_absence_confirmation_required` y los servidores fuera de línea, y se envía de nuevo con `offline_removal.confirm_server_ids` nombrando exactamente esos servidores. El plano de control acepta esa confirmación solo para un servidor que puede demostrar fuera de línea (sin latido durante más de la ventana de obsolescencia), sin arrendamiento y no operado por kombify ni por un proveedor: los servidores arrendados y operados por proveedores son demostrados ausentes por su proveedor. Nunca se despacha a un servidor confirmado; su credencial de agente se revoca y el servidor se retira. Un servidor que informó recientemente se elimina a través de su nodo. Un Modern Homelab se elimina en este orden: el servidor del hogar revoca la clave de miembro del servidor Cloud (lo que cierra el vínculo en el lado del hogar), ambos servidores eliminan su mitad del vínculo y después se eliminan las apps en cada servidor; un servidor sin apps aplicadas solo elimina su mitad del vínculo. El `modern_teardown` del resultado del trabajo nombra, por servidor, qué se eliminó y qué queda. Su servidor Cloud se puede confirmar ausente como cualquier otro. Quien llama que indicó a la persona qué ocurre con los servidores lo envía como `server_disposition`; la solicitud se rechaza con `server_disposition_changed`, antes de cancelar o cambiar nada, cuando los servidores del stack se manejan de la otra forma. Sin ello no se comprueba nada.
+
 ```bash
 homelab api stacks destroy <stack-id> [flags]
 ```
@@ -75,6 +98,9 @@ homelab api stacks destroy <stack-id> [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `--offline-removal` | object | — |
+| `--server-disposition` | string | Qué se indicó a la persona que ocurre con los servidores: `kept` (sus propios servidores permanecen) o `deleted` (el servidor gestionado se elimina con sus datos en el proveedor). Uno de `kept`, `deleted`. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api stacks drift check
 
@@ -176,6 +202,75 @@ homelab api stacks export <stack-id> [flags]
 | --- | --- | --- |
 | `<stack-id>` | string | **Obligatorio.** ID del stack. |
 
+## homelab api stacks home-restore status
+
+Muestra al propietario qué recupera una restauración de un hogar perdido, o hasta dónde ha llegado.
+
+Vista previa y progreso de la recuperación de un hogar cuyo servidor gestionado se perdió. `available` indica si un inicio es posible ahora y `reason_code` por qué no. `copy.at` es la copia que se tomaría: la más reciente que también contiene los ajustes y claves del servidor. `next` es la única solicitud que continúa una restauración iniciada; está ausente mientras solo hay algo que esperar. `restart` vuelve a iniciar el servidor actual y va antes de una restauración. Leer no cambia nada ni abre ninguna copia. Mientras el flag de función `home_restore` está desactivado (el valor predeterminado), la respuesta es 409 `restore_unavailable`, salvo para un hogar cuya restauración está abierta y para uno cuyo servidor se perdió mientras solo el propietario puede abrir sus copias (`owner_holds_key`).
+
+```bash
+homelab api stacks home-restore status <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/home-restore` |
+| Cambia el estado | No |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+
+## homelab api stacks identity activate-owner
+
+Emite el enlace de activación para la cuenta del propietario del servicio de identidad de un stack.
+
+Pide al runtime de identidad de StackKits del stack propio un vínculo que active la propia cuenta del propietario en el stack. El cuerpo debe llevar `owner_approved: true`; cualquier otro cuerpo es 400 `owner_approval_required`. La respuesta incluye la URL de activación, que es un enlace de inicio de sesión de un solo uso: entrégalo al propietario y no lo registres en logs. Responde 409 cuando el runtime de StackKits fijado no puede emitir activaciones o la emisión falla.
+
+```bash
+homelab api stacks identity activate-owner <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/identity/owner-activation` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `issue_stack_owner_activation` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `--owner-approved` | boolean | **Obligatorio.** Uno de `true`. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api stacks identity invite-household
+
+Invita a un miembro planificado del hogar al servicio de identidad de un stack.
+
+Invita a una persona del plan del hogar al stack propio. La persona debe coincidir con la intención persistida del asistente (`client_ref`, correo electrónico y nombre visible), el propietario ya debe estar activo en el stack, y el cuerpo debe llevar `owner_approved: true` y una selección no vacía de IDs de aplicaciones de nodo distintas. No hay concesión de todas las aplicaciones disponible en este asistente. La respuesta incluye la lista confirmada de aplicaciones y, cuando se emite, una URL de activación de un solo uso. Compártela solo con la persona prevista y nunca la registres en logs.
+
+```bash
+homelab api stacks identity invite-household <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/identity/household-invitations` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `invite_stack_household_member` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `--apps` | string\[\] | **Obligatorio.** |
+| `--client-ref` | string | **Obligatorio.** Referencia de la persona planificada en la intención de hogar del asistente. |
+| `--display-name` | string | — |
+| `--email` | string | **Obligatorio.** |
+| `--owner-approved` | boolean | **Obligatorio.** Uno de `true`. |
+| `--username` | string | **Obligatorio.** |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
 ## homelab api stacks import
 
 Importa stack-spec.yaml como despliegue de StackKit.
@@ -213,6 +308,27 @@ homelab api stacks intent <stack-id> [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `<stack-id>` | string | **Obligatorio.** ID del stack. |
+
+## homelab api stacks jobs abandon
+
+Retira un despliegue que aún está marcado en ejecución pero ha dejado de informar.
+
+Libera el claim de ejecución de un trabajo de despliegue obsoleto de un stack propio para que el stack se pueda reintentar con `retry-rollout`. Solo se puede abandonar un trabajo que dejó de informar; cualquier otro trabajo responde 409 `abandon_job_conflict` con el guard que lo rechazó. El cuerpo está vacío y no se envía ningún comando a un servidor.
+
+```bash
+homelab api stacks jobs abandon <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/jobs/{jobId}/abandon` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `abandon_stale_stack_job` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `<job-id>` | string | **Obligatorio.** |
 
 ## homelab api stacks list
 
@@ -255,18 +371,64 @@ homelab api stacks managed-runtimes add <stack-id> [flags]
 | `<stack-id>` | string | **Obligatorio.** ID del stack. |
 | `--ionos-datacenter` | string | Alias de centro de datos de IONOS para provider_region; se ignora para otros proveedores canónicos. |
 | `--node-role` | string | Uno de `foundation`, `worker`, `storage`. Predeterminado: `"worker"`. |
-| `--provider-id` | string | **Obligatorio.** Identificador canónico de proveedor ejecutable; los alias de visualización históricos se rechazan. Uno de `centron`, `ionos`. |
-| `--provider-region` | string | Región del proveedor. Para IONOS se normaliza al identificador canónico del centro de datos. |
+| `--provider-id` | string | **Obligatorio.** Identificador canónico ejecutable del proveedor; los alias de visualización históricos se rechazan. Uno de `centron`, `gcp`, `ionos`. |
+| `--provider-region` | string | Región del proveedor en la ubicación elegida, de `provider_regions` de las `locations` de la oferta; sin ella, la ubicación predeterminada. Para IONOS se normaliza al identificador canónico de centro de datos. Una región en la que el proveedor no tiene servidores gestionados se rechaza con 400, una región fuera de la UE para una cuenta con residencia de datos en la UE con 403 y reason_code managed_location_outside_eu. |
 | `--runtime-offering-id` | string | Oferta canónica de runtime gestionado. Si se omite, se usa el valor predeterminado efectivo registrado en la instantánea del stack. |
 | `--services` | string\[\] | Claves de servicio; los duplicados y el orden no tienen relevancia semántica. |
 | `--stackkit` | string | Base de StackKit solicitada para este servidor. |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
+## homelab api stacks media-folder set
+
+Permite que las aplicaciones multimedia lean una unidad multimedia, o deja de hacerlo.
+
+Escribe `storage.mediaRoot` en el StackSpec y lo aplica mediante el cambio Advanced de una configuración en ejecución; no se mueve ni elimina ningún archivo. `folder` es la carpeta de una unidad multimedia, o vacía para volver a la carpeta usada antes. Otra carpeta actual necesita `replace_folder`. Sin una aplicación multimedia, la elección solo se almacena. 409 lleva `reason_code` `media_folder_busy`, `media_folder_other`, `media_folder_several_servers`, `media_folder_unavailable` o `service_locked`. El servidor se niega a aplicar una carpeta de unidad multimedia que no está montada.
+
+```bash
+homelab api stacks media-folder set <stack-id> [flags]
+```
+
+<Warning>Requiere confirmación. Esta operación cambia la carpeta que leen las aplicaciones multimedia y las reinicia. Pasa `--yes` o responde a la pregunta; una ejecución no interactiva sin `--yes` se detiene antes de cualquier solicitud con el código de salida 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/media-folder` |
+| Cambia el estado | Sí |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `--folder` | string | **Obligatorio.** Una carpeta de unidad multimedia bajo /srv/kombify/drives/. |
+| `--owner-approved` | boolean | **Obligatorio.** |
+| `--replace-folder` | boolean | — |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api stacks media-folder show
+
+Lee la carpeta multimedia de un homelab y sus aplicaciones multimedia.
+
+`folder` es `storage.mediaRoot` del StackSpec, vacío mientras las aplicaciones multimedia usan su propio almacenamiento. `apps` lista las aplicaciones instaladas que lo leen. `change` es `applying` mientras se aplica el último cambio y `failed` cuando no terminó. Las respuestas son privadas y no deben almacenarse en caché.
+
+```bash
+homelab api stacks media-folder show <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/media-folder` |
+| Cambia el estado | No |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+
 ## homelab api stacks operations
 
 Obtiene el modelo de lectura de operaciones posteriores a la configuración de un despliegue de StackKit propio.
 
-Devuelve exactamente el modelo de lectura limitado al propietario y al tenant que usa el panel de operaciones de Homelab. `approved_servers` registra la aprobación del operador; `connected_servers` es más estricto y cuenta solo los Node asignados y aprobados con evidencia canónica de heartbeat, conexión y salud de Guard con indicación de actualidad. La operación es de solo lectura y nunca inicia una implantación, un aprovisionamiento ni trabajo del proveedor.
+Devuelve el modelo de lectura exacto delimitado por propietario y tenant que usa el panel de operaciones de Homelab. `approved_servers` registra la aprobación del operador; `connected_servers` es más estricto y solo cuenta Nodes asignados y aprobados con latido canónico de Guard, conexión y evidencia de salud cualificados por frescura. La operación es de solo lectura y nunca inicia despliegue, aprovisionamiento ni trabajo del proveedor.
 
 ```bash
 homelab api stacks operations <stack-id> [flags]
@@ -366,17 +528,105 @@ homelab api stacks prune-orphans [flags]
 | `--stack-id` | string | Ámbito opcional de despliegue exacto que usa la limpieza E2E. |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
+## homelab api stacks relocations abort
+
+Aborta una reubicación de workload y reanuda el origen.
+
+Detiene una reubicación que no ha finalizado y reanuda los workloads en el servidor de origen, cuyos datos se conservaron. La solicitud no tiene cuerpo y necesita autoridad que abarque ambos servidores, no una aprobación separada para cancelar. Una reubicación que ya se movió no se puede cancelar (409), y una cancelación permanece vallada hasta que los nodos verifican el estado.
+
+```bash
+homelab api stacks relocations abort <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations/{jobId}/abort` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `abort_workload_relocation` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `<job-id>` | string | **Obligatorio.** |
+
+## homelab api stacks relocations resolve
+
+Verifica ambos nodos de un movimiento interrumpido y resuelve su resultado.
+
+Vuelve a leer la prueba de transferencia desde los nodos de origen y destino de una reubicación y registra el resultado verificado (`moved` o `aborted`). Se usa cuando un movimiento se detuvo entre la transferencia y la verificación. El cuerpo está vacío. Mientras los nodos no puedan demostrar ambos la transferencia exacta, la respuesta es 409 y la reubicación permanece vallada.
+
+```bash
+homelab api stacks relocations resolve <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations/{jobId}/resolve` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `resolve_workload_relocation` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `<job-id>` | string | **Obligatorio.** |
+
+## homelab api stacks relocations start
+
+Mueve aplicaciones instaladas o recursos de Coolify del servidor de un stack propio a otro.
+
+Inicia un movimiento verificado desde el servidor de origen (este stack, `source_agent_id`) a un servidor de destino de otro stack propio, o entre el Home y el servidor Cloud unido de un Modern Homelab (`engine: native`, el mismo stack como origen y destino, una aplicación sin secretos propios). Con `engine: native` mueve un `use_case` instalado o una aplicación (`workloads`): el destino la añade, recibe los datos cifrados directamente del origen y lee su salud y datos antes de retirar el origen; el origen permanece detenido con sus datos hasta entonces y vuelve a ejecutarse cuando el movimiento se detiene. Con el motor Coolify (predeterminado) selecciona `projects` completos o `resource_uuids` individuales; el secreto de transferencia permanece en custodia de kombify Vault (`wallet_item_id`). Los cambios de dominio admiten dominios personalizados, nombres de prueba reservados y nombres de IP comodín (`.sslip.io`, `.nip.io`). Quien llama necesita autoridad que abarque ambos servidores. Para llamadas de agente, Gateway pide aprobación de publicación solo cuando un cambio resuelve a la dirección pública verificada del destino. Un destino solo privado no se publica públicamente. Necesita exactamente una Idempotency-Key; una repetición devuelve el mismo trabajo. Se rechaza con 409 cuando un destino tiene servicios bloqueados o se está ejecutando mantenimiento del servidor.
+
+```bash
+homelab api stacks relocations start <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `start_workload_relocation` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `--destination-agent-id` | string | **Obligatorio.** Agente Guard del servidor de destino; debe diferir del origen. |
+| `--destination-stack-id` | string | **Obligatorio.** |
+| `--domain-switches` | string\[\] | — |
+| `--engine` | string | native mueve aplicaciones instaladas; coolify (predeterminado) mueve proyectos o recursos de Coolify. Uno de `coolify`, `native`. |
+| `--projects` | string\[\] | Proyectos Coolify completos a mover. Mutuamente excluyente con resource_uuids. |
+| `--resource-uuids` | string\[\] | Recursos de Coolify individuales a mover. Mutuamente excluyente con projects. |
+| `--source-agent-id` | string | **Obligatorio.** Agente Guard del servidor de origen en este stack. |
+| `--use-case` | string | motor native: el caso de uso instalado a mover con todas sus aplicaciones. Mutuamente excluyente con workloads. |
+| `--wallet-item-id` | string | Solo motor Coolify: id del elemento de kombify Vault (itm_...) del secreto de transferencia; nunca el secreto en sí. |
+| `--workloads` | string\[\] | motor native: una aplicación instalada (ref del workload) a mover. Mutuamente excluyente con use_case. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api stacks relocations unwind
+
+Vuelve a iniciar en su servidor de origen la aplicación de un movimiento interrumpido.
+
+Reclama un intento de desenredo de un movimiento nativo interrumpido de quien llama en el stack de la ruta y encola su trabajo: el destino detiene la transferencia, después la aplicación vuelve a ejecutarse en su servidor de origen con los datos que conservó. La solicitud no tiene cuerpo. Un rechazo no reclama ni envía nada. Las respuestas 409 llevan `reason_code`: `unwind_running` mientras hay un intento en curso o se reclamó hace menos de 60 segundos, `move_running` mientras el trabajo de movimiento está pendiente o en ejecución, `move_not_unwindable` con `detail` por cualquier otro motivo (incluido un movimiento completado). 404 para un movimiento que no es de quien llama o no está en este stack. 503 con `reason_code` `command_channel_unfenced` en un canal de comandos sin la valla de ejecución.
+
+```bash
+homelab api stacks relocations unwind <stack-id> <job-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/relocations/{jobId}/unwind` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `unwind_workload_relocation` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `<job-id>` | string | **Obligatorio.** |
+
 ## homelab api stacks repair
 
-Repair one degraded component of a completed rollout on its existing server.
+Repara un componente degradado de un despliegue completado en su servidor existente.
 
-A rollout whose stack core applied completes degraded when an
-independent component could not finish; the component is recorded in
-the stack's `degraded_components` and repaired automatically. This
-operation starts that repair now. `public_tls` installs the managed
-kombify.me origin certificate (ADR-0047) on the stack's server; its
-hostnames come from the degraded rollout, never from the request.
-Answers 409 `component_repair_not_needed` when nothing is degraded.
+Un despliegue cuyo núcleo de stack se aplicó se completa como degradado cuando un componente independiente no pudo terminar; el componente se registra en `degraded_components` del stack y se repara automáticamente. Esta operación inicia esa reparación ahora. `public_tls` instala el certificado de origen gestionado de kombify.me (ADR-0047) en el servidor del stack; sus nombres de host provienen del despliegue degradado, nunca de la solicitud. Responde 409 `component_repair_not_needed` cuando no hay nada degradado.
 
 ```bash
 homelab api stacks repair <stack-id> [flags]
@@ -385,14 +635,14 @@ homelab api stacks repair <stack-id> [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/stacks/{id}/repair` |
-| Changes state | Yes |
-| MCP tool | `repair_stack_component` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `repair_stack_component` |
 
-| Argument | Type | Description |
+| Argumento | Tipo | Descripción |
 | --- | --- | --- |
-| `<stack-id>` | string | **Required.** Stack ID. |
-| `--component` | string | **Required.** One of `public_tls`. |
-| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `--component` | string | **Obligatorio.** Uno de `public_tls`. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api stacks requirements
 
@@ -416,7 +666,7 @@ homelab api stacks requirements <stack-id> [flags]
 
 Reanuda una espera vencida de un Node gestionado en su VM exacta existente.
 
-Recuperación autenticada e idempotente de un trabajo persistido en `waiting_enrollment`, `waiting_provider_provision` o `waiting_canonical_guard` cuyo `next_resume_at` lleva vencido más allá del periodo de gracia acotado. El servidor valida el despliegue de StackKit propio, el trabajo de origen, el motivo de la espera, el arrendamiento exacto, el rol foundation activo y el Node canónico como una sola operación. Retira de forma atómica la espera de origen exacta, crea o rehidrata un único despliegue de sustitución determinista ligado al mismo arrendamiento y Node, y reproduce ese trabajo en llamadas posteriores. Antes de entrar en el handler, los workers de la cola adquieren de forma atómica la reclamación duradera de ejecución de compatibilidad `tenant/stack`; esto serializa distintos trabajos del mismo despliegue de StackKit entre réplicas de Homelab. La reclamación sigue en `running` de forma duradera hasta que el handler termina, también durante una cancelación. Este endpoint nunca invoca la creación de VM en el proveedor ni selecciona una VM más nueva. Una sustitución que se encuentra en `running` duradero tras un fallo sigue cerrada ante fallos, se informa como el mismo trabajo y nunca se duplica automáticamente; la reconciliación de acciones de runtime sigue siendo una tarea aparte del operador.
+Recuperación autenticada e idempotente para un trabajo persistido `waiting_enrollment`, `waiting_provider_provision` o `waiting_canonical_guard` cuyo `next_resume_at` lleva vencido más allá del periodo de gracia acotado. El servidor valida el despliegue de StackKit propio, el trabajo de origen, el motivo de espera, el arrendamiento exacto, el rol de foundation activo y el Node canónico como una sola operación. Retira atómicamente la espera exacta de origen, crea o rehidrata un reemplazo de despliegue determinista vinculado al mismo arrendamiento y Node, y reproduce ese trabajo en llamadas posteriores. Antes de entrar en el manejador, los workers de la cola adquieren atómicamente el claim de ejecución compatible duradero `tenant/stack`; esto serializa trabajos distintos para el mismo despliegue de StackKit entre réplicas de Homelab. El claim permanece duradero en `running` hasta que el manejador sale, incluso durante una cancelación. Este endpoint nunca invoca la creación de VM del proveedor ni selecciona una VM más nueva. Un reemplazo que se encuentra duradero en `running` tras un bloqueo permanece cerrado ante fallos, se informa como el mismo trabajo y nunca se duplica automáticamente; la reconciliación de acciones de runtime sigue siendo una preocupación separada del operador.
 
 ```bash
 homelab api stacks resume-enrollment <stack-id> [flags]
@@ -435,11 +685,35 @@ homelab api stacks resume-enrollment <stack-id> [flags]
 | `--lease-id` | string | **Obligatorio.** Arrendamiento foundation gestionado exacto ya vinculado al trabajo de origen. |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
+## homelab api stacks resume-remote-enrollment
+
+Reintenta la inscripción SSH de un despliegue de StackKit connect-remote.
+
+Vuelve a ejecutar la inscripción de Guard sobre la conexión SSH persistida para un despliegue connect-remote sin volver a ejecutar el despliegue de StackKit. El despliegue debe pertenecer al propietario autenticado y usar el transporte connect-remote; la credencial proviene del elemento de acceso de nodo de kombify Vault ya vinculado a él, o de `ssh_wallet_item_id` cuando la conexión debe volver a vincularse primero. Este contrato nunca acepta una contraseña en texto plano.
+
+```bash
+homelab api stacks resume-remote-enrollment <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/resume-remote-enrollment` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `resume_remote_enrollment` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `--ssh-wallet-item-id` | string | Elemento de acceso de nodo de kombify Vault al que volver a vincular la conexión SSH persistida del stack antes del reintento. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
 ## homelab api stacks retry-rollout
 
 Reintenta una implantación fallida de un despliegue de StackKit en su VM gestionada exacta existente.
 
 Valida el despliegue fallido propio, su arrendamiento foundation activo exacto y el Node canónico en una sola operación del lado del servidor. La sustitución duradera determinista omite la creación de VM en el proveedor, obtiene una reclamación duradera de ejecución de compatibilidad `tenant/stack` antes de entrar en el handler y se reproduce en las llamadas repetidas a esta operación. La reclamación serializa distintos trabajos del mismo despliegue de StackKit entre réplicas y sigue cerrada ante fallos como `running` tras la caída de un proceso hasta la reconciliación del operador.
+
+Un stack guardado antes de la regla de opt-in del propietario para rutas privilegiadas puede no tener un trabajo de despliegue fallido. En ese caso, la solicitud omite `source_job_id` y lleva la decisión exacta del propietario como `candidate_spec` (una opción preparada de los detalles del servidor `privileged_route_decision`, que también nombra los `refused_fields` y, por opción, los `changes` y si la versión instalada de StackKits acepta la `correction`). Una opción cuya corrección es `not_supported`, `unverified` (no se pudo consultar la versión; vuelve a leer los detalles del servidor), `not_applied` (Homelab no tiene constancia de una configuración aplicada del servidor) u `on_server` (un plano de control autoalojado no verifica un segundo factor, así que el propietario mantiene la administración accesible en el propio servidor con la CLI de StackKits) se rechaza antes de guardar nada. La elección se conserva junto al StackSpec almacenado, que cambia solo cuando el despliegue de esa elección se aplicó en el servidor. La decisión permanece en los detalles del servidor hasta entonces; su `attempt` es `running` mientras ese despliegue aún puede finalizar y `failed` después de que terminara de otro modo, incluido uno cancelado. Tras un intento fallido se puede enviar de nuevo la misma opción u otra. El despliegue se vincula entonces al StackSpec de nodo aplicado del stack, también en un stack en ejecución, y el nodo reemplaza solo una intención almacenada rechazada para esta decisión. Sin `source_job_id` no se acepta nada más que esa decisión. Enviar la decisión, repetirla o cambiarla es decisión del propietario como persona en su propio inicio de sesión, en un plano de control autoalojado en su sesión de navegador, nunca de un agente, una clave de herramienta u otro token bearer (`privileged_route_owner_decision_person_only`); mantener la administración accesible desde fuera también necesita un inicio de sesión con multifactor de los últimos cinco minutos (`privileged_route_owner_step_up_required`).
 
 ```bash
 homelab api stacks retry-rollout <stack-id> [flags]
@@ -454,11 +728,11 @@ homelab api stacks retry-rollout <stack-id> [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `<stack-id>` | string | **Obligatorio.** ID del stack. |
-| `--candidate-spec` | object | Optional canonical StackSpec repairing missing route, access and data dependencies of already admitted modules. The pinned CLI validates it; revision CAS and candidate digest bind retries. Applied installations must use their existing change-set authority. |
-| `--current-spec-hash` | string | Normalized current node intent hash for an exact failed INIT whose immutable retry lineage proves a prior failed APPLY on this runtime. Required only for that partial INIT recovery; rejected on other paths. This is solely the CLI atomic CAS precondition, never authorization. Obtain through the pinned CLI resolve on the same current canonical node document. The durable receipt seals this value and lineage against changed replay. |
+| `--candidate-spec` | object | StackSpec canónico opcional que repara dependencias faltantes de ruta, acceso y datos de módulos ya admitidos. La CLI fijada lo valida; el CAS de revisión y el digest del candidato vinculan los reintentos. Las instalaciones aplicadas deben usar su autoridad de conjunto de cambios existente, excepto para la decisión exacta de ruta privilegiada del propietario. Un candidato que decide cómo se alcanza una ruta privilegiada solo se acepta del propietario como persona que ha iniciado sesión (`privileged_route_owner_decision_person_only` en caso contrario); mantenerla accesible desde fuera también necesita un inicio de sesión multifactor de los últimos cinco minutos (`privileged_route_owner_step_up_required`). |
+| `--current-spec-hash` | string | Hash normalizado de intención de nodo actual para un INIT fallido exacto cuyo linaje de reintento inmutable demuestra un APPLY fallido previo en este runtime. Obligatorio solo para esa recuperación de INIT parcial; rechazado en otras rutas. Esta es únicamente la precondición CAS atómica de la CLI, nunca autorización. Obtenerlo mediante resolve de la CLI fijada sobre el mismo documento de nodo canónico actual. El recibo duradero sella este valor y linaje frente a una repetición modificada. |
 | `--lease-id` | string | **Obligatorio.** Arrendamiento foundation gestionado activo exacto vinculado al trabajo fallido. |
 | `--owner-approved` | boolean | Required true when supplying a canonical initial-rollout repair candidate. |
-| `--source-job-id` | string | **Obligatorio.** Trabajo de despliegue fallido exacto que se usa como evidencia inmutable del reintento. |
+| `--source-job-id` | string | Trabajo de despliegue fallido exacto usado como evidencia de reintento inmutable. Obligatorio salvo que candidate_spec sea la decisión exacta de ruta privilegiada del propietario sobre el StackSpec comprometido (el candidato preparado de los detalles del servidor `privileged_route_decision`); tal decisión se ejecuta sin un trabajo de despliegue fallido, también en un stack en ejecución, y el nodo solo reemplaza su intención almacenada con exactamente esa decisión. |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api stacks routing ensure
@@ -483,11 +757,11 @@ homelab api stacks routing ensure <stack-id> [flags]
 | `--if-match` | string | Revisión de enrutamiento opcional para concurrencia optimista, por ejemplo `"3"`. |
 | `--domain` | string | **Obligatorio.** Dominio personalizado normalizado; se rechazan esquemas, rutas, puertos y comodines. |
 | `--ensure-rollout` | boolean | Solicita la reconciliación sin implicar que ya se haya despachado o aplicado. Predeterminado: `false`. |
-| `--expectations` | object | Omission preserves expectations for the same domain/server/lease. An explicit empty object clears optional DNS and TLS pins. |
+| `--expectations` | object | Omitirlo conserva las expectativas para el mismo dominio/servidor/arrendamiento. Un objeto vacío explícito borra las fijaciones opcionales de DNS y TLS. |
 | `--lease-id` | string | RuntimeLease exacto para un destino gestionado. Omítelo para un ServerRuntime local/Basement que realmente no tiene arrendamiento; los arrendamientos inventados se rechazan. |
 | `--mode` | string | **Obligatorio.** Uno de `custom-domain`. |
 | `--provenance` | object | **Obligatorio.** |
-| `--server-id` | string | **Obligatorio.** Destino ServerRuntime canónico exacto que pertenece al stack y al propietario. Para un arrendamiento gestionado, es el server_id que expone la proyección de operations/worker. Si esa fila del modelo de lectura aún no existe, Homelab solo puede crear este ID determinista a partir del arrendamiento exacto validado. |
+| `--server-id` | string | **Obligatorio.** Objetivo ServerRuntime canónico exacto perteneciente al stack y al propietario. Para un arrendamiento gestionado es el server_id expuesto por la proyección de worker de operations/. Si esa fila del modelo de lectura aún no existe, Homelab puede crear solo este ID determinista a partir del arrendamiento exacto validado. |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api stacks routing get
@@ -534,41 +808,43 @@ homelab api stacks routing targets <stack-id> [flags]
 
 Queue an owned node's typed Advanced or backup operation.
 
-Uses the same tenant- and owner-scoped dispatcher as the operator UI. The node executes through its authenticated channel, current release pin, native Advanced catalog and issued operation capability. Homelab never executes Terramate, apply, rollback, backup or restore itself. A mutation requires owner_approved; service locks and active server maintenance are checked before enqueue. Direct backup_run and backup_configure remain Basement-only; managed kits keep their schedule and sealed target-renewal authority. backup_configure derives the node's target and plan from existing custody and accepts no credential fields. advanced_change_set requires candidate_spec; rollback requires an exact rollback_target_ref; restore_drill may reuse a snapshot_anchor_id. ai_provider lets Private AI offer an external OpenAI-compatible provider: the kombify Vault seals the item wallet_item_id (the provider's API key) to the node, which must be listed as a host target of that item, the node binds it to ai_provider_base_url, and a drift reconcile applies the setting. ai_provider_disable removes it. Restore activation requires exactly one Idempotency-Key header, while other operations have no replay guarantee. Acceptance is not execution success; read the returned job and its scoped result to observe effects.
+Usa el mismo despachador delimitado por tenant y propietario que la UI del operador. El nodo ejecuta mediante su canal autenticado, pin de versión actual, catálogo Advanced nativo y capacidad de operación emitida. Homelab nunca ejecuta Terramate, apply, rollback, backup ni restore por sí mismo. Una mutación requiere owner_approved; los bloqueos de servicio y el mantenimiento activo del servidor se comprueban antes de encolar. Esta es la ruta de consola del propietario (panel de operador, aprobación de actualización de Guard, recorridos de aceptación) con la confirmación propia del propietario en `owner_approved`; no tiene herramienta MCP. La entrada de agente para una actualización y una ejecución de copia de seguridad es la tarjeta de acción gobernada de `run_managed_service_action` (`update`, `backup`), cuya Decision responde el equipamiento del agente. backup_run y backup_configure directos siguen siendo solo de Basement; los kits gestionados conservan su programación y su autoridad sellada de renovación de destino. backup_configure deriva el destino y el plan del nodo de la custodia existente y no acepta campos de credenciales. advanced_change_set requiere candidate_spec. Mientras la versión actual rechaza el StackSpec almacenado del stack, un candidate_spec responde 409 `stackspec_correction_required` con los `refused_fields`; el propietario acepta primero los ajustes corregidos en la página del servidor, lo que pasa por retry-rollout. Desde esa elección hasta que el servidor la aplica, cualquier otra escritura de los ajustes guardados y cualquier despliegue que los lleve al servidor responden 409 con el mismo código de motivo, incluidos deploy y apply; las observaciones, una ejecución en seco y una ejecución de copia de seguridad siguen siendo posibles, y también el reinicio, la actualización del sistema y la reparación del servidor. rollback requiere un rollback_target_ref exacto; restore_drill puede reutilizar un snapshot_anchor_id. ai_provider permite que Private AI ofrezca un proveedor externo compatible con OpenAI: kombify Vault sella el elemento wallet_item_id (la clave API del proveedor) al nodo, que debe figurar como destino de host de ese elemento; el nodo lo vincula a ai_provider_base_url, y una reconciliación de deriva aplica el ajuste. ai_provider_disable lo elimina. ssh_trust_recipient y ssh_trust_apply permiten que el servidor confíe en la CA SSH de kombify Vault del propietario: ssh_trust_recipient hace que el nodo responda el recipient_challenge del propietario con su declaración de destinatario firmada por el Owner y la devuelve con el destino de host que el propietario lista en el elemento de CA; después el propietario pide a kombify Vault la entrega ssh-ca-trust y ssh_trust_apply entrega su sealed_delivery al nodo, que instala TrustedUserCAKeys y los principales de cada usuario local. La activación de restauración requiere exactamente una cabecera Idempotency-Key, mientras que otras operaciones no tienen garantía de repetición. La aceptación no es éxito de ejecución; lee el trabajo devuelto y su resultado delimitado para observar los efectos.
 
 ```bash
 homelab api stacks stackkit run <stack-id> [flags]
 ```
 
-<Warning>Requires confirmation: This operation can change the node deployment, replace its services or restore its data; approve the selected operation and exact target before dispatch. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
+<Warning>Requiere confirmación. Esta operación puede cambiar el despliegue del nodo, reemplazar sus servicios o restaurar sus datos; aprueba la operación seleccionada y el destino exacto antes del despacho. Pasa `--yes` o responde a la pregunta; una ejecución no interactiva sin `--yes` se detiene antes de cualquier solicitud con el código de salida 9.</Warning>
 
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/stacks/{id}/stackkit/operations` |
-| Changes state | Yes |
-| MCP tool | `run_stackkit_operation` |
+| Cambia el estado | Sí |
+| Herramienta MCP | Ninguna |
 
-| Argument | Type | Description |
+| Argumento | Tipo | Descripción |
 | --- | --- | --- |
-| `<stack-id>` | string | **Required.** Stack ID. |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
 | `--activation-operation-id` | string | — |
-| `--agent-id` | string | **Required.** |
-| `--ai-provider-base-url` | string | https base URL of the OpenAI-compatible provider API for ai_provider. |
-| `--ai-provider-disable` | boolean | Remove the external provider instead of setting it. |
-| `--candidate-spec` | object | Canonical candidate StackSpec validated by the pinned node executor; required for advanced_change_set. |
+| `--agent-id` | string | **Obligatorio.** |
+| `--ai-provider-base-url` | string | URL base https de la API del proveedor compatible con OpenAI para ai_provider. |
+| `--ai-provider-disable` | boolean | Elimina el proveedor externo en lugar de configurarlo. |
+| `--candidate-spec` | object | StackSpec candidato canónico validado por el ejecutor de nodo fijado; obligatorio para advanced_change_set. |
 | `--operation-dry-run` | boolean | — |
 | `--offline` | boolean | — |
-| `--operation` | string | **Required.** One of `plan`, `apply`, `verify`, `upgrade`, `drift_detect`, `drift_reconcile`, `advanced_change_set`, `rollback`, `restore_drill`, `backup_run`, `backup_configure`, `backup_status`, `backup_restore`, `backup_restore_activate`, `backup_restore_recover`, `ai_provider`. |
+| `--operation` | string | **Obligatorio.** Uno de `plan`, `apply`, `verify`, `upgrade`, `drift_detect`, `drift_reconcile`, `advanced_change_set`, `rollback`, `restore_drill`, `backup_run`, `backup_configure`, `backup_status`, `backup_restore`, `backup_restore_activate`, `backup_restore_recover`, `ai_provider`, `ssh_trust_recipient`, `ssh_trust_apply`. |
 | `--owner-approved` | boolean | — |
+| `--recipient-challenge` | string | Desafío reciente del propietario que responde la declaración de destinatario del nodo; solo ssh_trust_recipient. |
 | `--restore-plan-hash` | string | — |
 | `--restore-result-id` | string | — |
 | `--rollback-target-ref` | string | Exact executor-state snapshot or change-set digest. |
+| `--sealed-delivery` | string | Sobre sellado ssh-ca-trust, ssh-ca-revoke o ssh-host-certificate de kombify Vault (texto JSON, solo material público); solo ssh_trust_apply. |
 | `--snapshot-anchor-id` | string | — |
-| `--stackkit` | string | Optional execution binding; normally derived from the stack's managed rollout. |
+| `--stackkit` | string | Vínculo de ejecución opcional; normalmente derivado del despliegue gestionado del stack. |
 | `--target-release` | string | — |
-| `--wallet-item-id` | string | kombify Vault item holding the provider's API key for ai_provider. |
-| `--wallet-item-rotate` | boolean | Deliver a rotated item that replaces the version the node holds. |
-| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+| `--wallet-item-id` | string | Elemento de kombify Vault que guarda la clave API del proveedor para ai_provider. |
+| `--wallet-item-rotate` | boolean | Entrega un elemento rotado que reemplaza la versión que guarda el nodo. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api stacks unified
 
@@ -587,6 +863,78 @@ homelab api stacks unified <stack-id> [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `<stack-id>` | string | **Obligatorio.** ID del stack. |
+
+## homelab api stacks use-cases configuration
+
+Obtiene la configuración de caso de uso instalada de un despliegue de StackKit propio.
+
+Lee esta vista antes de configurar o eliminar un caso de uso instalado. Pasa el `kit_deployment_id` del stack propio como `stack_id`. Devuelve la versión fijada, los workloads instalados, sus opciones y elegibilidad, y el `expected_spec_hash` nativo que requieren ambas escrituras cuando se puede inspeccionar la línea base. Si falta el hash, no escribas. Solo se muestran ajustes públicos y referencias opacas de secretos, nunca valores secretos. Esta llamada no cambia la configuración ni inicia un despliegue.
+
+```bash
+homelab api stacks use-cases configuration <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/use-cases/configuration` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_use_case_configuration` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+
+## homelab api stacks use-cases configure
+
+Cambia la configuración de un workload de caso de uso instalado.
+
+Redacta un cambio de configuración nativo para un workload de catálogo instalado (perfiles de cómputo, almacenamiento y aceleradores, ajustes públicos, referencias de secretos) frente a la línea base nombrada por `expected_spec_hash`, guarda el candidato y encola los trabajos del ciclo de vida de StackKit que lo aplican. La `Idempotency-Key` hace que un reintento reproduzca la aceptación original. Se rechaza con 409 mientras el stack está ocupado, un servicio está bloqueado, un servidor está en mantenimiento o la línea base cambió.
+
+```bash
+homelab api stacks use-cases configure <stack-id> <workload> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/use-cases/{workload}/configure` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `configure_use_case` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `<workload>` | string | **Obligatorio.** Slug del workload de catálogo instalado. |
+| `--accelerator-profile` | string | — |
+| `--compute-profile` | string | — |
+| `--expected-spec-hash` | string | **Obligatorio.** Hash de línea base nativo leído de la vista de configuración de casos de uso. |
+| `--secret-refs` | object | Referencias de secretos existentes por clave de catálogo. Los valores son referencias `secret://`, nunca material secreto. |
+| `--settings` | object | Ajustes públicos del catálogo por clave; cada valor es una cadena, booleano o número. |
+| `--storage-profile` | string | — |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api stacks use-cases remove
+
+Elimina un workload o un caso de uso completo de un despliegue de StackKit.
+
+Retira un workload instalado, o cada workload instalado de un caso de uso del catálogo, mediante el resolutor nativo frente a la línea base nombrada por `expected_spec_hash`, y encola los trabajos del ciclo de vida de StackKit. El workload deja de ejecutarse pero sus datos se retienen (`data_disposition: retain`). La `Idempotency-Key` hace que un reintento reproduzca la aceptación original; se rechaza con 409 mientras el stack está ocupado, un servicio está bloqueado o un servidor está en mantenimiento.
+
+```bash
+homelab api stacks use-cases remove <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/use-cases/remove` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `remove_use_case` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `--expected-spec-hash` | string | **Obligatorio.** Hash de línea base nativo leído de la vista de configuración de casos de uso. |
+| `--selector-kind` | string | **Obligatorio.** Uno de `workload`, `use_case`. |
+| `--selector-ref` | string | **Obligatorio.** Slug de workload o id de caso de uso del catálogo; sin espacios alrededor. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api stacks validate-import
 
@@ -623,3 +971,24 @@ homelab api stacks verify-chain <stack-id> [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `<stack-id>` | string | **Obligatorio.** ID del stack. |
+
+## homelab api stacks workers assign
+
+Asigna un servidor worker aprobado a un stack propio.
+
+Vincula un worker aprobado y conectado del propietario a un stack propio mediante el runtime canónico de servidor. Un worker aún no aprobado, o que ya pertenece a otro stack, responde 409; asignarlo al stack al que ya pertenece no hace nada. El cuerpo está vacío.
+
+```bash
+homelab api stacks workers assign <stack-id> <worker-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/workers/{workerId}/assign` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `assign_worker_to_stack` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatorio.** ID del stack. |
+| `<worker-id>` | string | **Obligatorio.** |

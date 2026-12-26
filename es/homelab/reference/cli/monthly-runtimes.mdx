@@ -2,9 +2,9 @@
 title: "homelab api monthly-runtimes"
 description: "Referencia generada de los comandos homelab api monthly-runtimes"
 sidebarTitle: "monthly-runtimes"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>Generado a partir del release v0.32.8 de Homelab (fuente `4c7d219a5d56`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
+<Note>Generado a partir del release v0.64.2 de Homelab (fuente `a3ef7bf012d4`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
 
 ## homelab api monthly-runtimes cleanup-readback
 
@@ -25,6 +25,28 @@ homelab api monthly-runtimes cleanup-readback <lease-id> [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `<lease-id>` | string | **Obligatorio.** ID del arrendamiento de runtime mensual. |
+
+## homelab api monthly-runtimes creation-pause
+
+Lee si los nuevos servidores gestionados están en pausa.
+
+Devuelve la protección de creación de la cuenta que ha iniciado sesión para un proveedor gestionado y una región: ready, paused tras fallos cualificados repetidos del proveedor (con el recuento de fallos, la última clase de fallo y el momento en que se reanuda la creación), o held mientras una creación sigue en curso o se está reconciliando. Solo se retiene la creación; leer, detener y eliminar servidores existentes sigue disponible.
+
+```bash
+homelab api monthly-runtimes creation-pause [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/runtime/creation-pauses` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_managed_creation_pause` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--provider-id` | string | **Obligatorio.** |
+| `--region` | string | La ubicación solicitada, una región de `provider_regions` de las `locations` de la oferta; omitida para la predeterminada. |
+| `--offering-id` | string | Oferta opcional de runtime gestionado comprobada frente al margen en vivo del proveedor. |
 
 ## homelab api monthly-runtimes decommission
 
@@ -50,6 +72,49 @@ homelab api monthly-runtimes decommission <lease-id> [flags]
 | `--force` | boolean | Predeterminado: `false`. |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
+## homelab api monthly-runtimes export
+
+Solicita el paquete de exportación de Managed a autoalojado dentro de la ventana de exportación.
+
+Delimitado al Owner, solo mientras la ventana de exportación está abierta. Registra la solicitud y anota su primera hora en la retención de facturación del servidor, y después devuelve el manifiesto del paquete: la especificación del stack (leída mediante la ruta de exportación del stack), el disco del servidor detenido retenido en el proveedor y las instantáneas de copia de seguridad del almacén de objetos gestionado del stack, cada uno retenido hasta export_window_ends_at. Los bytes del paquete se entregan desde el almacenamiento de objetos, nunca a través de esta API: la respuesta lleva una página acotada de enlaces GET presignados de corta duración (15 minutos) al almacenamiento de objetos para las copias de seguridad del stack, acuñados con el token de almacenamiento propio del stack. Pagina con continuation_token hasta que backup_truncated sea false. Repetir la solicitud conserva la primera hora y acuña enlaces nuevos.
+
+```bash
+homelab api monthly-runtimes export <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/export` |
+| Cambia el estado | Sí |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatorio.** ID del arrendamiento de runtime mensual. |
+| `--continuation-token` | string | Cursor opaco de backup_next_continuation_token de la página anterior. |
+| `--max-keys` | integer | Enlaces por página; 0 o ausente significa 100. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api monthly-runtimes export-window
+
+Lee la ventana de exportación de un runtime gestionado suspendido o terminado.
+
+Delimitado al Owner. Cuando termina la suscripción detrás de un servidor gestionado o se disputa su pago, el servidor se detiene en su sitio y se abre la ventana de exportación de 30 días de los términos 17.2 (estado open, cerrada después de export_window_ends_at). Un servidor sin tal retención informa estado none. No necesita entitlement de runtime gestionado, que una cuenta suspendida ha perdido. Nunca devuelve bytes de archivo; los componentes nombran dónde se guarda cada parte del paquete de exportación.
+
+```bash
+homelab api monthly-runtimes export-window <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monthly-runtimes/{lease_id}/export-window` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_monthly_runtime_export_window` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<lease-id>` | string | **Obligatorio.** ID del arrendamiento de runtime mensual. |
+
 ## homelab api monthly-runtimes get
 
 Obtiene el estado del runtime mensual.
@@ -72,7 +137,7 @@ homelab api monthly-runtimes get <lease-id> [flags]
 
 Lista las ofertas de runtime mensual.
 
-Devuelve las ofertas públicas de runtime por suscripción, sin datos del proveedor.
+Devuelve ofertas de suscripción con el paquete que aprovisiona cada proveedor y el orden predeterminado de proveedores. Premium y Large requieren All You Need. Cada proveedor lleva cada oferta. `locations` nombra cada lugar en el que la cuenta puede pedir un servidor, el predeterminado primero; el tamaño y su precio son iguales en todas partes. Una cuenta con residencia de datos en la UE obtiene solo los lugares dentro de la UE. Si un lugar puede aceptar un servidor ahora mismo se consulta con `GET /api/v1/runtime/creation-pauses` con el proveedor y su región allí.
 
 ```bash
 homelab api monthly-runtimes offerings [flags]
@@ -151,7 +216,7 @@ homelab api monthly-runtimes recreate <lease-id> [flags]
 
 Archiva un registro de custodia heredado o no vinculado tras la limpieza en el proveedor.
 
-Quita un arrendamiento heredado o no vinculado, no ejecutable, del panel activo solo después de que el propietario confirme que su recurso del proveedor ya se eliminó. Esta operación nunca contacta con un proveedor ni elimina un recurso del proveedor, y se rechaza para las generaciones controladas por el proveedor de Homelab.
+Elimina un arrendamiento heredado o no vinculado no ejecutable del panel activo solo después de que el propietario confirme que su recurso del proveedor ya se eliminó. Esta operación nunca contacta ni elimina un recurso del proveedor y se rechaza para generaciones controladas por el proveedor de Homelab.
 
 ```bash
 homelab api monthly-runtimes resolve-custody <lease-id> [flags]

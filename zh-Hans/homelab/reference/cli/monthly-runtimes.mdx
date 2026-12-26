@@ -2,9 +2,9 @@
 title: "homelab api monthly-runtimes"
 description: "homelab api monthly-runtimes 命令的生成参考"
 sidebarTitle: "monthly-runtimes"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>由 Homelab v0.32.8 版本生成（源码 `4c7d219a5d56`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
 
 ## homelab api monthly-runtimes cleanup-readback
 
@@ -25,6 +25,28 @@ homelab api monthly-runtimes cleanup-readback <lease-id> [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `<lease-id>` | string | **必填。** 月度运行时租约 ID。 |
+
+## homelab api monthly-runtimes creation-pause
+
+读取新受管服务器是否处于暂停状态。
+
+返回已登录账户针对一个受管提供商和区域的创建保护状态：ready、在提供商重复发生符合条件的故障后为 paused（附带故障次数、最后故障类别和创建恢复时间），或者在某个创建仍在进行或协调中时为 held。只会暂停创建；读取、停止和删除现有服务器仍然可用。
+
+```bash
+homelab api monthly-runtimes creation-pause [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/runtime/creation-pauses` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_managed_creation_pause` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--provider-id` | string | **必填。** |
+| `--region` | string | 请求的位置，即产品 `locations` 的 `provider_regions` 中的区域；省略时为默认位置。 |
+| `--offering-id` | string | 根据提供商实时余量检查的可选受管运行时产品。 |
 
 ## homelab api monthly-runtimes decommission
 
@@ -50,6 +72,49 @@ homelab api monthly-runtimes decommission <lease-id> [flags]
 | `--force` | boolean | 默认值：`false`。 |
 | `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
+## homelab api monthly-runtimes export
+
+在导出窗口内请求 Managed 到自托管的导出包。
+
+仅限所有者范围，并且仅在导出窗口开放期间可用。记录该请求并将其首次时间记录在服务器的计费保留上，然后返回包清单：栈规格（通过栈导出路由读取）、在提供商处保留的已停止服务器的磁盘，以及栈受管对象存储中的备份快照，均保留至 export_window_ends_at。包字节从对象存储交付，绝不通过此 API：响应携带栈备份的一页有限数量的短期（15 分钟）预签名对象存储 GET 链接，使用栈自己的按栈存储令牌签发。使用 continuation_token 分页直到 backup_truncated 为 false。重复请求会保留首次请求时间并签发新链接。
+
+```bash
+homelab api monthly-runtimes export <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/monthly-runtimes/{lease_id}/export` |
+| 更改状态 | 是 |
+| MCP 工具 | 无 |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<lease-id>` | string | **必填。** 月度运行时租约 ID。 |
+| `--continuation-token` | string | 上一页 backup_next_continuation_token 的不透明游标。 |
+| `--max-keys` | integer | 每页链接数；0 或省略表示 100。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api monthly-runtimes export-window
+
+读取已暂停或已结束的受管运行时的导出窗口。
+
+仅限所有者范围。当受管服务器背后的订阅结束或其付款发生争议时，服务器会原地停止，并开启条款 17.2 中 30 天的导出窗口（状态为 open，在 export_window_ends_at 之后关闭）。没有此类保留的服务器报告状态 none。不需要受管运行时权益，而暂停的账户已失去该权益。绝不返回归档字节；各组件给出导出包每一部分的保存位置。
+
+```bash
+homelab api monthly-runtimes export-window <lease-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monthly-runtimes/{lease_id}/export-window` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_monthly_runtime_export_window` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<lease-id>` | string | **必填。** 月度运行时租约 ID。 |
+
 ## homelab api monthly-runtimes get
 
 获取月度运行时状态。
@@ -72,7 +137,7 @@ homelab api monthly-runtimes get <lease-id> [flags]
 
 列出月度运行时套餐。
 
-返回公开的、不含提供商信息的订阅运行时套餐。
+返回订阅产品以及每个提供商提供的套餐和默认提供商顺序。Premium 和 Large 需要 All You Need。每个提供商提供所有产品。`locations` 列出账户可订购服务器的每个地点，默认地点在首位；所有地点的大小和价格相同。具有 EU 数据驻留的账户只能获得 EU 内的地点。地点当前能否接收服务器可通过 `GET /api/v1/runtime/creation-pauses` 传入该提供商及其区域查询。
 
 ```bash
 homelab api monthly-runtimes offerings [flags]
@@ -151,7 +216,7 @@ homelab api monthly-runtimes recreate <lease-id> [flags]
 
 在提供商清理之后，归档旧版或未绑定的托管记录。
 
-仅在所有者确认其提供商资源已被移除后，才从活动仪表板中移除不可执行的旧版或未绑定租约。此操作从不联系或删除提供商资源，并且对于由 Homelab 提供商控制的代际会被拒绝。
+仅在所有者确认提供商的资源已被移除后，才从活动仪表板移除不可执行的旧版或未绑定租约。此操作绝不会联系或删除提供商资源，并且对于 Homelab 提供商控制的代次会被拒绝。
 
 ```bash
 homelab api monthly-runtimes resolve-custody <lease-id> [flags]
@@ -168,7 +233,7 @@ homelab api monthly-runtimes resolve-custody <lease-id> [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `<lease-id>` | string | **必填。** 月度运行时租约 ID。 |
-| `--provider-cleanup-confirmed` | boolean | **必填。** 可选值：`true`。 |
+| `--provider-cleanup-confirmed` | boolean | **必填。** `true` 之一。 |
 | `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api monthly-runtimes ssh disable

@@ -2,9 +2,9 @@
 title: "homelab api unifier"
 description: "homelab api unifier 命令的生成参考"
 sidebarTitle: "unifier"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>由 Homelab v0.32.8 版本生成（源码 `4c7d219a5d56`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
 
 ## homelab api unifier analyze
 
@@ -25,6 +25,118 @@ homelab api unifier analyze [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `--body` | json | **必填。** JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api unifier discard-creation-draft
+
+结束已登录所有者针对某个创建流程的草稿。
+
+在接受创建后或所有者离开时，移除所有者某个创建流程的草稿。移除不存在的草稿会成功。
+
+```bash
+homelab api unifier discard-creation-draft [flags]
+```
+
+<Warning>需要确认：此操作会丢弃所有者为此创建流程尚未完成的回答。传入 `--yes` 或回答提示；未使用 `--yes` 的非交互式运行会在发出任何请求之前以退出码 9 停止。</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/creation/drafts/{key}` |
+| 更改状态 | 是 |
+| MCP 工具 | 无 |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--key` | string | **必填。** 创建流程及其目标，按向导的命名（stack-create、stack-install-&lt;server&gt;、add-use-case-&lt;stack&gt;、add-server-&lt;stack&gt;）。 |
+
+## homelab api unifier get-creation-draft
+
+读取已登录所有者在某个创建流程中的进度位置。
+
+返回所有者某个创建流程的草稿：当前步骤和最远步骤以及非机密回答，以便在一个框架中开始的创建（kombify Cloud 弹窗、工作表、单个步骤）可以在另一个框架或另一台设备上继续。过期草稿会消失；没有草稿时答案为 `draft: null`。
+
+```bash
+homelab api unifier get-creation-draft [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/creation/drafts/{key}` |
+| 更改状态 | 否 |
+| MCP 工具 | `read_creation_draft` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--key` | string | **必填。** 创建流程及其目标，按向导的命名（stack-create、stack-install-&lt;server&gt;、add-use-case-&lt;stack&gt;、add-server-&lt;stack&gt;）。 |
+
+## homelab api unifier layout recommend
+
+为计划变更计算并记录经验证的工作负载布局。
+
+为添加服务器或添加用例变更规划所选目标的运行位置。添加服务器变更在其所拥有的 StackKit 部署的节点上规划；添加用例变更则在租户内所有者 homelab 的每台服务器上规划（所有自有部署和已连接的裸服务器），`target` 指定执行位置：`extend` 扩展现有部署（`stack_id` 中的部署或其他部署），或 `found` 在裸服务器上新建部署（仅供参考）。使用已固定的 StackKits 可行性检查验证该选项，若可行则记录为开放推荐，所有者可在目标部署上运行向导时接受、拒绝或暂停。未验证的选项返回状态 `unverified` 且没有 id。`pins` 携带所有者的“选择其他服务器”选择（用例 id 到服务器 id）：规划器会在声明所选服务器的部署上重新求解，结果像其他选项一样验证。添加服务器变更只能固定到该服务器加入的部署中的服务器；位于此租户所有者部署之外的服务器会以 `layout_pin_server_unavailable` 拒绝。记录提案但不更改任何基础设施。
+
+```bash
+homelab api unifier layout recommend [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/recommendations` |
+| 更改状态 | 是 |
+| MCP 工具 | `recommend_layout` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--compute-profile` | string | — |
+| `--flow` | string | **必填。** `add-server`、`add-use-case` 之一。 |
+| `--goals` | string\[\] | **必填。** |
+| `--pins` | object | 所有者按用例选择的服务器，用例 id 到服务器 id。每个选定服务器必须属于该租户内所有者的一个部署（对于 add-server，为该服务器加入的部署），并且每个固定的用例必须是 `goals` 的一部分。 |
+| `--planned-node` | object | add-server 运行所带入的节点，当其在注册前已知大小时。 |
+| `--stack-id` | string | **必填。** |
+| `--use-case-capabilities` | object | — |
+| `--use-case-settings` | object | — |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api unifier layout reject
+
+拒绝一条布局推荐。
+
+将已认证所有者一条开放或已暂停的布局推荐标记为已拒绝，使其不再提供，并返回其更新后的视图。处于任何其他状态的推荐返回 409 `layout_recommendation_changed`。
+
+```bash
+homelab api unifier layout reject <recommendation-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/recommendations/{id}/reject` |
+| 更改状态 | 是 |
+| MCP 工具 | `reject_layout_recommendation` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<recommendation-id>` | string | **必填。** 布局推荐 id。 |
+
+## homelab api unifier layout snooze
+
+将一条布局推荐延迟到稍后时间。
+
+将已认证所有者的一条开放或已暂停的布局推荐隐藏到 `until`，该时间必须位于未来且不超过 90 天，并返回其更新后的视图。处于任何其他状态的推荐返回 409 `layout_recommendation_changed`。
+
+```bash
+homelab api unifier layout snooze <recommendation-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/recommendations/{id}/snooze` |
+| 更改状态 | 是 |
+| MCP 工具 | `snooze_layout_recommendation` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<recommendation-id>` | string | **必填。** 布局推荐 id。 |
+| `--until` | string | **必填。** 延迟结束时间，最多提前 90 天。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api unifier pipeline preview
 
@@ -83,6 +195,68 @@ homelab api unifier pipeline validate [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `--body` | json | **必填。** JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api unifier put-creation-draft
+
+保留已登录所有者在某个创建流程中的进度位置。
+
+替换所有者某个创建流程的草稿并续期（最后一次写入后七天）。恢复进行中的设置时，请先读取现有草稿。保存仅记录进度；不会启动滚动部署。正文严格解码。若响应的某个以其命名的字段中包含密码、口令、令牌、密钥或其他机密，则以 `creation_draft_secret_field` 拒绝，绝不会存储或剥离；响应只给出字段名，绝不给出其值。所有者的过期草稿会随此次写入被移除。
+
+```bash
+homelab api unifier put-creation-draft [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/creation/drafts/{key}` |
+| 更改状态 | 是 |
+| MCP 工具 | `put_creation_draft` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--key` | string | **必填。** 创建流程及其目标，按向导的命名（stack-create、stack-install-&lt;server&gt;、add-use-case-&lt;stack&gt;、add-server-&lt;stack&gt;）。 |
+| `--answers` | object | **必填。** 向导的回答，不含密钥，最多 48 KiB。 |
+| `--furthest` | string | **必填。** `goals`、`server`、`access`、`users`、`login` 之一。 |
+| `--process` | string | **必填。** `stack`、`place-on-server`、`add-server`、`add-server-found`、`join-on-server`、`add-use-case`、`homelab-settings` 之一。 |
+| `--step` | string | **必填。** `goals`、`server`、`access`、`users`、`login` 之一。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api unifier recommendations
+
+为向导选择的目标和服务排序 StackKits。
+
+根据所选目标、部署通道和模式、已认证所有者的 worker 清单及其自我声明，计算排序后的 StackKit 推荐结果。安全且幂等：不会存储任何内容。未就绪状态（`incomplete`、`stale`、`degraded`）仍是有用的答案，并会指出需要提供的证据。
+
+```bash
+homelab api unifier recommendations [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/recommendations` |
+| 更改状态 | 否 |
+| MCP 工具 | `recommend_stackkits` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--available-goals` | string\[\] | 已发布目录提供的用例。 |
+| `--compute-profile` | string | — |
+| `--concurrent-workloads` | integer | 默认 `2`。 |
+| `--deployment-lane` | string | **必填。** `saas`、`self-hosted` 之一。 |
+| `--goals` | string\[\] | — |
+| `--kit-slug` | string | kit/核心内存上下文提示。 |
+| `--provider-id` | string | — |
+| `--runtime-offering-id` | string | 显式计划的提供商产品；与 provider_id 一起标识其实际套餐。 |
+| `--selection-intent` | string | all 询问完整 homelab 模板应预选 available_goals 中的哪些。`all` 之一。 |
+| `--server-capacity` | object | 规划容量提示，绝不是经证实的滚动部署事实。 |
+| `--server-fit` | object | 用于整栈适配评估的目标服务器或受管产品。 |
+| `--services` | string\[\] | — |
+| `--smart-home-context` | object | — |
+| `--smart-home-settings` | object | 按 id 的智能家居设置决定。 |
+| `--surface` | string | **必填。** `easy`、`techie` 之一。 |
+| `--use-case-capabilities` | object | — |
+| `--use-case-settings` | object | — |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api unifier unify
 

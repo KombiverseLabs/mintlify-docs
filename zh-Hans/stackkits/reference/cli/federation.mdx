@@ -1,6 +1,6 @@
 ---
 title: "stackkit federation"
-description: "管理本地 Federation 绑定证据"
+description: "管理本地 Federation 绑定证据 stackkit federation 命令参考：用法与标志。"
 sidebarTitle: "federation"
 ---
 管理本地 Federation 绑定证据。
@@ -9,7 +9,7 @@ sidebarTitle: "federation"
 stackkit federation [flags]
 ```
 
-子命令：[`stackkit federation binding`](#stackkit-federation-binding), [`stackkit federation control`](#stackkit-federation-control), [`stackkit federation link`](#stackkit-federation-link)
+子命令：[`stackkit federation binding`](#stackkit-federation-binding)、[`stackkit federation control`](#stackkit-federation-control)、[`stackkit federation link`](#stackkit-federation-link)
 
 ## stackkit federation binding
 
@@ -19,7 +19,7 @@ stackkit federation [flags]
 stackkit federation binding [flags]
 ```
 
-子命令：[`stackkit federation binding adopt`](#stackkit-federation-binding-adopt), [`stackkit federation binding import`](#stackkit-federation-binding-import)
+子命令：[`stackkit federation binding adopt`](#stackkit-federation-binding-adopt)、[`stackkit federation binding import`](#stackkit-federation-binding-import)
 
 ### stackkit federation binding adopt
 
@@ -34,7 +34,7 @@ stackkit federation binding adopt [flags]
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `--binding` | string | — | 限定在工作区内的未签名外部 Federation 绑定 JSON |
-| `--inventory` | string | — | 限定在工作区内、要原子更新的 inventory.json |
+| `--inventory` | string | — | 要原子更新的工作区限制 inventory.json 或 inventory.yaml（默认：generate 使用的 Inventory） |
 | `--resolved-plan` | string | — | 限定在工作区内的规范 ResolvedPlan（否则在 Inventory 旁推导） |
 
 ### stackkit federation binding import
@@ -48,7 +48,7 @@ stackkit federation binding import [flags]
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `--admission` | string | — | 限定在工作区内、经 Owner 签名的 Federation 绑定准入 JSON |
-| `--inventory` | string | — | 限定在工作区内、要原子更新的 inventory.json |
+| `--inventory` | string | — | 要原子更新的工作区限制 inventory.json 或 inventory.yaml（默认：generate 使用的 Inventory） |
 | `--resolved-plan` | string | — | 限定在工作区内的规范 ResolvedPlan（否则在 Inventory 旁推导） |
 
 ## stackkit federation control
@@ -59,7 +59,7 @@ stackkit federation binding import [flags]
 stackkit federation control [flags]
 ```
 
-子命令：[`stackkit federation control bind`](#stackkit-federation-control-bind), [`stackkit federation control send`](#stackkit-federation-control-send), [`stackkit federation control sign`](#stackkit-federation-control-sign), [`stackkit federation control withdraw`](#stackkit-federation-control-withdraw)
+子命令：[`stackkit federation control bind`](#stackkit-federation-control-bind)、[`stackkit federation control send`](#stackkit-federation-control-send)、[`stackkit federation control sign`](#stackkit-federation-control-sign)、[`stackkit federation control withdraw`](#stackkit-federation-control-withdraw)
 
 ### stackkit federation control bind
 
@@ -100,7 +100,11 @@ stackkit federation control sign [flags]
 
 ### stackkit federation control withdraw
 
-持久撤回接收方授权，包括现有的 TLS 会话。
+持久化撤回接收方权限和此节点的控制代理记录。
+
+撤回已准入的接收方（包括现有 TLS 会话），并删除此节点的出站控制代理记录（Home Owner 或 Cloud 成员）。撤回已不存在的内容会成功。即使无法读取接收方托管，记录也会被删除；该错误仍会报告。
+
+撤回不会等待正在运行的 Apply。如果此服务器的 Apply 正在运行，其控制代理步骤可能会在撤回后再次记录该策略；之后再运行 stackkit verify 会报告磁盘上的内容，因此请在该 Apply 结束后运行一次，如果仍显示控制代理已验证，则再次撤回。
 
 ```bash
 stackkit federation control withdraw [flags]
@@ -108,17 +112,19 @@ stackkit federation control withdraw [flags]
 
 ## stackkit federation link
 
-绑定并停止外部 Federation 网络结构的本地部分。
+生成密钥、绑定、租用并删除此节点在站点间链接中的一半。
 
 ```bash
 stackkit federation link [flags]
 ```
 
-子命令：[`stackkit federation link bind`](#stackkit-federation-link-bind), [`stackkit federation link stop`](#stackkit-federation-link-stop)
+子命令：[`stackkit federation link bind`](#stackkit-federation-link-bind)、[`stackkit federation link key`](#stackkit-federation-link-key)、[`stackkit federation link lease`](#stackkit-federation-link-lease)、[`stackkit federation link remove`](#stackkit-federation-link-remove)
 
 ### stackkit federation link bind
 
-将外部 WireGuard 句柄纳入本地 Owner 托管。
+验证对等方的链接密钥声明并绑定链接。
+
+对照此节点 Inventory 中的绑定验证对等节点签名的链接密钥声明，并写入链接托管。Home 对照其为该节点固定的成员密钥验证 Cloud 的声明，并需要 Cloud 的端点（`--peer-endpoint` IPv4:51820）；Cloud 对照其在加入时固定的 Owner 密钥验证 Home 的声明，且不接受端点。除非 Home 已撤销绑定的成员密钥，否则会拒绝与已绑定密钥不同的对等密钥。安装 Home 的租约后，链接会在下一次 apply 时建立。
 
 ```bash
 stackkit federation link bind [flags]
@@ -126,17 +132,74 @@ stackkit federation link bind [flags]
 
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `--file` | string | — | 外部网络结构托管 JSON；不含私钥 |
+| `--peer-endpoint` | string | — | Cloud 的 IPv4:51820 端点（仅 Home） |
+| `--peer-statement` | string | — | 保存对等方签名链接密钥声明的工作区限制文件 |
 
-### stackkit federation link stop
+### stackkit federation link key
 
-停止已采纳的接口，但不删除外部网络结构。
+生成此节点的链接密钥并写入其签名声明。
+
+在此节点没有 WireGuard 链接密钥时创建它，并为对等节点写入其签名的链接密钥声明。私钥保存在链接托管中的 0600 文件中；声明仅携带公钥。Home 使用 Owner 密钥签名并指定两个隧道地址（198.18.0.0/15 内一个 /30 的两个主机地址）；Cloud 使用其成员密钥签名且不指定地址。再次运行会保留密钥并签发新的声明。
 
 ```bash
-stackkit federation link stop [flags]
+stackkit federation link key [flags]
 ```
 
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `--fabric-ref` | string | — | 确切的已采纳不透明网络结构引用 |
+| `--cloud-address` | string | — | Cloud 的隧道地址（仅 Home） |
+| `--home-address` | string | — | Home 的隧道地址（仅 Home） |
+| `--out` | string | — | 用于签名链接密钥声明的工作区限制文件 |
 
+### stackkit federation link lease
+
+签署并安装保持站点间链接开放的租约。
+
+```bash
+stackkit federation link lease [flags]
+```
+
+子命令：[`stackkit federation link lease install`](#stackkit-federation-link-lease-install)、[`stackkit federation link lease sign`](#stackkit-federation-link-lease-sign)
+
+#### stackkit federation link lease install
+
+在此节点上安装 Home 的链接租约。
+
+对照链接托管验证 Home 的签名链接租约并安装它：租约必须由已固定的 Home 密钥签名、指定此节点的绑定、比已安装租约更新，并且至少剩余 60 秒。在 Home 上，Cloud 的成员密钥仍必须保持固定。当链接的防火墙表存在时，会按租约的超时时间再次允许该对等节点并回读；在首次 apply 之前，租约在托管中等待。若节点重启后因租约已结束或时钟未知未同步而未恢复的链接，会随新租约恢复。当链接随租约建立时为 "installed"，需要 'stackkit apply' 时为 "pending-apply"。被拒绝的租约不会更改任何内容；请向 Home 请求新的租约。
+
+```bash
+stackkit federation link lease install [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--lease` | string | — | 保存 Home 签名链接租约的工作区限制文件 |
+
+#### stackkit federation link lease sign
+
+在 Home 上签署链接租约。
+
+使用 Home 的 Owner 密钥为已绑定的站点间链接签署租约。租约在两个内核中保持 Cloud 准入，直到结束，最多 24 小时。Home 仅在其为 Cloud 节点固定的成员密钥未被撤销且仍是链接绑定所用密钥时签名。使用 'stackkit federation link lease install' 在两个节点上安装该租约。
+
+```bash
+stackkit federation link lease sign [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--out` | string | — | 用于签名链接租约的工作区限制文件 |
+| `--valid-for` | duration | `24h0m0s` | 租约时长，从 2m 到 24h |
+
+### stackkit federation link remove
+
+删除此节点在站点间链接中的一半。
+
+删除链接接口、其 nft 表、链接托管、声明以及该 fabric 的所有链接密钥，然后回读确认没有残留。删除已不存在的链接会成功并报告 alreadyAbsent。
+
+```bash
+stackkit federation link remove [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--fabric-ref` | string | — | 链接的 fabric 引用 |

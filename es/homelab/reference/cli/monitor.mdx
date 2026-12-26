@@ -2,9 +2,9 @@
 title: "homelab api monitor"
 description: "Referencia generada de los comandos homelab api monitor"
 sidebarTitle: "monitor"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generado a partir del release v0.64.2 de Homelab (fuente `a3ef7bf012d4`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
 
 ## homelab api monitor alerts list
 
@@ -54,19 +54,33 @@ homelab api monitor availability [flags]
 | --- | --- | --- |
 | `--window` | string | Conjunto cerrado; una ventana ilimitada sería un mando para la denegación de servicio. Uno de `24h`, `7d`, `30d`, `90d`. Predeterminado: `"30d"`. |
 | `--server-id` | string | Limita el informe a un servidor, para la página de detalle del servidor. |
+| `--service-id` | string | Delimita `services` a un servicio (404 cuando no es uno de los de quien llama). Los servidores no cambian. |
+
+## homelab api monitor backups
+
+Salud de copias de seguridad de los servidores del propietario, legible por cualquier propietario que haya iniciado sesión.
+
+La misma proyección que `getInventoryBackups` (frescura de instantáneas, simulacro de restauración, programación, almacén externo, resultado por día, última ejecución y último fallo), autorizada como las demás lecturas de monitorización del propietario, por lo que no necesita entitlement de inventario. Solo Owner.
+
+```bash
+homelab api monitor backups [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/backups` |
+| Cambia el estado | No |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--server-id` | string | Solo este servidor; 404 cuando no es uno de los de quien llama. |
 
 ## homelab api monitor domains
 
 Read domain lifecycle and observed DNS/TLS differences.
 
-Owner and tenant scoped, read-only projection of canonical routing,
-server domains and service endpoints. Registration expiry from RDAP
-and certificate expiry from the presented public TLS leaf are separate
-facts with independent sources and observation deadlines. Missing data
-stays unknown. Expected DNS is never inferred from observed addresses.
-Proxied origins are explicitly unobservable from recursive public DNS.
-Conditions persist across failures and stale observations, and resolve
-only after fresh positive evidence. An unavailable store returns 503.
+Proyección de solo lectura delimitada al propietario y al tenant del enrutamiento canónico, dominios de servidor y endpoints de servicio. La caducidad del registro desde RDAP y la caducidad del certificado desde la hoja TLS pública presentada son hechos separados con fuentes y plazos de observación independientes. Los datos faltantes permanecen desconocidos. El DNS esperado nunca se infiere de las direcciones observadas. Los orígenes proxiados son explícitamente no observables desde DNS público recursivo. Las condiciones persisten a través de fallos y observaciones obsoletas, y se resuelven solo tras evidencia positiva reciente. Un almacén no disponible devuelve 503.
 
 ```bash
 homelab api monitor domains [flags]
@@ -75,10 +89,10 @@ homelab api monitor domains [flags]
 | | |
 | --- | --- |
 | HTTP | `GET /api/v1/monitor/domains` |
-| Changes state | No |
-| MCP tool | `get_monitor_domains` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_monitor_domains` |
 
-| Argument | Type | Description |
+| Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `--server-id` | string | — |
 | `--service-id` | string | — |
@@ -87,18 +101,7 @@ homelab api monitor domains [flags]
 
 Read active and recovered drive-health condition episodes.
 
-Authenticated, tenant-scoped read of hardware and collection conditions.
-Each condition names its affected server and, when attributable, immutable
-drive identity, severity, observed evidence and recommended next step.
-Collection failures are distinct from hardware diagnoses. Stable episode
-IDs deduplicate unchanged conditions; resolved_at records recovery only
-when fresh evidence covers the condition. Anonymous collection incidents
-deduplicate by server and path, independently of anonymous hardware IDs.
-Nonzero cumulative counters describe historical totals; measured increases
-are separate conditions. NVMe command-error increases and consumed rated
-endurance are advisories, rather than standalone evidence of media failure.
-Resolved history is bounded to 64 episodes per condition scope and 90 days.
-Reads initiate no repair, device mutation or provider action.
+Lectura autenticada y delimitada al tenant de condiciones de hardware y recolección. Cada condición nombra su servidor afectado y, cuando es atribuible, la identidad inmutable de la unidad, la severidad, la evidencia observada y el siguiente paso recomendado. Los fallos de recolección son distintos de los diagnósticos de hardware. Los IDs de episodio estables deduplican condiciones sin cambios; resolved_at registra la recuperación solo cuando evidencia reciente cubre la condición. Los incidentes de recolección anónimos se deduplican por servidor y ruta, independientemente de los IDs de hardware anónimos. Los contadores acumulativos distintos de cero describen totales históricos; los aumentos medidos son condiciones separadas. Los aumentos de errores de comando NVMe y el desgaste nominal consumido son avisos, no evidencia independiente de fallo del medio. El historial resuelto está acotado a 64 episodios por ámbito de condición y 90 días. Las lecturas no inician reparación, mutación del dispositivo ni acción del proveedor.
 
 ```bash
 homelab api monitor drive-health alerts [flags]
@@ -107,31 +110,18 @@ homelab api monitor drive-health alerts [flags]
 | | |
 | --- | --- |
 | HTTP | `GET /api/v1/monitor/drive-health/alerts` |
-| Changes state | No |
-| MCP tool | `get_monitor_drive_health_alerts` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_monitor_drive_health_alerts` |
 
-| Argument | Type | Description |
+| Argumento | Tipo | Descripción |
 | --- | --- | --- |
-| `--server-id` | string | Restrict evidence to one server within the authenticated tenant; an unobserved server remains explicitly missing. |
+| `--server-id` | string | Restringe la evidencia a un servidor dentro del tenant autenticado; un servidor no observado permanece explícitamente como faltante. |
 
 ## homelab api monitor drive-health get
 
 Read per-drive SMART and NVMe health evidence.
 
-Authenticated, tenant-scoped projection of Guard drive observations.
-Self-hosted installations use their configured installation tenant.
-Hardware identities retain history independently of mutable device paths;
-replacements never inherit earlier readings. Anonymous observations have
-attempt-specific IDs and cannot establish historical continuity.
-Missing, unsupported, inaccessible, incomplete, stale and disconnected
-observations stay explicit and cannot imply healthy hardware. A server
-with no observations returns a missing state when selected explicitly.
-Last successful readings remain historical evidence when a new attempt
-fails. Only a complete inventory or an explicit missing observation can
-establish disconnection, and an unreadable identity at a seen path stays
-uncertain. Reads age evidence and condition episodes, without initiating
-collection, self-tests, repairs, provisioning or other device actions.
-Capacity growth forecasts remain on the separate storage-forecast route.
+Proyección autenticada y delimitada al tenant de las observaciones de unidades de Guard. Las instalaciones autoalojadas usan su tenant de instalación configurado. Las identidades de hardware conservan el historial independientemente de las rutas de dispositivo mutables; los reemplazos nunca heredan lecturas anteriores. Las observaciones anónimas tienen IDs específicos del intento y no pueden establecer continuidad histórica. Las observaciones faltantes, no compatibles, inaccesibles, incompletas, obsoletas y desconectadas permanecen explícitas y no pueden implicar hardware sano. Un servidor sin observaciones devuelve un estado missing cuando se selecciona explícitamente. Las últimas lecturas exitosas permanecen como evidencia histórica cuando falla un intento nuevo. Solo un inventario completo o una observación missing explícita pueden establecer desconexión, y una identidad ilegible en una ruta vista permanece incierta. Las lecturas envejecen la evidencia y los episodios de condición, sin iniciar recolección, autodiagnósticos, reparaciones, aprovisionamiento ni otras acciones de dispositivo. Los pronósticos de crecimiento de capacidad permanecen en la ruta separada de storage-forecast.
 
 ```bash
 homelab api monitor drive-health get [flags]
@@ -140,12 +130,34 @@ homelab api monitor drive-health get [flags]
 | | |
 | --- | --- |
 | HTTP | `GET /api/v1/monitor/drive-health` |
-| Changes state | No |
-| MCP tool | `get_monitor_drive_health` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_monitor_drive_health` |
 
-| Argument | Type | Description |
+| Argumento | Tipo | Descripción |
 | --- | --- | --- |
-| `--server-id` | string | Restrict evidence to one server within the authenticated tenant; an unobserved server remains explicitly missing. |
+| `--server-id` | string | Restringe la evidencia a un servidor dentro del tenant autenticado; un servidor no observado permanece explícitamente como faltante. |
+
+## homelab api monitor events
+
+Qué ocurrió con los servidores y servicios del propietario en los últimos 30 días, lo más reciente primero.
+
+Cambios de estado de servidores y servicios (`kind` `server` o `service`, `field` `health`, `connection` o `lifecycle`) junto con ejecuciones de copia de seguridad (`kind` `backup`, `field` `run`, `to` `succeeded` o `failed`, `name` el servidor), la línea temporal de mantenimiento del servidor (`kind` `maintenance`, `field` `timeline`, `to` el evento como `reboot_acknowledged`, `reboot_observed` o `os_update_applied`) y renovaciones de certificados (`kind` `certificate`, `field` `tls`, `to` `renewed`, `name` el dominio; la última renovación observada por el recopilador de dominios). Solo Owner.
+
+```bash
+homelab api monitor events [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/events` |
+| Cambia el estado | No |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--limit` | integer | Predeterminado `50`. |
+| `--server-id` | string | — |
+| `--service-id` | string | Solo cambios de estado de servicio de este servicio. |
 
 ## homelab api monitor health
 
@@ -160,6 +172,27 @@ homelab api monitor health [flags]
 | HTTP | `GET /api/v1/monitor/health` |
 | Cambia el estado | No |
 | Herramienta MCP | `get_monitor_health` |
+
+## homelab api monitor history
+
+Historial de CPU, memoria y disco de los servidores del propietario desde el almacén duradero.
+
+El historial duradero de métricas (cubos de 60 s para 24 h, cubos de 15 min para 30 d, leído de la base de datos, por lo que sobrevive a un reinicio), una serie por servidor del propietario que ha iniciado sesión, la misma proyección que la lectura privada del historial de Cloud. Un servidor sin muestras tiene una serie vacía. Solo Owner: no necesita entitlement de inventario y no sirve al servidor de otro propietario.
+
+```bash
+homelab api monitor history [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/monitor/history` |
+| Cambia el estado | No |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--range` | string | **Obligatorio.** Uno de `1h`, `24h`, `7d`, `30d`. |
+| `--server-id` | string | Solo este servidor; 404 cuando no es uno de los de quien llama. |
 
 ## homelab api monitor metrics label-values
 
@@ -265,20 +298,7 @@ homelab api monitor status [flags]
 
 Project filesystem growth from observed storage gauges.
 
-Read-only, tenant-scoped projection of node_disk_used_bytes with
-contemporaneous node_disk_total_bytes or used plus free bytes. The
-latter is effective usable capacity, not physical disk capacity.
-Uses a 14-day window with hourly query evaluation, retaining actual
-source observation times and deduplicating repeated lookback values.
-Counts describe hourly sampled observations, not all ingested samples;
-sparse observations outside the backend lookback may be absent. No
-interpolation or per-service storage attribution is performed. Separate
-origin/source streams remain separate resources and are never summed.
-Guard OTLP times describe Guard collection, not original OTLP point time.
-Unknown capacity, stale/inadequate history and inconsistent measurements
-return an explicit state without an exhaustion estimate. Exhaustion is
-a growth scenario range measured from the latest observation, not a
-statistical confidence interval. Both bounded queries share a timeout.
+Proyección de solo lectura y delimitada al tenant de node_disk_used_bytes con node_disk_total_bytes contemporáneo o bytes usados más libres. Esto último es capacidad utilizable efectiva, no capacidad física del disco. Usa una ventana de 14 días con evaluación horaria de consultas, reteniendo los tiempos reales de observación de origen y deduplicando valores de búsqueda repetidos. Los recuentos describen observaciones muestreadas cada hora, no todas las muestras ingeridas; las observaciones dispersas fuera de la búsqueda del backend pueden faltar. No se realiza interpolación ni atribución de almacenamiento por servicio. Los flujos de origen/fuente separados permanecen como recursos separados y nunca se suman. Los tiempos OTLP de Guard describen la recolección de Guard, no la hora del punto OTLP original. La capacidad desconocida, el historial obsoleto/inadecuado y las mediciones inconsistentes devuelven un estado explícito sin una estimación de agotamiento. El agotamiento es un rango de escenario de crecimiento medido desde la última observación, no un intervalo de confianza estadístico. Ambas consultas acotadas comparten un tiempo de espera.
 
 ```bash
 homelab api monitor storage-forecast [flags]
@@ -287,10 +307,10 @@ homelab api monitor storage-forecast [flags]
 | | |
 | --- | --- |
 | HTTP | `GET /api/v1/monitor/storage-forecast` |
-| Changes state | No |
-| MCP tool | `get_monitor_storage_forecast` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_monitor_storage_forecast` |
 
-| Argument | Type | Description |
+| Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `--node-id` | string | — |
 | `--server-id` | string | — |

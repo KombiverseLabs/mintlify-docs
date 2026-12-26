@@ -1,20 +1,15 @@
 ---
 title: "stackkit break-glass"
-description: "管理应急（break-glass）恢复账号和恢复包"
+description: "管理应急（break-glass）恢复账号和恢复包 stackkit break-glass 命令参考：用法、标志与示例。"
 sidebarTitle: "break-glass"
 ---
-管理应急（break-glass）恢复账号和恢复包。
+Owner 恢复：恢复集、恢复密钥和恢复代码。
 
-管理各节点的应急恢复账号，以及存放其凭据的加密恢复包。
+在 Authority 上恢复 Owner。
 
-恢复包由 'stackkit apply'（阶段 1）写入 /var/lib/stackkit/recovery/。它们使用你在 init 期间设置的恢复口令加密。
+恢复集（break-glass 包）包含 Authority 的身份托管：Owner 密钥、CA 密钥、Pocket ID 密钥和数据库、step-ca 数据库、设备注册表和设备凭据签发者密钥。它使用 Owner 的恢复密钥加密，该密钥在设置时显示一次且绝不存储在此处。单独的恢复代码可注册一次新的 Owner passkey：可在此控制台立即注册（redeem），或在 24 小时后从已注册的 Owner 设备注册，并向每台 Owner 设备发送通知。
 
-```text
-To recover a node, decrypt the bundle:
-    age -d -o break-glass.txt break-glass-<node>.age
-```
-
-然后按照解密后 YAML 内的 RESTORE INSTRUCTIONS 部分操作。
+将集合恢复到替换 Authority 会保留身份来源，因此现有 passkey 继续有效。
 
 ```bash
 stackkit break-glass [flags]
@@ -24,7 +19,93 @@ stackkit break-glass [flags]
 | --- | --- | --- | --- |
 | `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
 
-子命令：[`stackkit break-glass list`](#stackkit-break-glass-list), [`stackkit break-glass show-bundle`](#stackkit-break-glass-show-bundle)
+子命令：[`stackkit break-glass acknowledge`](#stackkit-break-glass-acknowledge)、[`stackkit break-glass cancel`](#stackkit-break-glass-cancel)、[`stackkit break-glass code`](#stackkit-break-glass-code)、[`stackkit break-glass list`](#stackkit-break-glass-list)、[`stackkit break-glass notices`](#stackkit-break-glass-notices)、[`stackkit break-glass redeem`](#stackkit-break-glass-redeem)、[`stackkit break-glass restore`](#stackkit-break-glass-restore)、[`stackkit break-glass resume`](#stackkit-break-glass-resume)、[`stackkit break-glass setup`](#stackkit-break-glass-setup)、[`stackkit break-glass show-bundle`](#stackkit-break-glass-show-bundle)、[`stackkit break-glass status`](#stackkit-break-glass-status)、[`stackkit break-glass write`](#stackkit-break-glass-write)
+
+## stackkit break-glass acknowledge
+
+确认恢复密钥和恢复代码已离线保存。
+
+在 Authority 上记录 Owner 已离线保存恢复密钥和恢复代码。只有在此确认之后，恢复才算就绪。它既不需要密钥也不需要代码。此后只有带 Owner passkey 提升的 'break-glass setup `--rotate`' 才能替换它们。在 StackKits 要求确认之前设置的恢复保持就绪，也可以用相同方式确认。
+
+使用 `--seal-to` 创建的设置需要 `--setup-id` 以及其信封内的令牌：它表明信封已被打开。`--confirmation-file` 从文件或使用 "-" 从标准输入读取该令牌，绝不从参数读取。
+
+```bash
+stackkit break-glass acknowledge [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--confirmation-file` | string | — | 从此文件或使用 "-" 从标准输入读取 `--seal-to` 设置信封内的令牌 |
+| `--json` | bool | — | 打印 JSON 结果 |
+| `--owner-approve` | bool | — | 确认 Owner 已将恢复密钥和恢复代码离线保存 |
+| `--setup-id` | string | — | 仅确认具有此 ID 的设置 |
+
+继承自 `stackkit break-glass`：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
+
+**示例**
+
+```bash
+# After you wrote down the recovery key and code
+stackkit break-glass acknowledge --owner-approve
+
+# For a setup made with --seal-to, with the token on standard input
+stackkit break-glass acknowledge --owner-approve --setup-id <id> --confirmation-file - --json
+```
+
+## stackkit break-glass cancel
+
+取消待处理的 Owner 设备恢复。
+
+```bash
+stackkit break-glass cancel [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--owner-approve` | bool | — | 授权取消待处理的恢复 |
+
+继承自 `stackkit break-glass`：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
+
+**示例**
+
+```bash
+stackkit break-glass cancel --owner-approve
+```
+
+## stackkit break-glass code
+
+替换恢复代码并展示新代码一次。
+
+替换恢复代码并展示新代码一次。托管变更：在代码更改之前，Owner 需在 Hub 中通过已注册的 Owner 设备进行 passkey 提升批准。
+
+```bash
+stackkit break-glass code [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 打印包含新代码的 JSON 结果 |
+| `--owner-approve` | bool | — | 授权替换恢复代码 |
+
+继承自 `stackkit break-glass`：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
+
+**示例**
+
+```bash
+stackkit break-glass code --owner-approve
+```
 
 ## stackkit break-glass list
 
@@ -43,11 +124,166 @@ stackkit break-glass list [flags]
 **示例**
 
 ```bash
-# List the encrypted recovery bundles in /var/lib/stackkit/recovery
+# List the encrypted recovery sets in /var/lib/stackkit/recovery
 stackkit break-glass list
 
-# List bundles copied to another directory
+# List sets copied to another directory
 stackkit break-glass list --dir ./recovery-copy
+```
+
+## stackkit break-glass notices
+
+列出发给 Owner 设备的恢复通知。
+
+```bash
+stackkit break-glass notices [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 打印 JSON 结果 |
+
+继承自 `stackkit break-glass`：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
+
+**示例**
+
+```bash
+stackkit break-glass notices --json
+```
+
+## stackkit break-glass redeem
+
+在此控制台兑换恢复代码以获取新的 Owner passkey。
+
+在 Authority 控制台兑换恢复代码。它会生成一个有效期为 20 分钟的 Pocket ID 链接，用于为 Owner 账户注册新的 passkey；随后该代码即被用尽（使用 'stackkit break-glass code' 替换）。待处理的 Owner 设备恢复随之结束。代码从 `--code-file` 或标准输入读取，绝不从参数读取。
+
+```bash
+stackkit break-glass redeem [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--code-file` | string | — | 从此文件而不是标准输入读取恢复代码 |
+| `--json` | bool | — | 打印 JSON 结果 |
+| `--owner-approve` | bool | — | 授权兑换恢复代码 |
+
+继承自 `stackkit break-glass`：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
+
+**示例**
+
+```bash
+stackkit break-glass redeem --owner-approve
+```
+
+## stackkit break-glass restore
+
+将恢复集恢复到替换 Authority。
+
+将恢复集恢复到替换 Authority。在新主机的工区目录中、generate 和 apply 之前运行：它使用恢复密钥验证整个集合，为 Pocket ID 和 step-ca 数据库填充全新的 Docker 卷，并安装身份托管。身份来源保持不变（Pocket ID 主机是 passkey 的依赖方），因此 Owner 的 passkey 继续有效。该集合无法知道写入之后被移除的设备或人员。因此每台设备都会在家庭中重新使用其所有者 passkey 注册，其他每个人保持暂停，直到 Owner 重新接纳他们（stackkit user activate &lt;username&gt; `--owner-approve`）。`--nothing-removed-since` 保持设备和人员与集合中一样。密钥从 `--key-file` 或标准输入读取，绝不从参数读取。
+
+```bash
+stackkit break-glass restore [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--from` | string | — | 恢复集路径（break-glass-&lt;node&gt;.age） |
+| `--json` | bool | — | 打印 JSON 结果 |
+| `--key-file` | string | — | 从此文件而不是标准输入读取恢复密钥 |
+| `--nothing-removed-since` | bool | — | 确认集合写入后未移除任何设备和人员，并保留它们全部 |
+| `--owner-approve` | bool | — | 授权安装恢复后的身份托管 |
+
+继承自 `stackkit break-glass`：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
+
+**示例**
+
+```bash
+# Restore, then roll the Authority out again from the same StackSpec
+stackkit break-glass restore --from break-glass-main.age --owner-approve
+stackkit secrets materialize && stackkit generate && stackkit apply
+```
+
+## stackkit break-glass resume
+
+在恢复命令中断后取消暂停身份运行时。
+
+取消暂停被恢复命令暂停且因命令被终止而无法取消暂停的身份运行时。只会取消暂停该命令记录的容器；没有此类记录则不会发生任何事。再次运行是安全的。
+
+```bash
+stackkit break-glass resume [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 打印 JSON 结果 |
+
+继承自 `stackkit break-glass`：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
+
+**示例**
+
+```bash
+# After a recovery command was killed and nobody can sign in
+stackkit break-glass resume
+```
+
+## stackkit break-glass setup
+
+创建恢复密钥和恢复代码，展示两者一次并写入第一组恢复数据。
+
+在 Authority 上创建 Owner 的恢复密钥和恢复代码，将两者各打印一次，写入第一组恢复数据并用密钥打开，如同执行恢复一样。
+
+将恢复密钥离线保存，并与恢复集分开：同时持有两者的人就持有 Authority 的身份。StackKits 只保留密钥的公开一半，因此它可以写入新集合，但永远无法读取任何集合。kombify 绝不会收到该密钥。一旦 Owner 确认两者均已保存，恢复即就绪：在终端上重新输入代码的一组，否则使用 'stackkit break-glass acknowledge'。`--rotate` 会替换现有密钥和代码；它首先要求在 Hub 中已注册的 Owner 设备上进行 Owner passkey 提升。
+
+`--seal-to` 使用浏览器为此一次性设置创建的 P-256 公钥加密密钥和代码。输出随后只包含该信封，绝不包含密钥或代码。`--attempt-id` 指定那一个请求，并且仅可用一次。信封还包含确认令牌，只有带该令牌的 'break-glass acknowledge' 才能确认此类设置。它可以替换 Owner 从未确认的密钥，但不能替换已确认的密钥。
+
+```bash
+stackkit break-glass setup [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--attempt-id` | string | — | 此 `--seal-to` 请求的单次使用名称（22 到 64 个 base64url 字符） |
+| `--backup-target` | bool | — | 还将集合上传到通过 'stackkit backup target import' 绑定的 S3 备份目标 |
+| `--backup-target-if-bound` | bool | — | 当绑定了目标时与 `--backup-target` 相同；否则或上传失败时，保留本地集合并报告 |
+| `--json` | bool | — | 打印 JSON 结果；不使用 `--seal-to` 时包含恢复密钥和恢复代码 |
+| `--owner-approve` | bool | — | 授权创建（或配合 `--rotate` 替换）恢复密钥和恢复代码 |
+| `--rotate` | bool | — | 替换现有恢复密钥和恢复代码 |
+| `--seal-to` | string | — | 仅以加密到此 P-256 公钥（65 原始字节，base64url）的形式返回密钥和代码 |
+| `--target` | string | — | 还将集合复制到 Owner 备份目标的此目录（已挂载磁盘、NAS） |
+
+继承自 `stackkit break-glass`：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
+
+**示例**
+
+```bash
+# First setup, with a copy of the set on a mounted backup disk
+stackkit break-glass setup --owner-approve --target /mnt/backup
+
+# Machine-readable, for the setup flow that shows key and code once
+stackkit break-glass setup --owner-approve --backup-target --json
+
+# For the Homelab app: only the browser that made the key can read the result
+stackkit break-glass setup --owner-approve --seal-to <public-key> --attempt-id <random-id> --backup-target-if-bound --json
 ```
 
 ## stackkit break-glass show-bundle
@@ -71,3 +307,56 @@ stackkit break-glass show-bundle <node> [flags]
 stackkit break-glass show-bundle <node>
 ```
 
+## stackkit break-glass status
+
+显示不含密钥的恢复状态。
+
+```bash
+stackkit break-glass status [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 打印 JSON 结果 |
+
+继承自 `stackkit break-glass`：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
+
+**示例**
+
+```bash
+stackkit break-glass status --json
+```
+
+## stackkit break-glass write
+
+写入 Authority 身份托管的新恢复集。
+
+写入新的恢复集：包目录中的本地副本，以及（如提供）备份目标目录中的副本和上传到绑定的 S3 备份目标（其前缀下的对象 StackKitsRecoverySet/&lt;site&gt;/&lt;node&gt;.age）。在读取数据库的几秒内 Pocket ID 和 step-ca 会暂停，因此该集合具有崩溃一致性。在身份发生变更（例如新成员或设备）后写入新集合。
+
+```bash
+stackkit break-glass write [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--backup-target` | bool | — | 还将集合上传到通过 'stackkit backup target import' 绑定的 S3 备份目标 |
+| `--backup-target-if-bound` | bool | — | 当绑定了目标时与 `--backup-target` 相同；否则或上传失败时，保留本地集合并报告 |
+| `--json` | bool | — | 打印 JSON 结果 |
+| `--target` | string | — | 还将集合复制到 Owner 备份目标的此目录（已挂载磁盘、NAS） |
+
+继承自 `stackkit break-glass`：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--dir` | string | — | 覆盖恢复包目录（默认：/var/lib/stackkit/recovery） |
+
+**示例**
+
+```bash
+# Write the set and upload it to the bound S3 backup target
+stackkit break-glass write --backup-target
+```

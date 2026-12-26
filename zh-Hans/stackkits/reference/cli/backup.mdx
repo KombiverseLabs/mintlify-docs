@@ -1,11 +1,13 @@
 ---
 title: "stackkit backup"
-description: "管理备份（Kopia 引擎）"
+description: "管理备份（Kopia 引擎） stackkit backup 命令参考：用法、标志与示例。"
 sidebarTitle: "backup"
 ---
 管理备份（Kopia 引擎）。
 
 管理此 StackKit 部署的备份。
+
+每台服务器都会自行备份：每次 Apply 都会配置本地仓库并启动每日计划，无论是否有 kombify 方案。通过 'stackkit drive' 连接的硬盘保存第二份副本。
 
 备份由 Kopia 提供支持（见 ADR-0016），并运行在由 Kit 核心（Basement 或独立 Cloud）渲染的本地 kopia-agent 服务中。原生的 configure、status 和 run 会在接触 Kopia 之前，重新校验确切的本地 Plan、生成的产物、Owner 托管和 Apply 证据。仓库、源、排除项、服务身份和凭据均由 CUE 或 Owner 托管所拥有。
 
@@ -16,26 +18,28 @@ stackkit backup [flags]
 **示例**
 
 ```bash
-# Configure the local Kopia repository after stackkit apply
-stackkit backup configure
+# Check repository readiness and the latest snapshot and restore receipts
+stackkit backup status
 
 # Take a snapshot now
 stackkit backup run
 
-# Check repository readiness and the latest snapshot and restore receipts
-stackkit backup status
+# Keep a second copy on a connected drive
+stackkit drive list
 
 # Restore a snapshot into isolated staging
 stackkit backup restore sha256:<snapshot-anchor-id> --owner-approve
 ```
 
-子命令：[`stackkit backup configure`](#stackkit-backup-configure), [`stackkit backup emergency-export`](#stackkit-backup-emergency-export), [`stackkit backup emergency-restore`](#stackkit-backup-emergency-restore), [`stackkit backup init`](#stackkit-backup-init), [`stackkit backup restore`](#stackkit-backup-restore), [`stackkit backup run`](#stackkit-backup-run), [`stackkit backup schedule`](#stackkit-backup-schedule), [`stackkit backup status`](#stackkit-backup-status), [`stackkit backup target`](#stackkit-backup-target)
+子命令：[`stackkit backup configure`](#stackkit-backup-configure)、[`stackkit backup emergency-export`](#stackkit-backup-emergency-export)、[`stackkit backup emergency-restore`](#stackkit-backup-emergency-restore)、[`stackkit backup ensure`](#stackkit-backup-ensure)、[`stackkit backup init`](#stackkit-backup-init)、[`stackkit backup photos`](#stackkit-backup-photos)、[`stackkit backup relocate-abort`](#stackkit-backup-relocate-abort)、[`stackkit backup relocate-candidate`](#stackkit-backup-relocate-candidate)、[`stackkit backup relocate-finish`](#stackkit-backup-relocate-finish)、[`stackkit backup relocate-target`](#stackkit-backup-relocate-target)、[`stackkit backup restore`](#stackkit-backup-restore)、[`stackkit backup run`](#stackkit-backup-run)、[`stackkit backup schedule`](#stackkit-backup-schedule)、[`stackkit backup status`](#stackkit-backup-status)、[`stackkit backup target`](#stackkit-backup-target)、[`stackkit backup transfer-abort`](#stackkit-backup-transfer-abort)、[`stackkit backup transfer-candidate`](#stackkit-backup-transfer-candidate)、[`stackkit backup transfer-configuration`](#stackkit-backup-transfer-configuration)、[`stackkit backup transfer-export`](#stackkit-backup-transfer-export)、[`stackkit backup transfer-fetch`](#stackkit-backup-transfer-fetch)、[`stackkit backup transfer-finish`](#stackkit-backup-transfer-finish)、[`stackkit backup transfer-import`](#stackkit-backup-transfer-import)、[`stackkit backup transfer-prepare`](#stackkit-backup-transfer-prepare)、[`stackkit backup transfer-push`](#stackkit-backup-transfer-push)、[`stackkit backup transfer-recover`](#stackkit-backup-transfer-recover)、[`stackkit backup transfer-resume`](#stackkit-backup-transfer-resume)、[`stackkit backup transfer-serve`](#stackkit-backup-transfer-serve)、[`stackkit backup transfer-target`](#stackkit-backup-transfer-target)、[`stackkit backup transfer-withdraw`](#stackkit-backup-transfer-withdraw)
 
 ## stackkit backup configure
 
 配置由 CUE 治理的本地 Kopia 仓库。
 
 根据确切生成的 StackSpec v2 备份策略配置本地 Kopia 仓库。
+
+每次 Apply 都会自行完成此操作；'stackkit backup ensure' 会重复整套自动设置，包括计划。
 
 仓库路径和 kopia-agent 服务由 CUE 拥有，无法在命令行覆盖。
 
@@ -50,7 +54,7 @@ stackkit backup configure [flags]
 **示例**
 
 ```bash
-# Configure the repository once the Basement core is applied
+# Create or reconnect the repository only
 stackkit backup configure
 
 # Configure it and print the command result as JSON
@@ -109,6 +113,32 @@ stackkit backup emergency-restore [flags]
 stackkit backup emergency-restore --archive <export-dir>/<archive>.tar.gz.age --identity-file ~/.config/age/key.txt --target ./restore-staging
 ```
 
+## stackkit backup ensure
+
+设置或修复标准本地备份。
+
+设置或修复此服务器的标准本地备份。
+
+每次收敛的 Apply 都会自行完成此操作。该命令配置本地仓库、启动已应用 Plan 的计划，并将两者延续到当前 Apply 和 CLI。没有任何快照的服务器会在约十分钟后拍摄第一张快照。所有者停止的计划会保持停止。
+
+```bash
+stackkit backup ensure [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
+
+**示例**
+
+```bash
+# Set up the local backup, or repair it after a failed automatic setup
+stackkit backup ensure
+
+# The same, with the result as JSON
+stackkit backup ensure --json
+```
+
 ## stackkit backup init
 
 输出首次运行的设置说明。
@@ -120,6 +150,177 @@ stackkit backup emergency-restore --archive <export-dir>/<archive>.tar.gz.age --
 ```bash
 stackkit backup init [flags]
 ```
+
+## stackkit backup photos
+
+显示、更新或回读你的照片副本。
+
+照片属于每台服务器备份的一部分。
+
+它们在每次备份运行后、应用继续运行期间被复制：如果使用了备份硬盘则复制到该硬盘，否则在服务器磁盘有足够空间时复制到该服务器的磁盘。
+
+```bash
+stackkit backup photos [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
+
+子命令：[`stackkit backup photos copy`](#stackkit-backup-photos-copy)、[`stackkit backup photos restore`](#stackkit-backup-photos-restore)、[`stackkit backup photos status`](#stackkit-backup-photos-status)
+
+### stackkit backup photos copy
+
+立即更新你的照片副本。
+
+```bash
+stackkit backup photos copy [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--background` | bool | — | 在后台复制并立即返回 |
+
+继承自 [`stackkit backup photos`](#stackkit-backup-photos)：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
+
+**示例**
+
+```bash
+# Copy new photos now instead of after the next backup run
+stackkit backup photos copy
+```
+
+### stackkit backup photos restore
+
+将你的照片最新副本写入空文件夹。
+
+将每个照片库的最新副本写入空文件夹。
+
+正在运行的应用及其照片不会被触及。当此服务器已不存在时，请改在另一台计算机上使用 'stackkit drive restore'。
+
+```bash
+stackkit backup photos restore [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--owner-approve` | bool | — | 批准将照片写入此文件夹 |
+| `--to` | string | — | **必填。** 写入照片的空文件夹 |
+
+继承自 [`stackkit backup photos`](#stackkit-backup-photos)：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
+
+**示例**
+
+```bash
+# Read the photos back into a folder
+stackkit backup photos restore --to /srv/restored-photos --owner-approve
+```
+
+### stackkit backup photos status
+
+显示你的照片是否在备份中。
+
+```bash
+stackkit backup photos status [flags]
+```
+
+继承自 [`stackkit backup photos`](#stackkit-backup-photos)：
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
+
+**示例**
+
+```bash
+# Show the copy of every photo library
+stackkit backup photos status
+```
+
+## stackkit backup relocate-abort
+
+恢复先前放置并保持目标运行时停止。
+
+```bash
+stackkit backup relocate-abort [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--archive-sha256` | string | — | 确切已准入的重定位权限 |
+| `--candidate-output` | string | — | 恢复放置的新候选路径 |
+| `--capability` | string | — | 用于此确切目标回退的 Homelab 能力 |
+| `--expected-plan-hash` | string | — | 确切已准入的重定位权限 |
+| `--inventory` | string | — | 用于恢复放置的现有本地清单 |
+| `--member-admission` | string | — | Cloud 成员：Home 在先前放置下为此成员签名的准入（fleet admit-member） |
+| `--owner-approve` | bool | — | 恢复先前放置；应用保留在共享 StackSpec 中 |
+| `--source-fingerprint` | string | — | 确切已准入的重定位权限 |
+| `--source-owner` | string | — | 确切已准入的重定位权限 |
+| `--source-receipt` | string | — | 确切已准入的重定位权限 |
+| `--transfer-id` | string | — | 确切已准入的重定位权限 |
+
+## stackkit backup relocate-candidate
+
+编写一个保留应用及其数据的、同一 StackSpec 的放置变更。
+
+```bash
+stackkit backup relocate-candidate [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--node` | string | — | 此 StackSpec 中的目标节点 |
+| `--output` | string | — | 新重定位候选 StackSpec 路径 |
+| `--use-case` | string | — | 重定位此目录用例当前选定的每个成员 |
+| `--workload` | stringArray | — | 要重定位的选定应用；每个用例可重复 |
+
+## stackkit backup relocate-finish
+
+在目标验证完成后，仅停用此节点的运行时并接管重定位。
+
+```bash
+stackkit backup relocate-finish [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--candidate-output` | string | — | 确切的重定位源退役输入 |
+| `--candidate-spec` | string | — | 确切的重定位源退役输入 |
+| `--capability` | string | — | 用于此确切运行时退役的 Homelab 能力 |
+| `--home-authorization` | stringArray | — | Cloud 成员：Home 为一个离开应用签名的移除授权（fleet authorize-member-removal）；每个应用重复一次 |
+| `--inventory` | string | — | 确切的重定位源退役输入 |
+| `--member-admission` | string | — | Cloud 成员：Home 在已采纳重定位下为此成员签名的准入（fleet admit-member） |
+| `--owner-approve` | bool | — | 批准在应用仍保留在共享 StackSpec 中时退役此节点的运行时 |
+| `--source-receipt` | string | — | 确切的重定位源退役输入 |
+| `--target-fingerprint` | string | — | 确切的重定位源退役输入 |
+| `--target-outcome` | string | — | 确切的重定位源退役输入 |
+
+## stackkit backup relocate-target
+
+接纳同一 StackSpec 的重定位候选，并发出接收节点准入。
+
+```bash
+stackkit backup relocate-target [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--candidate-spec` | string | — | 已获 Homelab 批准的重定位候选 StackSpec，用于持久化和生成 |
+| `--capability` | string | — | 受管节点：用于此确切接收准入的 Homelab 能力 |
+| `--expected-plan-hash` | string | — | 确切的接收候选 Plan 哈希 |
+| `--expected-spec-hash` | string | — | 编写重定位候选所依据的确切当前意图 |
+| `--identity-file` | string | — | 现有私有接收 age 身份（默认：节点持有的新身份） |
+| `--inventory` | string | — | 从 Cloud 服务器接收的 Home：当重定位更改桥接时，其链接绑定为候选签发的 Inventory |
+| `--portable-configuration-digest` | string | — | 可移植应用配置的规范摘要 |
+| `--source-owner` | string | — | Homelab 接收能力指定的源 Owner |
 
 ## stackkit backup restore
 
@@ -147,7 +348,7 @@ stackkit backup restore sha256:<snapshot-anchor-id> --owner-approve
 stackkit backup restore sha256:<snapshot-anchor-id> --owner-approve --json
 ```
 
-子命令：[`stackkit backup restore abandon`](#stackkit-backup-restore-abandon), [`stackkit backup restore activate`](#stackkit-backup-restore-activate), [`stackkit backup restore recover`](#stackkit-backup-restore-recover)
+子命令：[`stackkit backup restore abandon`](#stackkit-backup-restore-abandon)、[`stackkit backup restore activate`](#stackkit-backup-restore-activate)、[`stackkit backup restore recover`](#stackkit-backup-restore-recover)
 
 ### stackkit backup restore abandon
 
@@ -179,9 +380,14 @@ stackkit backup restore activate <restore-result-id> [flags]
 
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
+| `--decision-principal` | string | — | 回执所绑定到的执行主体，格式为 &lt;person\|agent_instance&gt;:&lt;id&gt; |
+| `--decision-receipt` | string | — | 携带本人对此确切操作确认的紧凑决定回执（JWS），或 @file 从文件读取 |
+| `--expected-plan-hash` | string | — | 在安全快照或实时激活之前要求此已准入的 sha256 ResolvedPlan |
 | `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
+| `--marketplace-service` | string | — | 仅激活显式选定的上游文件系统服务 |
 | `--operation-id` | string | — | 此次线上恢复激活的稳定幂等键 |
 | `--owner-approve` | bool | — | 使用已建立的本地 Owner 托管授权线上激活 |
+| `--workload` | string | — | 仅激活此选定受管应用的已备份卷 |
 
 **示例**
 
@@ -205,7 +411,12 @@ stackkit backup restore recover <activation-operation-id> [flags]
 
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
+| `--expected-plan-hash` | string | — | 在恢复或最终化之前要求原始日志的已准入 sha256 ResolvedPlan |
 | `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
+| `--original-archive-sha256` | string | — | 在历史恢复之前要求原始发布归档摘要 |
+| `--original-index-sha256` | string | — | 在历史恢复之前要求原始签名发布索引摘要 |
+| `--original-release` | string | — | 仅通过此确切原始准入的 StackKits 标签恢复 |
+| `--original-release-cache` | string | — | 绝对保留节点发布缓存，仅在工作区原始缓存缺失时离线使用 |
 | `--owner-approve` | bool | — | 使用已建立的本地 Owner 托管授权恢复 |
 | `--rollback` | bool | — | 若被中断的激活尚未提交，则授权回滚 |
 
@@ -226,6 +437,7 @@ stackkit backup run [flags]
 
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
+| `--expected-ril-primitive-hash` | string | — | 要求 run-backup RIL 原语的已验证内嵌契约哈希 |
 | `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
 | `--operation-id` | string | — | 此次快照操作的稳定幂等键 |
 | `--scheduled` | bool | — | 仅通过当前已签名的本地计划授权执行 |
@@ -242,7 +454,7 @@ stackkit backup run --operation-id manual-2026-09-18
 
 ## stackkit backup schedule
 
-控制经 Owner 批准的本地备份定时器。
+控制本地备份计时器。
 
 ```bash
 stackkit backup schedule [flags]
@@ -252,11 +464,11 @@ stackkit backup schedule [flags]
 | --- | --- | --- | --- |
 | `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
 
-子命令：[`stackkit backup schedule disable`](#stackkit-backup-schedule-disable), [`stackkit backup schedule enable`](#stackkit-backup-schedule-enable), [`stackkit backup schedule status`](#stackkit-backup-schedule-status)
+子命令：[`stackkit backup schedule disable`](#stackkit-backup-schedule-disable)、[`stackkit backup schedule enable`](#stackkit-backup-schedule-enable)、[`stackkit backup schedule status`](#stackkit-backup-schedule-status)
 
 ### stackkit backup schedule disable
 
-撤销计划备份的执行并停止其定时器。
+停止计划备份，直到所有者再次启用。
 
 ```bash
 stackkit backup schedule disable [flags]
@@ -281,7 +493,11 @@ stackkit backup schedule disable --owner-approve
 
 ### stackkit backup schedule enable
 
-批准并启用确切的 CUE 备份周期。
+在所有者停止后重新启用计划备份。
+
+在所有者停止后重新启用计划备份。
+
+每次收敛的 Apply 都会自行启动计划并保持其最新，因此只有在 'stackkit backup schedule disable' 之后才需要此命令。
 
 ```bash
 stackkit backup schedule enable [flags]
@@ -300,7 +516,7 @@ stackkit backup schedule enable [flags]
 **示例**
 
 ```bash
-# Approve the backup cadence from the applied plan and start its timer
+# Start the backup timer of the applied plan again
 stackkit backup schedule enable --owner-approve
 ```
 
@@ -338,7 +554,12 @@ stackkit backup status [flags]
 
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
+| `--expected-ril-primitive-hash` | string | — | 要求 check-backup RIL 原语的已验证内嵌契约哈希 |
 | `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
+| `--marketplace-component` | string | — | 确切的上游服务应用 UUID |
+| `--marketplace-data-class` | string | `config` | 选定的文件系统数据类别：config 或 user-content |
+| `--marketplace-service` | string | — | 检查显式上游服务以进行文件系统备份选择 |
+| `--marketplace-volume` | string | — | 确切的本地命名卷 |
 
 **示例**
 
@@ -358,13 +579,38 @@ stackkit backup status --json
 stackkit backup target [flags]
 ```
 
-子命令： [`stackkit backup target import`](#stackkit-backup-target-import), [`stackkit backup target recipient`](#stackkit-backup-target-recipient), [`stackkit backup target status`](#stackkit-backup-target-status)
+子命令：[`stackkit backup target copy`](#stackkit-backup-target-copy)、[`stackkit backup target import`](#stackkit-backup-target-import)、[`stackkit backup target open-key`](#stackkit-backup-target-open-key)、[`stackkit backup target recipient`](#stackkit-backup-target-recipient)、[`stackkit backup target restore`](#stackkit-backup-target-restore)、[`stackkit backup target status`](#stackkit-backup-target-status)
+
+### stackkit backup target copy
+
+立即将最新本地备份复制到已连接的异地存储。
+
+将最新本地备份复制到通过 'stackkit backup target import' 和 copyPolicy 连接的异地存储。
+
+复制的备份已经一致，因此不会停止任何应用。此服务器的设置和密钥会用同一密钥加密并随副本一同携带，因为没有它们数据无法在任何其他服务器上打开。每次 'stackkit backup run' 都会自行启动此复制。中断的复制会在下一次运行时继续。
+
+```bash
+stackkit backup target copy [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--operation-id` | string | — | 此副本所属的备份运行 |
+
+**示例**
+
+```bash
+# Copy the newest backup now instead of after the next backup run
+stackkit backup target copy
+```
 
 ### stackkit backup target import
 
 从 stdin 的 JSON 导入加密的 S3 托管。
 
 从 stdin 导入 JSON 字段 endpoint、bucket、prefix、region、accessKeyId、secretAccessKey 和 passphrase。passphrase 是现有 Kopia 仓库所用的字符串。只会输出不透明的目标引用。这只是导入托管信息；它不会创建存储桶，也不会验证异地就绪状态。
+
+使用字段 copyPolicy（&#123;"retention":&#123;"keepDaily":7,"keepWeekly":4,"keepMonthly":0,"keepYearly":0&#125;,"photos":false&#125;）时，存储会连接到运行中的服务器而无需 StackSpec 能力：之后每次备份运行都会复制到那里并保留相应数量的副本。空口令使用服务器自身的密钥；从那时起，服务器会拒绝提供商口令。已加入服务器（包括 Modern Homelab 的 Cloud 服务器）会根据 Owner 签名声明将该密钥密封到 Home 的恢复密钥。后续导入会替换存储或其策略。
 
 ```bash
 stackkit backup target import [flags]
@@ -385,6 +631,29 @@ stackkit backup target import [flags]
 stackkit backup target import --owner-approve < s3-target.json
 ```
 
+### stackkit backup target open-key
+
+打印使用该服务器自身密钥密封的 Cloud 副本的口令。
+
+打印使用该服务器自身密钥密封的 Cloud 副本的仓库口令。
+
+在 Home 上运行。标准输入接受与 'stackkit backup target import' 相同的 JSON 字段，因此可以读取副本旁的密封密钥（StackKitsRepositoryKey.age）。`--key-file` 是 Owner 的恢复密钥，它会留在 Home 上。口令会打印到标准输出，不会写入日志、回执或可观测性系统。将其传递给新 Cloud 服务器上的 'stackkit backup target restore'。Cloud 服务器会拒绝此命令。
+
+```bash
+stackkit backup target open-key [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--key-file` | string | — | 从此文件读取所有者的恢复密钥 |
+| `--owner-approve` | bool | — | 授权打开密封的仓库密钥 |
+
+**示例**
+
+```bash
+stackkit backup target open-key --key-file recovery.txt --owner-approve < s3-target.json
+```
+
 ### stackkit backup target recipient
 
 证明此节点用于密封交付的接收方密钥。
@@ -397,7 +666,7 @@ stackkit backup target recipient [flags]
 
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `--challenge` | string | — | 交付方提供的新鲜值，声明必须回显该值 |
+| `--challenge` | string | — | 交付权威提供的新值，声明必须回显该值 |
 | `--owner-approve` | bool | — | 授权此节点的接收方密钥 |
 | `--source-generation` | bool | — | 在复用相同保管并续期之前，用已安装的已证明源验证保留的生成内容 |
 
@@ -405,6 +674,43 @@ stackkit backup target recipient [flags]
 
 ```bash
 stackkit backup target recipient --challenge "$CHALLENGE" --owner-approve
+```
+
+### stackkit backup target restore
+
+从异地副本在空服务器上重新构建丢失的家庭。
+
+从异地副本在空服务器上重新构建丢失的家庭。
+
+在新服务器的空工区目录中运行。标准输入接受与 'stackkit backup target import' 相同的 JSON 字段；只需具备读取权限的密钥即可，因为存储中不会发生任何变化。当副本使用丢失服务器自身的密钥加密时，将口令留空，并通过 `--key-file` 传入恢复密钥。
+
+`--preview` 显示副本的日期以及它会恢复什么，且不更改任何内容。恢复会填充全新的 Docker 卷，并安装丢失服务器的设置和密钥。随后 'stackkit generate' 和 'stackkit apply' 会在相同地址下启动家庭，Owner 的 passkey 继续有效。
+
+在 Modern Homelab 的 Cloud 服务器上，同一命令只会在首次 Apply 之前将该服务器上运行过的应用的持久卷恢复到全新的 Docker 卷中。它不安装任何账户、设置或密钥，副本也不包含任何工作区文件。在该服务器上会拒绝 Home 的副本，也会拒绝其他 homelab 的副本；在不是该成员的服务器上会拒绝 Cloud 服务器的副本。在那里 `--key-file` 会被拒绝：Owner 的恢复密钥留在家里。使用 Cloud 服务器自身密钥密封的副本会在 Home 上通过 'stackkit backup target open-key' 打开，该口令从标准输入传到这里。随后 'stackkit generate' 和 'stackkit apply' 会连同其数据启动应用。
+
+仅在旧服务器已不存在或永久关闭时运行：两者会是同一个家庭。副本无法知道写入之后被移除的设备或人员。因此每台设备都会再次使用其所有者的 passkey 连接，其他每个人保持暂停，直到 Owner 再次接纳他们。`--nothing-removed-since` 保持设备和人员与副本中一样。中断的恢复可使用同一命令重新开始。
+
+```bash
+stackkit backup target restore [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--copy` | string | — | 恢复 `--preview` 中列出的指定副本，而非最新副本 |
+| `--key-file` | string | — | 从此文件读取所有者的恢复密钥 |
+| `--nothing-removed-since` | bool | — | 确认副本写入后没有移除过任何设备或成员，并全部保留 |
+| `--owner-approve` | bool | — | 授权在此服务器上重建家园 |
+| `--preview` | bool | — | 显示副本会恢复什么且不更改任何内容 |
+
+**示例**
+
+```bash
+# See what the newest copy brings back
+stackkit backup target restore --preview < s3-target.json
+
+# Restore it and start the home
+stackkit backup target restore --owner-approve < s3-target.json
+stackkit generate && stackkit apply
 ```
 
 ### stackkit backup target status
@@ -422,3 +728,255 @@ stackkit backup target status [flags]
 stackkit backup target status
 ```
 
+## stackkit backup transfer-abort
+
+保持接收应用停止并签发签名的中止证据。
+
+```bash
+stackkit backup transfer-abort [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--archive-sha256` | string | — | 确切已准入的转移/目标权限 |
+| `--candidate-output` | string | — | Advanced 保留目标退役的新候选路径 |
+| `--capability` | string | — | 用于确切 Advanced 保留目标退役的 Homelab 能力 |
+| `--expected-plan-hash` | string | — | 确切已准入的转移/目标权限 |
+| `--inventory` | string | — | 用于所选目标意图退役的现有本地清单 |
+| `--owner-approve` | bool | — | 仅停止并保留接收应用闭包 |
+| `--source-fingerprint` | string | — | 确切已准入的转移/目标权限 |
+| `--source-owner` | string | — | 确切已准入的转移/目标权限 |
+| `--source-receipt` | string | — | 确切已准入的转移/目标权限 |
+| `--transfer-id` | string | — | 确切已准入的转移/目标权限 |
+
+## stackkit backup transfer-candidate
+
+根据源配置编写一次原生应用转移的接收候选。
+
+```bash
+stackkit backup transfer-candidate [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--output` | string | — | 新接收候选 StackSpec 路径 |
+| `--portable-configuration` | string | — | 源应用可移植配置文档 |
+
+## stackkit backup transfer-configuration
+
+为接收候选投影一个选定应用的可移植公开配置。
+
+```bash
+stackkit backup transfer-configuration [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--use-case` | string | — | 投影此目录用例当前选定的每个成员 |
+| `--workload` | stringArray | — | 要投影的确切选定应用；可重复 |
+
+## stackkit backup transfer-export
+
+将选定的原生应用导出到一台接收节点。
+
+```bash
+stackkit backup transfer-export [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--destination` | string | — | 接收节点准入 JSON |
+| `--destination-fingerprint` | string | — | 独立固定的接收签名密钥完整 SHA-256 |
+| `--destination-owner` | string | — | 独立准入的接收 Owner |
+| `--expected-plan-hash` | string | — | 确切的源 Plan 哈希 |
+| `--json` | bool | — | 输出转移回执 |
+| `--mode` | string | `copy` | copy 恢复源端；migrate 保留选定源端直到获得已认证的目标结果 |
+| `--operation-id` | string | — | 可恢复的源快照操作 |
+| `--target` | string | — | 新的加密导出目录 |
+| `--use-case` | string | — | 转移此目录用例当前选定的每个成员 |
+| `--workload` | stringArray | — | 要转移的确切工作负载闭包；每个用例可重复 |
+
+## stackkit backup transfer-fetch
+
+从源节点或 HTTPS 中继下载一个转移归档，并仅在其 digest 匹配时保留。
+
+```bash
+stackkit backup transfer-fetch [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--allow-insecure-loopback` | bool | — | 仅允许 http://127.0.0.1、http://\[::1\] 或 http://localhost 用于本地测试 |
+| `--archive-sha256` | string | — | 来自源端签名回执的确切密文摘要 |
+| `--bearer-env` | string | — | 包含一次性 Bearer 下载令牌的环境变量（仅配合 `--from-url`） |
+| `--from` | string | — | transfer-serve 提供的源 HOST:PORT（与 `--from-url` 互斥） |
+| `--from-url` | string | — | 从以下载加密转移归档的 HTTPS 中继 URL（与 `--from` 互斥） |
+| `--max-bytes` | int | `549755813888` | 最大密文字节数 |
+| `--token-file` | string | — | 包含一次性 Bearer 下载令牌的文件（仅配合 `--from-url`） |
+| `--wait` | duration | `2m0s` | 等待源共享或中继上传就绪的时间 |
+
+## stackkit backup transfer-finish
+
+在目标签署激活后退役选定的源端意图，并保留所有源数据。
+
+```bash
+stackkit backup transfer-finish [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--candidate-output` | string | — | 确切现有的转移/源退役输入 |
+| `--capability` | string | — | 用于确切 Advanced 保留转移退役的 Homelab 能力 |
+| `--inventory` | string | — | 确切现有的转移/源退役输入 |
+| `--owner-approve` | bool | — | 批准在保留数据的同时退役源端意图 |
+| `--source-receipt` | string | — | 确切现有的转移/源退役输入 |
+| `--target-fingerprint` | string | — | 确切现有的转移/源退役输入 |
+| `--target-outcome` | string | — | 确切现有的转移/源退役输入 |
+
+## stackkit backup transfer-import
+
+使用目标权限导入一次已认证的选定应用转移。
+
+```bash
+stackkit backup transfer-import [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--archive` | string | — | 必需的准确转移准入值 |
+| `--archive-sha256` | string | — | 必需的准确转移准入值 |
+| `--capability` | string | — | 受管节点：用于此确切接收导入的 Homelab 能力 |
+| `--expected-plan-hash` | string | — | 必需的准确转移准入值 |
+| `--identity-file` | string | — | 必需的准确转移准入值 |
+| `--json` | bool | — | 输出目标激活回执 |
+| `--max-bytes` | int | `549755813888` | 最大解压字节数 |
+| `--owner-approve` | bool | — | 批准替换选定目标应用 |
+| `--recover` | bool | — | 恢复原始签名转移激活日志 |
+| `--source-fingerprint` | string | — | 必需的准确转移准入值 |
+| `--source-owner` | string | — | 必需的准确转移准入值 |
+| `--source-receipt` | string | — | 必需的准确转移准入值 |
+| `--transfer-id` | string | — | 必需的准确转移准入值 |
+
+## stackkit backup transfer-prepare
+
+在接收应用首次 Apply 之前接管已转移的应用凭据。
+
+```bash
+stackkit backup transfer-prepare [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--archive` | string | — | 必需的准确转移准入值 |
+| `--archive-sha256` | string | — | 必需的准确转移准入值 |
+| `--capability` | string | — | 受管节点：用于此确切接收准备的 Homelab 能力 |
+| `--expected-plan-hash` | string | — | 必需的准确转移准入值 |
+| `--identity-file` | string | — | 必需的准确转移准入值 |
+| `--max-bytes` | int | `549755813888` | 最大解压字节数 |
+| `--owner-approve` | bool | — | 批准纳管所选新应用凭据 |
+| `--source-fingerprint` | string | — | 必需的准确转移准入值 |
+| `--source-owner` | string | — | 必需的准确转移准入值 |
+| `--source-receipt` | string | — | 必需的准确转移准入值 |
+| `--transfer-id` | string | — | 必需的准确转移准入值 |
+
+## stackkit backup transfer-push
+
+将一份已导出的转移密文上传到 HTTPS 中继 URL。
+
+```bash
+stackkit backup transfer-push [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--allow-insecure-loopback` | bool | — | 仅允许 http://127.0.0.1、http://\[::1\] 或 http://localhost 用于本地测试 |
+| `--bearer-env` | string | — | 包含一次性 Bearer 上传令牌的环境变量 |
+| `--target` | string | — | transfer-export 写入的导出目录 |
+| `--to` | string | — | 将加密转移归档上传到的 HTTPS 中继 URL |
+| `--token-file` | string | — | 包含一次性 Bearer 上传令牌的文件 |
+| `--ttl` | duration | `30m0s` | 中继上传允许的最长时间（最多 2h） |
+
+## stackkit backup transfer-recover
+
+通过其现有日志恢复原始类型化转移激活。
+
+```bash
+stackkit backup transfer-recover [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--archive` | string | — | 确切的原始转移准入 |
+| `--archive-sha256` | string | — | 确切的原始转移准入 |
+| `--capability` | string | — | 受管节点：用于此确切接收导入的 Homelab 能力 |
+| `--expected-plan-hash` | string | — | 确切的原始转移准入 |
+| `--identity-file` | string | — | 确切的原始转移准入 |
+| `--json` | bool | — | 输出恢复结果 |
+| `--max-bytes` | int | `549755813888` | 最大解压归档字节数 |
+| `--owner-approve` | bool | — | 授权原始选定激活的恢复 |
+| `--source-fingerprint` | string | — | 确切的原始转移准入 |
+| `--source-owner` | string | — | 确切的原始转移准入 |
+| `--source-receipt` | string | — | 确切的原始转移准入 |
+| `--transfer-id` | string | — | 确切的原始转移准入 |
+
+## stackkit backup transfer-resume
+
+仅在独立验证目标已停止的证据后，才恢复被保留的源端。
+
+```bash
+stackkit backup transfer-resume [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--owner-approve` | bool | — | 在验证目标停止后恢复保留的原应用 |
+| `--source-receipt` | string | — | 确切的原始转移和停止目标证明 |
+| `--target-fingerprint` | string | — | 确切的原始转移和停止目标证明 |
+| `--target-outcome` | string | — | 确切的原始转移和停止目标证明 |
+
+## stackkit backup transfer-serve
+
+将一份已导出转移归档向已准入的接收节点提供一次。
+
+```bash
+stackkit backup transfer-serve [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--open-firewall` | bool | — | 共享时在主机防火墙端口中准入对等方 |
+| `--peer` | string | — | 接收节点的地址；不服务其他任何客户端 |
+| `--port` | int | `8124` | 一次性共享的 TCP 端口 |
+| `--target` | string | — | transfer-export 写入的导出目录 |
+| `--ttl` | duration | `30m0s` | 在此时间内没有完整下载则停止共享 |
+
+## stackkit backup transfer-target
+
+为私有 age 身份签发签名的接收节点准入。
+
+```bash
+stackkit backup transfer-target [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--candidate-spec` | string | — | 受管节点：已获 Homelab 批准的接收候选 StackSpec，用于持久化和生成 |
+| `--capability` | string | — | 受管节点：用于此确切接收准入的 Homelab 能力 |
+| `--expected-plan-hash` | string | — | 确切的接收候选 Plan 哈希 |
+| `--expected-spec-hash` | string | — | 受管节点：编写接收候选所依据的确切当前意图 |
+| `--identity-file` | string | — | 现有私有接收 age 身份（默认：节点持有的新身份） |
+| `--portable-configuration-digest` | string | — | 受管节点：接收候选携带的可移植应用配置的规范摘要 |
+| `--source-owner` | string | — | 受管节点：Homelab 接收能力指定的源 Owner |
+
+## stackkit backup transfer-withdraw
+
+撤回未使用的接收准入，并恢复其准入所替换的意图。
+
+```bash
+stackkit backup transfer-withdraw [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--nonce` | string | — | 接收准入的 nonce |
+| `--owner-approve` | bool | — | 批准撤回接收准入 |

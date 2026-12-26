@@ -1,6 +1,6 @@
 ---
 title: "stackkit identity"
-description: "Gestiona el plano de identidad local independiente"
+description: "Gestiona el plano de identidad local independiente Referencia del comando stackkit identity: uso y flags."
 sidebarTitle: "identity"
 ---
 Gestiona el plano de identidad local independiente.
@@ -9,7 +9,363 @@ Gestiona el plano de identidad local independiente.
 stackkit identity [flags]
 ```
 
-Subcomandos: [`stackkit identity projection`](#stackkit-identity-projection), [`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
+Subcomandos: [`stackkit identity agent-link`](#stackkit-identity-agent-link), [`stackkit identity join`](#stackkit-identity-join), [`stackkit identity kombify-signin`](#stackkit-identity-kombify-signin), [`stackkit identity projection`](#stackkit-identity-projection), [`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
+
+## stackkit identity agent-link
+
+Fija, muestra o elimina la clave de Gateway contra la que se verifican los sobres de agente de kombify.
+
+Un agente de kombify llega al /mcp de este nodo con un sobre firmado por Gateway que el Access Gate verifica contra la clave fijada aquí al vincular y asigna mediante la referencia D10 a una cuenta de Homelab. Homelab entrega el vínculo a través del Guard cuando el servidor se registra como nodo Connect y siempre que cambien la clave o los miembros vinculados. install fija el documento de clave para la propia inscripción del Guard de este nodo y asigna el sujeto de kombify del propietario al Owner de la custodia de este nodo y a cada miembro vinculado a su cuenta. Fijar una clave, volver a emitirla y cambiar al propietario requieren la elevación de passkey del Owner en el Hub (la solicitud espera hasta `--wait` y permanece abierta cinco minutos; un despacho posterior recoge la aprobación); un cambio de los miembros vinculados bajo la clave fijada no. Una generación de vínculo superior o un nuevo id de clave de Gateway reemplaza el pin; una solicitud sin cambios no cambia nada. remove elimina el pin cuando el nodo se desvincula; status muestra qué está fijado.
+
+```bash
+stackkit identity agent-link [flags]
+```
+
+Subcomandos: [`stackkit identity agent-link install`](#stackkit-identity-agent-link-install), [`stackkit identity agent-link remove`](#stackkit-identity-agent-link-remove), [`stackkit identity agent-link status`](#stackkit-identity-agent-link-status)
+
+### stackkit identity agent-link install
+
+Fija la clave de sobre de agente de Gateway y las referencias D10 de este nodo.
+
+```bash
+stackkit identity agent-link install [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--expect-sha256` | string | — | Obligatorio: el digest sha256:&lt;hex&gt; de los bytes exactos del archivo (la solicitud que despachó Homelab) |
+| `--file` | string | — | JSON stackkit.home-agent-link-request/v1 relativo al espacio de trabajo (sin secreto: la clave pública, el sujeto kombify del propietario y los sujetos kombify y nombres de usuario Pocket ID de los miembros vinculados) |
+| `--json` | bool | — | Emite el vínculo fijado como resultado de comando |
+| `--owner-approve` | bool | — | Aprueba fijar esta clave para el acceso de agentes a este nodo (una clave nueva o un propietario nuevo también necesitan la elevación de passkey del Owner) |
+| `--wait` | duration | `5m0s` | Cuánto esperar la elevación de passkey del Owner cuando se necesita; la solicitud permanece abierta tras una espera más corta |
+
+### stackkit identity agent-link remove
+
+Elimina la clave de Gateway fijada; a partir de entonces se rechaza cualquier sobre de agente.
+
+```bash
+stackkit identity agent-link remove [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emite el resultado como resultado de comando |
+| `--owner-approve` | bool | — | Aprueba eliminar el acceso de agentes a este nodo |
+
+### stackkit identity agent-link status
+
+Muestra el nodo fijado, el servidor, la huella de la clave, la generación y las cuentas asignadas.
+
+```bash
+stackkit identity agent-link status [flags]
+```
+
+## stackkit identity join
+
+Une este servidor a la Authority del homelab, o aprueba y gestiona servidores unidos en la Authority.
+
+Varios servidores de un homelab comparten una Authority, el servidor que ejecuta Pocket ID. Un servidor adicional prepara una solicitud de unión, el Owner la aprueba con una elevación de passkey en la Authority, que firma un paquete de confianza y una CA intermedia para los nombres de host del servidor, y el servidor que se une instala el paquete después de que el Owner confirmó allí su huella raíz. Homelab solo lleva la solicitud y el paquete.
+
+```bash
+stackkit identity join [flags]
+```
+
+Subcomandos: [`stackkit identity join app`](#stackkit-identity-join-app), [`stackkit identity join approve`](#stackkit-identity-join-approve), [`stackkit identity join client`](#stackkit-identity-join-client), [`stackkit identity join install`](#stackkit-identity-join-install), [`stackkit identity join install-renewal`](#stackkit-identity-join-install-renewal), [`stackkit identity join leave`](#stackkit-identity-join-leave), [`stackkit identity join remove`](#stackkit-identity-join-remove), [`stackkit identity join renew`](#stackkit-identity-join-renew), [`stackkit identity join request`](#stackkit-identity-join-request), [`stackkit identity join status`](#stackkit-identity-join-status), [`stackkit identity join zone`](#stackkit-identity-join-zone)
+
+### stackkit identity join app
+
+Registra en la Authority las aplicaciones de un servidor unido que inician sesión a las personas por sí mismas.
+
+Un servidor unido no ejecuta Pocket ID, por lo que la Authority registra el inicio de sesión de sus aplicaciones. El servidor unido escribe una solicitud firmada para todas ellas, el Owner la aprueba con una elevación de passkey en la Authority y el servidor unido vincula la respuesta. Ambos documentos puede transportarlos cualquiera: cada secreto se sella con una clave que nunca sale del servidor unido. Repite los tres pasos cuando se añada o elimine una aplicación o su dirección: la solicitud enumera todas las aplicaciones y la que ya no aparece pierde su inicio de sesión.
+
+```bash
+stackkit identity join app [flags]
+```
+
+Subcomandos: [`stackkit identity join app bind`](#stackkit-identity-join-app-bind), [`stackkit identity join app register`](#stackkit-identity-join-app-register), [`stackkit identity join app request`](#stackkit-identity-join-app-request)
+
+#### stackkit identity join app bind
+
+En un servidor unido: toma en custodia el inicio de sesión registrado de sus aplicaciones.
+
+Solo admite una vez la respuesta de la Authority a la solicitud abierta de este servidor. Ejecuta stackkit apply después: configura las aplicaciones con su inicio de sesión.
+
+```bash
+stackkit identity join app bind [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--clients` | string | — | **Obligatorio.** La respuesta (stackkit.homelab-app-sign-in/v1) que escribió la Authority |
+
+#### stackkit identity join app register
+
+En la Authority: registra las aplicaciones de un servidor unido con la passkey del Owner; los secretos solo salen sellados.
+
+Solo admite una solicitud firmada por un servidor unido actual, con direcciones dentro de los nombres que el Owner aprobó para él. Después de que el Owner haya aprobado exactamente esta solicitud en el Hub, el Pocket ID de la Authority registra cada aplicación bajo los mismos grupos que en este servidor y elimina los clientes de las aplicaciones que la solicitud ya no enumera.
+
+```bash
+stackkit identity join app register [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--out` | string | — | Escribe los clientes sellados en este archivo en lugar de la salida estándar |
+| `--request` | string | — | **Obligatorio.** La solicitud (stackkit.homelab-app-sign-in-request/v1) que escribió el servidor unido |
+
+#### stackkit identity join app request
+
+En un servidor unido: escribe la solicitud de inicio de sesión para las aplicaciones del plan generado.
+
+Lee el plan generado actual, así que ejecuta stackkit generate primero. Una aplicación conserva el secreto que tiene; `--rotate` pide secretos nuevos, y los secretos anteriores terminan cuando la Authority registra la solicitud. La solicitud es válida durante una hora y reemplaza a una abierta.
+
+```bash
+stackkit identity join app request [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--out` | string | — | Escribe la solicitud en este archivo en lugar de la salida estándar |
+| `--rotate` | bool | — | Pide un secreto nuevo para cada aplicación |
+
+### stackkit identity join approve
+
+En la Authority: aprueba una solicitud de unión con la passkey del Owner y escribe el paquete de confianza.
+
+Eleva una aprobación del Owner de clase join para exactamente esta solicitud; el Hub muestra el servidor, cada nombre de host y el código de solicitud que imprimió el servidor que se une, y el Owner la aprueba allí con una passkey en un dispositivo Owner inscrito en cinco minutos. Después, la raíz firma la CA intermedia del servidor (solo sus nombres de host, solo autenticación de servidor, excluidos todos los rangos de IP y los nombres de identidad, longitud de ruta 0, 90 días) y la clave del Owner firma el paquete de confianza que instala el servidor que se une.
+
+Con `--member` la solicitud es de un miembro de Cloud de Modern Homelab (stackkit.homelab-member-join-request/v1): solo se aprueba cuando este Home fija y certifica exactamente la clave de miembro que la firmó, comprobado de nuevo tras la passkey; los nombres de host son los que el plan de este Home enruta desde el miembro, y el paquete no lleva CA intermedia y dura 90 días.
+
+```bash
+stackkit identity join approve [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--inventory` | string | — | Con `--member`: el Inventory del plan de este Home (en caso contrario se selecciona un archivo de inventario convencional) |
+| `--member` | bool | — | La solicitud es una solicitud de unión de identidad de un miembro de Cloud de Modern Homelab |
+| `--out` | string | — | Escribe el paquete de confianza en este archivo en lugar de la salida estándar |
+| `--request` | string | — | **Obligatorio.** El archivo de solicitud de unión que escribió el servidor que se une (o, con `--member`, el miembro de Cloud) |
+
+### stackkit identity join client
+
+Registra el cliente de inicio de sesión de un servidor unido en la Authority y lo vincula en el servidor unido.
+
+El TinyAuth de un servidor unido inicia sesión contra el Pocket ID de la Authority. La Authority registra su cliente OIDC bajo una elevación de Owner y sella el secreto con una clave generada por el portador; después, el secreto llega al servidor unido solo como un elemento de kombify Vault mediante la entrega del host (stackkit wallet-item import), y client bind apunta TinyAuth a él.
+
+```bash
+stackkit identity join client [flags]
+```
+
+Subcomandos: [`stackkit identity join client bind`](#stackkit-identity-join-client-bind), [`stackkit identity join client register`](#stackkit-identity-join-client-register)
+
+#### stackkit identity join client bind
+
+En un servidor unido: vincula TinyAuth al cliente de la Authority con el secreto de un elemento de Wallet importado.
+
+El vínculo nombra el cliente, el emisor Pocket ID de la Authority y el elemento de Wallet que importó este servidor (stackkit wallet-item import). El entorno privado de TinyAuth se escribe desde el elemento en custodia cifrada; el registro conserva solo una referencia firmada por el Owner.
+
+```bash
+stackkit identity join client bind [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--binding` | string | — | **Obligatorio.** El vínculo del cliente (stackkit.homelab-oidc-client-binding/v1) |
+
+#### stackkit identity join client register
+
+En la Authority: registra el cliente TinyAuth de un servidor unido con la passkey del Owner; el secreto solo sale sellado.
+
+Eleva una aprobación del Owner de clase client-registration para exactamente este servidor, host TinyAuth y clave de portador. Después de que el Owner la apruebe en el Hub, el Pocket ID de la Authority registra (o converge) el cliente PKCE confidencial del servidor, restringido a los grupos del hogar, establece un secreto nuevo y lo escribe sellado con HPKE a la clave del portador. El documento no contiene ningún secreto legible.
+
+```bash
+stackkit identity join client register [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--out` | string | — | Escribe el cliente sellado en este archivo en lugar de la salida estándar |
+| `--request` | string | — | **Obligatorio.** La solicitud del cliente (stackkit.homelab-oidc-client-request/v1) que escribió el portador |
+
+### stackkit identity join install
+
+En el servidor que se une: instala el paquete de confianza de la Authority bajo la raíz fijada en la solicitud.
+
+Instala el paquete solo cuando responde a la solicitud pendiente de este servidor, lleva la raíz que el Owner fijó con la solicitud de unión, está firmado por el Owner de esa raíz y su CA intermedia tiene exactamente el alcance solicitado. Después lee el estado de verificación de la Authority una vez.
+
+Con `--member` este servidor es un miembro de Cloud de Modern Homelab: el paquete debe estar firmado por la clave de Home fijada al unirse a la flota y responder exactamente a la solicitud pendiente de este servidor. La confianza reemplaza a una anterior, no necesita un apply nuevo y el núcleo en ejecución lee el estado de Home a través del vínculo entre sitios. Instalar de nuevo el paquete ya instalado tiene éxito (resultado already-installed).
+
+```bash
+stackkit identity join install [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--bundle` | string | — | **Obligatorio.** Archivo del paquete de confianza que escribió la Authority |
+| `--member` | bool | — | Este servidor es un miembro de Cloud de Modern Homelab |
+
+### stackkit identity join install-renewal
+
+En un miembro de Cloud: instala el paquete de identidad renovado de Home, firmado por la clave de Home que fijó la custodia de la flota.
+
+Instala la renovación solo cuando la clave de Home que este miembro fijó al unirse a la flota la firmó, nombra la misma Authority, miembro y clave de cliente que el paquete instalado, no lleva CA intermedia, es más reciente en ambas marcas de tiempo, es válida ahora y dura como máximo 90 días. Solo cambian las marcas de tiempo, los nombres de host y las claves y revocaciones del emisor. Un paquete instalado caducado se renueva. Instalar de nuevo el paquete ya instalado tiene éxito (resultado already-installed).
+
+```bash
+stackkit identity join install-renewal [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--bundle` | string | — | **Obligatorio.** Archivo del paquete de confianza renovado que escribió Home |
+
+### stackkit identity join leave
+
+En un servidor unido o miembro de Cloud: elimina la confianza de la Authority; nadie inicia sesión aquí desde ella en segundos.
+
+```bash
+stackkit identity join leave [flags]
+```
+
+### stackkit identity join remove
+
+En la Authority: finaliza la confianza de un servidor unido y sus clientes de inicio de sesión.
+
+Rechaza de inmediato las lecturas de estado de verificación del servidor: no abre ninguna sesión de navegador nueva y cada credencial que aún acepta caduca dentro de la vida útil de una hora de la credencial. Los clientes de inicio de sesión del servidor y de sus aplicaciones se eliminan en el Pocket ID de la Authority, así que nadie vuelve a iniciar sesión allí. Si Pocket ID no confirma eso, el comando falla y el servidor sigue eliminado; ejecútalo de nuevo para terminar.
+
+```bash
+stackkit identity join remove <server-ref> [flags]
+```
+
+### stackkit identity join renew
+
+En Home: renueva el paquete de identidad de un miembro de Cloud para su clave de cliente aprobada, sin passkey.
+
+Vuelve a firmar el paquete de confianza del miembro para la clave de cliente que aprobó el Owner al unirse, para los nombres de host que el plan de este Home ahora enruta desde el miembro, válido por 90 días. Se rechaza salvo que la entrada de servidor unido del miembro esté al día, su pin de clave esté confirmado por el Owner para la clave con la que se aprobó la unión y el certificado de este Home para esa clave sea válido. El miembro lo instala con identity join install-renewal. Un Home miembro que aún no se ha unido recibe, en lugar de un paquete, el documento &#123;schema: stackkit.homelab-member-renewal-outcome/v1, outcome: not-identity-joined, server&#125;.
+
+```bash
+stackkit identity join renew [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--inventory` | string | — | El Inventory del plan de este Home (en caso contrario se selecciona un archivo de inventario convencional) |
+| `--out` | string | — | Escribe el paquete de confianza renovado en este archivo en lugar de la salida estándar |
+| `--server` | string | — | **Obligatorio.** Referencia de servidor unido del miembro &lt;stackId&gt;/&lt;nodeRef&gt; |
+
+### stackkit identity join request
+
+En el servidor que se une: fija la raíz de la Authority y crea la solicitud de unión (solo claves públicas).
+
+Introduce la huella raíz de la Authority tal como la muestra la Authority (stackkit device bootstrap allí, o el Hub): solo se instala aquí un paquete de confianza bajo esa raíz. Genera la clave de CA intermedia de este servidor (guardada en la custodia del host) y su clave de estado de verificación, y escribe la solicitud de unión: el propietario, el sitio y las referencias de nodo de este servidor, los nombres de host que sirve, la raíz fijada y las dos claves públicas. La solicitud no contiene ningún secreto. El código de solicitud que imprime es el que el Owner vuelve a ver en el Hub antes de aprobar.
+
+Con `--member` este servidor es un miembro de Cloud de Modern Homelab certificado: la solicitud (stackkit.homelab-member-join-request/v1) nombra al miembro y su nueva clave de lectura de estado y está firmada con su clave de miembro; Home deriva los nombres de host de su propio plan y su clave es la fijada al unirse a la flota, así que no se da ninguno de los dos flags. Ejecutarlo de nuevo devuelve la misma solicitud y código mientras Home aún la acepta.
+
+```bash
+stackkit identity join request [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--authority-root` | string | — | Huella raíz de la Authority (SHA-256, hex) que el Owner leyó en la Authority |
+| `--hostname` | strings | — | Un nombre de host que este servidor sirve dentro del dominio homelab (repetible); su CA intermedia solo puede nombrar estos subárboles DNS |
+| `--member` | bool | — | Este servidor es un miembro certificado de Cloud de Modern Homelab |
+| `--out` | string | — | Escribe la solicitud en este archivo en lugar de la salida estándar |
+
+### stackkit identity join status
+
+Muestra la Authority unida (en un servidor unido o miembro de Cloud) o los servidores unidos (en la Authority).
+
+```bash
+stackkit identity join status [flags]
+```
+
+### stackkit identity join zone
+
+Informa la ubicación de este servidor en la zona DNS del homelab, o instala la zona que ensambló Homelab.
+
+Homelab ensambla la zona homelab a partir del sitio de zona de cada servidor y la lleva a cada servidor. Un servidor instala solo aquello que su confianza de unión avala: la Authority que los nombres aprobó el Owner para cada servidor unido, un servidor unido la Authority en la dirección LAN de su paquete y los demás servidores según los enumere el estado de verificación firmado de la Authority. Las respuestas DNS nunca son identidad: TLS verifica cada nombre bajo la raíz.
+
+```bash
+stackkit identity join zone [flags]
+```
+
+Subcomandos: [`stackkit identity join zone install`](#stackkit-identity-join-zone-install), [`stackkit identity join zone site`](#stackkit-identity-join-zone-site)
+
+#### stackkit identity join zone install
+
+Instala la zona homelab en el resolutor LAN de este servidor, en la medida en que su confianza de unión la avale.
+
+Rechaza una zona que nombre otro dominio de homelab o dirección de Authority, nombres para un servidor que el Owner no aprobó, o un nombre de identidad. El resolutor LAN se reinicia cuando ya se está ejecutando.
+
+```bash
+stackkit identity join zone install [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--zone` | string | — | **Obligatorio.** La zona homelab (stackkit.homelab-dns-zone/v1) que ensambló Homelab |
+
+#### stackkit identity join zone site
+
+Muestra el rol, dominio y dirección LAN de este servidor para la zona del homelab.
+
+```bash
+stackkit identity join zone site [flags]
+```
+
+## stackkit identity kombify-signin
+
+Activa, desactiva o inspecciona el inicio de sesión con cuenta de kombify aprobado por el Owner en este homelab.
+
+El inicio de sesión con una cuenta de kombify es una adición opcional aprobada por el Owner para servicios de homelab de nivel usuario. Está desactivado de forma predeterminada incluso cuando hay un vínculo de agente fijado, requiere una elevación explícita de passkey del Owner en el Hub para activarse o desactivarse, y se borra automáticamente al desvincular, rotar la clave, crear una nueva generación de vínculo o cambiar de propietario. Desactivar el inicio de sesión con cuenta de kombify deja intacto el vínculo del agente. La passkey propia del homelab siempre sigue funcionando sin conexión y sigue siendo necesaria para administración, Vault, secretos y recuperación.
+
+```bash
+stackkit identity kombify-signin [flags]
+```
+
+Subcomandos: [`stackkit identity kombify-signin disable`](#stackkit-identity-kombify-signin-disable), [`stackkit identity kombify-signin enable`](#stackkit-identity-kombify-signin-enable), [`stackkit identity kombify-signin status`](#stackkit-identity-kombify-signin-status)
+
+### stackkit identity kombify-signin disable
+
+Desactiva el inicio de sesión con cuenta de kombify mediante una elevación de passkey del Owner sin modificar el vínculo del agente.
+
+```bash
+stackkit identity kombify-signin disable [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emite la proyección actualizada como resultado de comando |
+| `--owner-approve` | bool | — | Aprueba solicitar una elevación de passkey del Owner para desactivar el inicio de sesión con cuenta de kombify |
+| `--wait` | duration | `5m0s` | Cuánto esperar la elevación de passkey del Owner en el Hub |
+
+### stackkit identity kombify-signin enable
+
+Activa el inicio de sesión con cuenta de kombify mediante una elevación de passkey del Owner vinculada a la clave de nodo fijada y al origen de inicio de sesión.
+
+```bash
+stackkit identity kombify-signin enable [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emite la proyección actualizada como resultado de comando |
+| `--owner-approve` | bool | — | Aprueba solicitar una elevación de passkey del Owner para activar el inicio de sesión con cuenta de kombify |
+| `--signin-origin` | string | — | Origen de inicio de sesión canónico https://&lt;host&gt; (predeterminado el Hub público de este nodo o el origen kombifyid.com vinculado a la clave) |
+| `--wait` | duration | `5m0s` | Cuánto esperar la elevación de passkey del Owner en el Hub |
+
+### stackkit identity kombify-signin status
+
+Muestra la política local de inicio de sesión con cuenta de kombify, la clave proyectada, el origen de inicio de sesión y el mapeo de miembros D10.
+
+```bash
+stackkit identity kombify-signin status [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--json` | bool | — | Emite la proyección como resultado de comando |
 
 ## stackkit identity projection
 

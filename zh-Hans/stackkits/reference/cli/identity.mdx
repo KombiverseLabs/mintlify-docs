@@ -1,6 +1,6 @@
 ---
 title: "stackkit identity"
-description: "管理独立的本地身份平面"
+description: "管理独立的本地身份平面 stackkit identity 命令参考：用法与标志。"
 sidebarTitle: "identity"
 ---
 管理独立的本地身份平面。
@@ -9,7 +9,363 @@ sidebarTitle: "identity"
 stackkit identity [flags]
 ```
 
-子命令：[`stackkit identity projection`](#stackkit-identity-projection), [`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
+子命令：[`stackkit identity agent-link`](#stackkit-identity-agent-link)、[`stackkit identity join`](#stackkit-identity-join)、[`stackkit identity kombify-signin`](#stackkit-identity-kombify-signin)、[`stackkit identity projection`](#stackkit-identity-projection)、[`stackkit identity workload-peer`](#stackkit-identity-workload-peer)
+
+## stackkit identity agent-link
+
+固定、显示或移除用于验证 kombify 代理信封的 Gateway 密钥。
+
+kombify 代理使用 Gateway 签名的信封访问此节点的 /mcp，Access Gate 会对照在链接时固定在此处的密钥进行验证，并通过 D10 引用映射到 Homelab 账户。当服务器注册为 Connect 节点以及密钥或已链接成员发生变化时，Homelab 会通过 Guard 交付该链接。install 为此节点自身的 Guard 注册固定密钥文档，并将所有者的 kombify 主体映射到此节点托管的所有者，将每个已链接成员映射到其账户。固定密钥、重新密钥和更改所有者需要 Owner 在 Hub 中通过 passkey 提升（请求最多等待 `--wait`，并保持开放五分钟；后续调度会接收批准）；在已固定密钥下更改已链接成员则不需要。更高的绑定代次或新的 Gateway 密钥 ID 会替换固定项；未变化的请求不会改变任何内容。取消节点链接时 remove 会删除固定项，status 显示当前固定的内容。
+
+```bash
+stackkit identity agent-link [flags]
+```
+
+子命令：[`stackkit identity agent-link install`](#stackkit-identity-agent-link-install)、[`stackkit identity agent-link remove`](#stackkit-identity-agent-link-remove)、[`stackkit identity agent-link status`](#stackkit-identity-agent-link-status)
+
+### stackkit identity agent-link install
+
+固定 Gateway 代理信封密钥以及此节点的 D10 引用。
+
+```bash
+stackkit identity agent-link install [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--expect-sha256` | string | — | 必填：文件确切字节的 sha256:&lt;hex&gt; 摘要（Homelab 派发的请求） |
+| `--file` | string | — | 相对于工作区的 JSON stackkit.home-agent-link-request/v1（不含密钥：公钥、所有者的 kombify 主体，以及已链接成员的 kombify 主体和 Pocket ID 用户名） |
+| `--json` | bool | — | 将已固定的链接作为命令结果输出 |
+| `--owner-approve` | bool | — | 批准固定此密钥以供代理访问此节点（新密钥或新所有者还需要 Owner passkey 提升） |
+| `--wait` | duration | `5m0s` | 需要时等待 Owner passkey 提升的时间；较短等待后请求仍保持开放 |
+
+### stackkit identity agent-link remove
+
+删除已固定的 Gateway 密钥；此后所有代理信封都将被拒绝。
+
+```bash
+stackkit identity agent-link remove [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 将结果作为命令结果输出 |
+| `--owner-approve` | bool | — | 批准移除此节点的代理访问 |
+
+### stackkit identity agent-link status
+
+显示已固定的节点、服务器、密钥指纹、代次和映射账户。
+
+```bash
+stackkit identity agent-link status [flags]
+```
+
+## stackkit identity join
+
+将此服务器加入 homelab 的 Authority，或在 Authority 上批准并管理已加入服务器。
+
+同一个 homelab 的多台服务器共享一个 Authority，即运行 Pocket ID 的服务器。另一台服务器准备加入请求，Owner 在 Authority 通过 passkey 提升批准它，Authority 会为该服务器的主机名签署信任包和中间 CA，加入服务器在 Owner 于该处确认其根指纹后安装该包。Homelab 仅携带请求和包。
+
+```bash
+stackkit identity join [flags]
+```
+
+子命令：[`stackkit identity join app`](#stackkit-identity-join-app)、[`stackkit identity join approve`](#stackkit-identity-join-approve)、[`stackkit identity join client`](#stackkit-identity-join-client)、[`stackkit identity join install`](#stackkit-identity-join-install)、[`stackkit identity join install-renewal`](#stackkit-identity-join-install-renewal)、[`stackkit identity join leave`](#stackkit-identity-join-leave)、[`stackkit identity join remove`](#stackkit-identity-join-remove)、[`stackkit identity join renew`](#stackkit-identity-join-renew)、[`stackkit identity join request`](#stackkit-identity-join-request)、[`stackkit identity join status`](#stackkit-identity-join-status)、[`stackkit identity join zone`](#stackkit-identity-join-zone)
+
+### stackkit identity join app
+
+在 Authority 注册已加入服务器中自行让人员登录的应用。
+
+已加入的服务器不运行 Pocket ID，因此由 Authority 注册其应用的登录。已加入的服务器为所有应用写一份签名请求，Owner 在 Authority 通过 passkey 提升批准它，已加入的服务器再绑定该响应。两份文档可由任何人携带：每个密钥都密封到一把从不离开已加入服务器的密钥。添加或移除应用或其地址时，重复这三个步骤：请求会列出每个应用，不再列出的应用将失去登录。
+
+```bash
+stackkit identity join app [flags]
+```
+
+子命令：[`stackkit identity join app bind`](#stackkit-identity-join-app-bind)、[`stackkit identity join app register`](#stackkit-identity-join-app-register)、[`stackkit identity join app request`](#stackkit-identity-join-app-request)
+
+#### stackkit identity join app bind
+
+在已加入服务器上：接管其应用已注册的登录的托管。
+
+仅接受一次 Authority 对此服务器开放请求的响应。之后运行 stackkit apply：它会使用登录信息配置应用。
+
+```bash
+stackkit identity join app bind [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--clients` | string | — | **必填。** Authority 写入的应答（stackkit.homelab-app-sign-in/v1） |
+
+#### stackkit identity join app register
+
+在 Authority：使用 Owner 的 passkey 注册已加入服务器的应用；密钥仅以密封形式离开。
+
+仅接受由当前已加入服务器签名的请求，且地址位于 Owner 为其批准的名称之内。在 Owner 于 Hub 中批准了完全相同的请求后，Authority 的 Pocket ID 会将每个应用注册到此服务器上相同的组下，并删除请求不再列出的应用的客户端。
+
+```bash
+stackkit identity join app register [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--out` | string | — | 将密封客户端写入此文件而不是标准输出 |
+| `--request` | string | — | **必填。** 已加入服务器写入的请求（stackkit.homelab-app-sign-in-request/v1） |
+
+#### stackkit identity join app request
+
+在已加入服务器上：为生成计划中的应用写入登录请求。
+
+读取当前生成的计划，因此请先运行 stackkit generate。应用保留其现有密钥；`--rotate` 请求新密钥，旧密钥会在 Authority 注册该请求时终止。请求有效期为 1 小时，并会替换已开放的请求。
+
+```bash
+stackkit identity join app request [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--out` | string | — | 将请求写入此文件而不是标准输出 |
+| `--rotate` | bool | — | 为每个应用请求新密钥 |
+
+### stackkit identity join approve
+
+在 Authority：使用 Owner 的 passkey 批准加入请求并写入信任包。
+
+针对确切的此请求发起类为 join 的 Owner 提升；Hub 显示服务器、每个主机名以及加入服务器打印的请求代码，Owner 在五分钟内使用已注册的 Owner 设备在其上以 passkey 批准。随后根会签署服务器的中间 CA（仅其主机名，仅服务器认证，排除所有 IP 范围和身份名称，路径长度 0，90 天），Owner 密钥则签署加入服务器安装的信任包。
+
+使用 `--member` 时，请求来自 Modern Homelab 的 Cloud 成员（stackkit.homelab-member-join-request/v1）：仅当此 Home 固定并认证了签署它的确切成员密钥（在 passkey 之后再次检查）时才批准；主机名是此 Home 的计划从该成员路由的名称，且包不携带中间 CA，有效期为 90 天。
+
+```bash
+stackkit identity join approve [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--inventory` | string | — | 配合 `--member`：此 Home 计划的 Inventory（否则选择一个常规清单文件） |
+| `--member` | bool | — | 请求是 Modern Homelab Cloud 成员的身份加入请求 |
+| `--out` | string | — | 将信任包写入此文件而不是标准输出 |
+| `--request` | string | — | **必填。** 加入服务器（或配合 `--member` 时的 Cloud 成员）写入的加入请求文件 |
+
+### stackkit identity join client
+
+在 Authority 注册已加入服务器的登录客户端，并在已加入服务器上绑定它。
+
+已加入服务器的 TinyAuth 使用 Authority 的 Pocket ID 登录。Authority 在 Owner 提升下注册其 OIDC 客户端，并将密钥密封到由携带者生成的密钥；随后该密钥仅通过主机交付（stackkit wallet-item import）作为 kombify Vault 项目到达已加入服务器，client bind 会将 TinyAuth 指向它。
+
+```bash
+stackkit identity join client [flags]
+```
+
+子命令：[`stackkit identity join client bind`](#stackkit-identity-join-client-bind)、[`stackkit identity join client register`](#stackkit-identity-join-client-register)
+
+#### stackkit identity join client bind
+
+在已加入服务器上：使用已导入 Wallet 项目的密钥将 TinyAuth 绑定到 Authority 客户端。
+
+该绑定指定客户端、Authority 的 Pocket ID 颁发者以及此服务器导入的 Wallet 项目（stackkit wallet-item import）。TinyAuth 的私有环境会从加密托管中的该项目写入；记录仅保留 Owner 签名的引用。
+
+```bash
+stackkit identity join client bind [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--binding` | string | — | **必填。** 客户端绑定（stackkit.homelab-oidc-client-binding/v1） |
+
+#### stackkit identity join client register
+
+在 Authority：使用 Owner 的 passkey 注册已加入服务器的 TinyAuth 客户端；密钥仅以密封形式离开。
+
+针对确切的此服务器、TinyAuth 主机和携带者密钥，发起类为 client-registration 的 Owner 提升。Owner 在 Hub 中批准后，Authority 的 Pocket ID 会注册（或收敛）该服务器的机密 PKCE 客户端，限制为家庭组，设置新密钥，并使用 HPKE 将其密封写入携带者密钥。文档不包含任何可读密钥。
+
+```bash
+stackkit identity join client register [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--out` | string | — | 将密封客户端写入此文件而不是标准输出 |
+| `--request` | string | — | **必填。** 携带者写入的客户端请求（stackkit.homelab-oidc-client-request/v1） |
+
+### stackkit identity join install
+
+在加入的服务器上：在请求时固定的根下安装 Authority 的信任包。
+
+仅当该包响应此服务器的待处理请求、携带 Owner 在加入请求时固定的根、由该根的 Owner 签名，并且其中间 CA 具有所请求的确切范围时，才安装该包。随后读取一次 Authority 的验证状态。
+
+使用 `--member` 时，此服务器是 Modern Homelab 的 Cloud 成员：包必须由 fleet join 时固定的 Home 密钥签名，并恰好应答此服务器的待处理请求。信任会替换先前的信任，不需要新的 apply，运行中的核心通过站点间链接读取 Home 的状态。再次安装已安装的包会成功（结果为 already-installed）。
+
+```bash
+stackkit identity join install [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--bundle` | string | — | **必填。** Authority 写入的信任包文件 |
+| `--member` | bool | — | 此服务器是 Modern Homelab Cloud 成员 |
+
+### stackkit identity join install-renewal
+
+在 Cloud 成员上：安装 Home 的续期身份包，由 fleet 托管固定的 Home 密钥签名。
+
+仅当此成员在 fleet join 时固定的 Home 密钥签署了该续期、它指定与已安装包相同的 Authority、成员和客户端密钥、不携带中间 CA、在两个时间上都更新、当前有效且有效期最多 90 天时，才安装该续期。只有时间、主机名以及签发者密钥和撤销信息会变化。已过期的已安装包会被续期。再次安装已安装的包会成功（结果为 already-installed）。
+
+```bash
+stackkit identity join install-renewal [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--bundle` | string | — | **必填。** Home 写入的续期信任包文件 |
+
+### stackkit identity join leave
+
+在已加入服务器或 Cloud 成员上：移除 Authority 的信任；几秒内此处的任何登录都不再来自它。
+
+```bash
+stackkit identity join leave [flags]
+```
+
+### stackkit identity join remove
+
+在 Authority：结束已加入服务器的信任及其登录客户端。
+
+立即拒绝服务器的验证状态读取：它不会打开新的浏览器会话，并且它仍接受的每个凭据都会在 1 小时的凭据有效期内过期。服务器及其应用的登录客户端会从 Authority 的 Pocket ID 中删除，因此没有人能再次在那里登录。如果 Pocket ID 未确认，命令会失败且服务器保持已移除；再次运行以完成。
+
+```bash
+stackkit identity join remove <server-ref> [flags]
+```
+
+### stackkit identity join renew
+
+在 Home：为 Cloud 成员已批准的客户端密钥续期其身份包，无需 passkey。
+
+为 Owner 在加入时批准的客户端密钥，按此 Home 的计划现在从该成员路由的主机名，重新签署该成员的信任包，有效期 90 天。除非该成员的已加入服务器条目为最新、其密钥固定项已由 Owner 针对加入获批时的密钥确认，且此 Home 针对该密钥的证书有效，否则会被拒绝。成员使用 identity join install-renewal 安装它。尚未加入的成员 Home 不会收到包，而是收到文档 &#123;schema: stackkit.homelab-member-renewal-outcome/v1, outcome: not-identity-joined, server&#125;。
+
+```bash
+stackkit identity join renew [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--inventory` | string | — | 此 Home 计划的 Inventory（否则选择一个常规清单文件） |
+| `--out` | string | — | 将续期信任包写入此文件而不是标准输出 |
+| `--server` | string | — | **必填。** 成员的已加入服务器引用 &lt;stackId&gt;/&lt;nodeRef&gt; |
+
+### stackkit identity join request
+
+在加入的服务器上：固定 Authority 的根并创建加入请求（仅公钥）。
+
+按 Authority 显示的原样输入 Authority 的根指纹（在那里使用 stackkit device bootstrap，或通过 Hub）：只有该根下的信任包才会安装到此处。生成此服务器的中间 CA 密钥（保存在主机托管中）及其验证状态密钥，并写入加入请求：此服务器的所有者、站点和节点引用、它服务的主机名、已固定的根以及两把公钥。请求不包含任何密钥。它打印的请求代码就是 Owner 在 Hub 中批准前再次看到的代码。
+
+使用 `--member` 时，此服务器是已认证的 Modern Homelab Cloud 成员：请求（stackkit.homelab-member-join-request/v1）指定该成员及其新的状态读取密钥，并使用其成员密钥签名；Home 从其自身计划推导主机名，其密钥是 fleet join 时固定的那把，因此两个标志都不提供。再次运行会在 Home 仍接受时返回相同的请求和代码。
+
+```bash
+stackkit identity join request [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--authority-root` | string | — | Owner 在 Authority 读取的 Authority 根指纹（SHA-256，十六进制） |
+| `--hostname` | strings | — | 此服务器在 homelab 域内提供的一个主机名（可重复）；其中间 CA 只能指定这些 DNS 子树 |
+| `--member` | bool | — | 此服务器是已认证的 Modern Homelab Cloud 成员 |
+| `--out` | string | — | 将请求写入此文件而不是标准输出 |
+
+### stackkit identity join status
+
+显示已加入的 Authority（在已加入服务器或 Cloud 成员上）或已加入的服务器（在 Authority 上）。
+
+```bash
+stackkit identity join status [flags]
+```
+
+### stackkit identity join zone
+
+报告此服务器在 homelab DNS 区域中的位置，或安装 Homelab 组装的区域。
+
+Homelab 从每台服务器的区域站点组装 homelab 区域，并将其携带到每台服务器。服务器只安装其加入信任所担保的内容：Owner 为每台已加入服务器批准的名称所对应的 Authority，已加入服务器在其包 LAN 地址上的 Authority，以及其他服务器按 Authority 签名验证状态所列。DNS 应答绝不是身份：TLS 会在根下验证每个名称。
+
+```bash
+stackkit identity join zone [flags]
+```
+
+子命令：[`stackkit identity join zone install`](#stackkit-identity-join-zone-install)、[`stackkit identity join zone site`](#stackkit-identity-join-zone-site)
+
+#### stackkit identity join zone install
+
+在此服务器的 LAN 解析器中安装 homelab 区域，范围以其加入信任所担保为限。
+
+拒绝指定其他 homelab 域或 Authority 地址的区域、为 Owner 未批准的服务器指定的名称，或身份名称。LAN 解析器若已在运行则会重启。
+
+```bash
+stackkit identity join zone install [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--zone` | string | — | **必填。** Homelab 组装的 homelab 区域（stackkit.homelab-dns-zone/v1） |
+
+#### stackkit identity join zone site
+
+显示此服务器在 homelab 区域中的角色、域和 LAN 地址。
+
+```bash
+stackkit identity join zone site [flags]
+```
+
+## stackkit identity kombify-signin
+
+在此 homelab 上启用、禁用或检查经 Owner 批准的 kombify 账户登录。
+
+使用 kombify 账户登录是为用户级 homelab 服务提供的可选增强，需经 Owner 批准。即使已固定代理链接，它默认也为关闭状态；开启或关闭都需要在 Hub 中进行显式的 Owner passkey 提升，并会在取消链接、密钥轮换、新绑定代次或所有者变更时自动清除。禁用 kombify 账户登录不会影响代理链接。homelab 自身的 passkey 始终可离线使用，并且仍然是管理、Vault、密钥和恢复所必需的。
+
+```bash
+stackkit identity kombify-signin [flags]
+```
+
+子命令：[`stackkit identity kombify-signin disable`](#stackkit-identity-kombify-signin-disable)、[`stackkit identity kombify-signin enable`](#stackkit-identity-kombify-signin-enable)、[`stackkit identity kombify-signin status`](#stackkit-identity-kombify-signin-status)
+
+### stackkit identity kombify-signin disable
+
+通过 Owner passkey 提升禁用 kombify 账户登录，而不修改代理链接。
+
+```bash
+stackkit identity kombify-signin disable [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 将更新后的投影作为命令结果输出 |
+| `--owner-approve` | bool | — | 批准请求 Owner passkey 提升以禁用 kombify 账户登录 |
+| `--wait` | duration | `5m0s` | 等待 Owner 在 Hub 中进行 passkey 提升的时间 |
+
+### stackkit identity kombify-signin enable
+
+通过绑定到已固定节点密钥和登录来源的 Owner passkey 提升启用 kombify 账户登录。
+
+```bash
+stackkit identity kombify-signin enable [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 将更新后的投影作为命令结果输出 |
+| `--owner-approve` | bool | — | 批准请求 Owner passkey 提升以启用 kombify 账户登录 |
+| `--signin-origin` | string | — | 规范登录来源 https://&lt;host&gt;（默认此节点的公共 Hub 或密钥绑定的 kombifyid.com 来源） |
+| `--wait` | duration | `5m0s` | 等待 Owner 在 Hub 中进行 passkey 提升的时间 |
+
+### stackkit identity kombify-signin status
+
+显示本地 kombify 账户登录策略、投影密钥、登录来源和 D10 成员映射。
+
+```bash
+stackkit identity kombify-signin status [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--json` | bool | — | 将投影作为命令结果输出 |
 
 ## stackkit identity projection
 
@@ -19,7 +375,7 @@ stackkit identity [flags]
 stackkit identity projection [flags]
 ```
 
-子命令：[`stackkit identity projection apply`](#stackkit-identity-projection-apply), [`stackkit identity projection approve`](#stackkit-identity-projection-approve), [`stackkit identity projection inspect`](#stackkit-identity-projection-inspect), [`stackkit identity projection unlink`](#stackkit-identity-projection-unlink)
+子命令：[`stackkit identity projection apply`](#stackkit-identity-projection-apply)、[`stackkit identity projection approve`](#stackkit-identity-projection-approve)、[`stackkit identity projection inspect`](#stackkit-identity-projection-inspect)、[`stackkit identity projection unlink`](#stackkit-identity-projection-unlink)
 
 ### stackkit identity projection apply
 
@@ -84,7 +440,7 @@ stackkit identity projection unlink [flags]
 stackkit identity workload-peer [flags]
 ```
 
-子命令：[`stackkit identity workload-peer enroll`](#stackkit-identity-workload-peer-enroll), [`stackkit identity workload-peer install`](#stackkit-identity-workload-peer-install), [`stackkit identity workload-peer probe`](#stackkit-identity-workload-peer-probe), [`stackkit identity workload-peer request`](#stackkit-identity-workload-peer-request), [`stackkit identity workload-peer revoke`](#stackkit-identity-workload-peer-revoke)
+子命令：[`stackkit identity workload-peer enroll`](#stackkit-identity-workload-peer-enroll)、[`stackkit identity workload-peer install`](#stackkit-identity-workload-peer-install)、[`stackkit identity workload-peer probe`](#stackkit-identity-workload-peer-probe)、[`stackkit identity workload-peer request`](#stackkit-identity-workload-peer-request)、[`stackkit identity workload-peer revoke`](#stackkit-identity-workload-peer-revoke)
 
 ### stackkit identity workload-peer enroll
 
@@ -172,4 +528,3 @@ stackkit identity workload-peer revoke [flags]
 | `--owner-approve` | bool | — | 显式批准此本地工作负载身份操作 |
 | `--peer-ref` | string | — | 显式的工作负载对等方身份 |
 | `--server-name` | string | — | 已安装 Home 源的服务器名称 |
-

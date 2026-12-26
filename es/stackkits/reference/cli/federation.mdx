@@ -1,6 +1,6 @@
 ---
 title: "stackkit federation"
-description: "Gestiona la evidencia local de vínculos de Federation"
+description: "Gestiona la evidencia local de vínculos de Federation Referencia del comando stackkit federation: uso y flags."
 sidebarTitle: "federation"
 ---
 Gestiona la evidencia local de vínculos de Federation.
@@ -34,7 +34,7 @@ stackkit federation binding adopt [flags]
 | Flag | Tipo | Predeterminado | Descripción |
 | --- | --- | --- | --- |
 | `--binding` | string | — | JSON de vínculo externo de Federation sin firmar, confinado al workspace |
-| `--inventory` | string | — | inventory.json confinado al workspace que se actualiza atómicamente |
+| `--inventory` | string | — | inventory.json o inventory.yaml confinado al espacio de trabajo a actualizar atómicamente (predeterminado: el Inventory que usa generate) |
 | `--resolved-plan` | string | — | ResolvedPlan canónico confinado al workspace (si no, se deriva junto al Inventory) |
 
 ### stackkit federation binding import
@@ -48,7 +48,7 @@ stackkit federation binding import [flags]
 | Flag | Tipo | Predeterminado | Descripción |
 | --- | --- | --- | --- |
 | `--admission` | string | — | JSON de admisión de vínculo de Federation firmado por el Owner, confinado al workspace |
-| `--inventory` | string | — | inventory.json confinado al workspace que se actualiza atómicamente |
+| `--inventory` | string | — | inventory.json o inventory.yaml confinado al espacio de trabajo a actualizar atómicamente (predeterminado: el Inventory que usa generate) |
 | `--resolved-plan` | string | — | ResolvedPlan canónico confinado al workspace (si no, se deriva junto al Inventory) |
 
 ## stackkit federation control
@@ -100,7 +100,11 @@ stackkit federation control sign [flags]
 
 ### stackkit federation control withdraw
 
-Retira de forma persistente la autoridad del receptor, incluidas las sesiones TLS existentes.
+Retira de forma persistente la autoridad del receptor y el registro del agente de control de este nodo.
+
+Retira un receptor admitido, incluidas las sesiones TLS existentes, y elimina el registro de agente de control saliente de este nodo (Owner de Home o miembro de Cloud). Retirar lo que ya no existe tiene éxito. El registro se elimina incluso cuando la custodia del receptor no se puede leer; ese error se informa igualmente.
+
+La retirada no espera a un Apply en ejecución. Si un Apply de este servidor está en ejecución, su paso de agente de control puede volver a registrar la política después de la retirada; stackkit verify informa después lo que hay en disco, así que ejecútalo una vez que ese Apply haya terminado y retira de nuevo si aún muestra al agente de control como verificado.
 
 ```bash
 stackkit federation control withdraw [flags]
@@ -108,17 +112,19 @@ stackkit federation control withdraw [flags]
 
 ## stackkit federation link
 
-Vincula y detiene la parte local de una malla de Federation externa.
+Clave, vincula, arrienda y elimina la mitad de este nodo del vínculo entre sitios.
 
 ```bash
 stackkit federation link [flags]
 ```
 
-Subcomandos: [`stackkit federation link bind`](#stackkit-federation-link-bind), [`stackkit federation link stop`](#stackkit-federation-link-stop)
+Subcomandos: [`stackkit federation link bind`](#stackkit-federation-link-bind), [`stackkit federation link key`](#stackkit-federation-link-key), [`stackkit federation link lease`](#stackkit-federation-link-lease), [`stackkit federation link remove`](#stackkit-federation-link-remove)
 
 ### stackkit federation link bind
 
-Adopta handles de WireGuard externos en la custodia local del Owner.
+Verifica la declaración de clave de vínculo del par y vincula el vínculo.
+
+Verifica la declaración firmada de clave de vínculo del nodo par contra el vínculo en el Inventory de este nodo y escribe la custodia del vínculo. Home verifica la declaración de Cloud contra la clave de miembro que fijó para ese nodo y necesita el endpoint de Cloud (`--peer-endpoint` IPv4:51820); Cloud verifica la declaración de Home contra la clave del Owner que fijó al unirse y no toma endpoint. Una clave de par distinta de la vinculada se rechaza salvo que Home haya revocado la clave de miembro vinculada. El vínculo se levanta en el siguiente apply una vez instalado un arrendamiento de Home.
 
 ```bash
 stackkit federation link bind [flags]
@@ -126,16 +132,74 @@ stackkit federation link bind [flags]
 
 | Flag | Tipo | Predeterminado | Descripción |
 | --- | --- | --- | --- |
-| `--file` | string | — | JSON de custodia de la malla externa; no contiene claves privadas |
+| `--peer-endpoint` | string | — | Endpoint IPv4:51820 de Cloud (solo Home) |
+| `--peer-statement` | string | — | Archivo confinado al espacio de trabajo que contiene la declaración firmada de clave de vínculo del par |
 
-### stackkit federation link stop
+### stackkit federation link key
 
-Detiene la interfaz adoptada sin eliminar la malla externa.
+Genera la clave de vínculo de este nodo y escribe su declaración firmada.
+
+Crea la clave de vínculo WireGuard de este nodo cuando no tiene ninguna y escribe su declaración firmada de clave de vínculo para el nodo par. La clave privada permanece en un archivo 0600 en la custodia del vínculo; la declaración solo lleva la clave pública. Home firma con la clave del Owner y nombra ambas direcciones de túnel (las dos direcciones de host de un /30 dentro de 198.18.0.0/15); Cloud firma con su clave de miembro y no toma direcciones. Ejecutarlo de nuevo conserva la clave y emite una declaración nueva.
 
 ```bash
-stackkit federation link stop [flags]
+stackkit federation link key [flags]
 ```
 
 | Flag | Tipo | Predeterminado | Descripción |
 | --- | --- | --- | --- |
-| `--fabric-ref` | string | — | Referencia opaca exacta de la malla adoptada |
+| `--cloud-address` | string | — | Dirección de túnel de Cloud (solo Home) |
+| `--home-address` | string | — | Dirección de túnel de Home (solo Home) |
+| `--out` | string | — | Archivo confinado al espacio de trabajo para la declaración de clave de vínculo firmada |
+
+### stackkit federation link lease
+
+Firma e instala el arrendamiento que mantiene abierto el vínculo entre sitios.
+
+```bash
+stackkit federation link lease [flags]
+```
+
+Subcomandos: [`stackkit federation link lease install`](#stackkit-federation-link-lease-install), [`stackkit federation link lease sign`](#stackkit-federation-link-lease-sign)
+
+#### stackkit federation link lease install
+
+Instala el arrendamiento de vínculo de Home en este nodo.
+
+Verifica el arrendamiento de vínculo firmado de Home contra la custodia del vínculo y lo instala: el arrendamiento debe estar firmado por la clave de Home fijada, nombrar el vínculo de este nodo, ser más nuevo que el arrendamiento instalado y tener al menos 60 segundos restantes. En Home, la clave de miembro de Cloud aún debe estar fijada. Cuando existe la tabla de firewall del vínculo, el par se admite de nuevo con el tiempo de espera del arrendamiento y se vuelve a leer; antes del primer apply el arrendamiento espera en custodia para ello. Un vínculo que no volvió tras un reinicio de este nodo, porque su arrendamiento había terminado o no se sabe que el reloj esté sincronizado, vuelve con el nuevo arrendamiento. El resultado es "installed" cuando el vínculo está activo con el arrendamiento y "pending-apply" cuando necesita 'stackkit apply'. Un arrendamiento rechazado no cambia nada; pide uno nuevo a Home.
+
+```bash
+stackkit federation link lease install [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--lease` | string | — | Archivo confinado al espacio de trabajo que contiene el arrendamiento de vínculo firmado de Home |
+
+#### stackkit federation link lease sign
+
+Firma un arrendamiento de vínculo en Home.
+
+Firma un arrendamiento para el vínculo entre sitios vinculado con la clave del Owner de Home. El arrendamiento mantiene a Cloud admitido en ambos kernels hasta que termina, como máximo 24 horas. Home firma solo mientras la clave de miembro que fijó para el nodo Cloud no está revocada y sigue siendo la clave con la que se vinculó el vínculo. Instala el arrendamiento en ambos nodos con 'stackkit federation link lease install'.
+
+```bash
+stackkit federation link lease sign [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--out` | string | — | Archivo confinado al espacio de trabajo para el arrendamiento de vínculo firmado |
+| `--valid-for` | duration | `24h0m0s` | Duración del arrendamiento, de 2m a 24h |
+
+### stackkit federation link remove
+
+Elimina la mitad de este nodo del vínculo entre sitios.
+
+Elimina la interfaz del vínculo, su tabla nft, la custodia del vínculo, la declaración y todas las claves de vínculo del fabric, y después comprueba que no queda ninguna. Eliminar un vínculo que ya no existe tiene éxito e informa alreadyAbsent.
+
+```bash
+stackkit federation link remove [flags]
+```
+
+| Flag | Tipo | Predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--fabric-ref` | string | — | Referencia de fabric del vínculo |

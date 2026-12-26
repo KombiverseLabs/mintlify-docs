@@ -2,9 +2,84 @@
 title: "homelab api registry"
 description: "homelab api registry 命令的生成参考"
 sidebarTitle: "registry"
-release: "v0.39.0"
+release: "v0.64.2"
 ---
-<Note>生成自 Homelab v0.39.0 发布版本（源 `49677b729cb9`）。对于已安装版本，以 `homelab api <command> --help` 为准。</Note>
+<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+
+## homelab api registry services delete
+
+从 Registry 中删除一份已归档的服务副本。
+
+移除已完成移动遗留在已归档状态的服务副本的 registry 行。任何其他状态都以 409 拒绝；不会触及任何工作负载或服务器。规范清单存储目前返回 503 `service_control_server_fence_unavailable`。
+
+```bash
+homelab api registry services delete <service-id> [flags]
+```
+
+<Warning>需要确认：此操作会从 Registry 中删除已归档的服务副本；该记录无法恢复。传入 `--yes` 或回答提示；未使用 `--yes` 的非交互式运行会在发出任何请求之前以退出码 9 停止。</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/registry/services/{id}` |
+| 更改状态 | 是 |
+| MCP 工具 | `delete_registry_service` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<service-id>` | string | **必填。** 规范的服务运行时 ID。 |
+
+## homelab api registry services import
+
+记录一个已在所拥有服务器上运行的未纳管服务。
+
+为所拥有栈的服务器添加一条已观察（未纳管）的服务行。该行以栈、服务器和服务名称为键，因此重复调用会更新同一行。不会部署或探测任何内容。`name` 或 `service_id` 必需其一，并会规范化为小写键。调用方不拥有的栈与未知栈或服务器返回完全相同的 404。
+
+```bash
+homelab api registry services import [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/import` |
+| 更改状态 | 是 |
+| MCP 工具 | `import_registry_service` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--display-name` | string | — |
+| `--name` | string | 服务名称；未设置 `service_id` 时使用。 |
+| `--port` | integer | — |
+| `--server-id` | string | **必填。** 栈的注册表服务器（节点）id。 |
+| `--service-id` | string | 服务键；仅在未设置 `name` 时使用。 |
+| `--stack-id` | string | **必填。** |
+| `--type` | string | 服务类型，例如 `media`；默认 `custom`。 |
+| `--url` | string | — |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api registry services import-home-assistant
+
+以只读方式链接现有 Home Assistant 实例。
+
+从本地执行器使用保存在 kombify Vault 项目 `token_wallet_item_id` 中的长期访问令牌探测 Home Assistant 实例（该项目是分配给 Homelab 的 kombify Vault 项目，或者是内置 kombify Vault 中 URL 指定此实例的 API 密钥或 OAuth 令牌项目；在 Homelab 内解析，绝不会返回），并记录一个只读观察服务。此契约不接受令牌。令牌仅用于此探测，绝不会存储到 registry 行中。仅自托管安装（否则返回 503 `lan_executor_unavailable`）。调用是幂等的：已链接的实例返回 `existing: true`，不会重新探测。
+
+```bash
+homelab api registry services import-home-assistant [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/import` |
+| 更改状态 | 是 |
+| MCP 工具 | `import_home_assistant_service` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--installation-method` | string | **必填。** `haos`、`container` 之一。 |
+| `--server-id` | string | **必填。** |
+| `--stack-id` | string | **必填。** |
+| `--token-wallet-item-id` | string | **必填。** 保存 Home Assistant 长期访问令牌的 kombify Vault 条目。 |
+| `--url` | string | **必填。** 本地 Home Assistant 端点。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api registry services list
 
@@ -21,3 +96,26 @@ homelab api registry services list [flags]
 | HTTP | `GET /api/v1/registry/services` |
 | 更改状态 | 否 |
 | MCP 工具 | `list_registry_services` |
+
+## homelab api registry services probe-home-assistant
+
+验证 Home Assistant 端点并运行其只读能力探测。
+
+引导式 Home Assistant 连接流程的非托管部分：验证端点并探测实例，不存储凭据，也不创建或更改 registry 行。仅含 URL 的正文会验证并规范化端点（`validated: true`），且绝不会联系实例。同时指定 kombify Vault 项目 `token_wallet_item_id` 的正文（该项目是分配给 Homelab 的 kombify Vault 项目，或者是内置 kombify Vault 中 URL 指定此实例的 API 密钥或 OAuth 令牌项目；在 Homelab 内解析，绝不会返回）还会读取实例的能力；同时提供内联 `token` 和 Vault 项目会以 400 拒绝。凭据仅用于此次调用且绝不会存储。探测在本地执行器上运行，因此托管安装会返回 503 `lan_executor_unavailable`。不会更改任何内容，因此调用不需要幂等键。
+
+```bash
+homelab api registry services probe-home-assistant [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/probe` |
+| 更改状态 | 否 |
+| MCP 工具 | `probe_home_assistant_service` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--token` | string | 仅用于此探测的一次性长期访问令牌；绝不存储。 |
+| `--token-wallet-item-id` | string | 保存 Home Assistant 长期访问令牌的 kombify Vault 项目。 |
+| `--url` | string | **必填。** 本地 Home Assistant 端点。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |

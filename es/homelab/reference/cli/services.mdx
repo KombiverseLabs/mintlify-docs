@@ -2,15 +2,38 @@
 title: "homelab api services"
 description: "Referencia generada de los comandos homelab api services"
 sidebarTitle: "services"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generado a partir del release v0.64.2 de Homelab (fuente `a3ef7bf012d4`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
+
+## homelab api services enrich-catalog-entry
+
+Lee la propuesta de catálogo para una aplicación que aún no es un servicio.
+
+La misma propuesta que `getServiceEnrichment`, para una consulta de texto libre, una referencia de imagen o un nombre de contenedor antes de que exista cualquier servicio (por ejemplo mientras se revisa un contenedor para Stack it). Se requiere al menos uno de los tres campos. No cambia nada y no necesita clave de idempotencia.
+
+```bash
+homelab api services enrich-catalog-entry [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/catalog/enrich` |
+| Cambia el estado | Sí |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--container-name` | string | — |
+| `--image` | string | Referencia de imagen de contenedor. |
+| `--query` | string | Nombre de aplicación en texto libre. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api services execute-application-adoption
 
 Ejecuta el plan de origen exacto revisado con aprobación explícita del propietario.
 
-Revalida el digest conservado, la identidad del origen, la revisión y el release. Solo un recibo de custodia autenticado de la CLI fijada establece la pertenencia. Conserva las cuentas, la configuración y los datos persistentes; no crea un runtime nuevo. No admite el traslado a otro Node ni una adopción genérica.
+Revalida el digest retenido, la identidad de origen, la revisión y la versión. Solo un recibo de custodia autenticado de la CLI fijada establece la pertenencia. Las cuentas, la configuración y los datos persistentes se conservan; no se crea un runtime nuevo para adopt_in_place. El modo stack_it ejecuta el digest del plan de aplicación propia revisado. No se admite mover a otro Node.
 
 ```bash
 homelab api services execute-application-adoption [flags]
@@ -26,10 +49,44 @@ homelab api services execute-application-adoption [flags]
 | --- | --- | --- |
 | `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
 | `--plan-id` | string | **Obligatorio.** |
+| `--adopt-compose-project` | boolean | Solo plan Stack it: adopta todo el proyecto Compose al que pertenece el contenedor en lugar del contenedor único. Predeterminado `false`. |
+| `--cpus` | number | Solo plan Stack it: límite de CPU de la aplicación reconstruida en núcleos. Omitido conserva el límite propuesto. |
 | `--expected-inventory-revision` | integer | **Obligatorio.** |
-| `--mode` | string | Uno de `adopt_in_place`. |
+| `--http-port` | integer | Solo plan Stack it: puerto del contenedor en el que escucha la UI web. Omitido conserva el puerto detectado. |
+| `--http-service` | string | Solo plan Stack it, con adopt_compose_project true: el servicio Compose que sirve la UI web. |
+| `--memory-mib` | integer | Solo plan Stack it: límite de memoria de la aplicación reconstruida en MiB. Omitido conserva el límite propuesto. |
+| `--mode` | string | Uno de `adopt_in_place`, `stack_it`, `restore_original`, `release_original`. |
+| `--monitoring-integration` | boolean | Solo plan Stack it: opta por la integración nativa con la pila de monitorización activa del usuario. Predeterminado `false`. |
+| `--no-outbound` | boolean | Solo plan Stack it: bloquea el acceso de red saliente de la aplicación reconstruida. Predeterminado `false`. |
+| `--own-application-name` | string | Solo plan Stack it (modo stack_it): el nombre de aplicación propia en que se convierte el contenedor. Letras minúsculas, dígitos y guiones simples, que comienza con una letra y no comienza con kombify o stackkit. Omitido conserva el nombre derivado del contenedor. |
 | `--owner-approved` | boolean | Predeterminado `false`. |
 | `--plan-digest` | string | — |
+| `--security-observability` | boolean | Solo plan Stack it: opta por la observabilidad de actualizaciones y CVE de Guard y las notificaciones de vulnerabilidades para esta aplicación apilada. Predeterminado `false`. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api services execute-own-application-operation
+
+Aprueba un cambio revisado de aplicación propia.
+
+Ejecuta exactamente el paso que revisó una ejecución en seco completada, como máximo 15 minutos después de completarse y solo una vez por revisión (start, stop, restart, rollback, tag update, checkpoint rollback o checkpoint discard) con su digest de revisión. Homelab emite la capacidad own-application.lifecycle para esta aplicación, acción, operación y digest de revisión (como máximo 15 minutos); el nodo rechaza cualquier otra. Una actualización de etiqueta vuelve a resolver la etiqueta, hace un punto de control de los datos, verifica y revierte imagen y datos si falla. Requiere aprobación del Owner.
+
+```bash
+homelab api services execute-own-application-operation [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/own-application/operations/{jobId}/execute` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `execute_own_application_operation` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+| `--job-id` | string | **Obligatorio.** |
+| `--expected-inventory-revision` | integer | **Obligatorio.** |
+| `--owner-approved` | boolean | **Obligatorio.** |
+| `--review-digest` | string | **Obligatorio.** |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api services get
@@ -50,6 +107,47 @@ homelab api services get <service-id> [flags]
 | --- | --- | --- |
 | `<service-id>` | string | **Obligatorio.** ID canónico del runtime del servicio. |
 
+## homelab api services get-own-application-operation
+
+Lee una operación de aplicación propia y su respuesta del nodo.
+
+Devuelve el estado del trabajo y la respuesta proyectada del nodo: resultado y código de motivo, digest de revisión, la imagen anterior y de destino de una actualización de etiqueta (target_check siempre es not_checked_by_kombify), el punto de control de datos con su tamaño retenido y, para logs, la cola redactada.
+
+```bash
+homelab api services get-own-application-operation [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/own-application/operations/{jobId}` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_own_application_operation` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+| `--job-id` | string | **Obligatorio.** |
+
+## homelab api services get-service-enrichment
+
+Lee la propuesta de catálogo (nombre visible, proveedor, enlaces, logotipo) para un servicio.
+
+Resuelve los metadatos de aplicación que kombify propone para un servicio de los stacks propios de quien llama: la entrada de catálogo reconocida cuando la imagen, el nombre de contenedor o las etiquetas coinciden con una; si no, una propuesta de respaldo que una búsqueda web en modo conectado puede completar (enlaces de página de inicio y documentación). La búsqueda es de solo lectura y se almacena en caché; nunca cambia el servicio. Un servicio de otro propietario se lee como no encontrado.
+
+```bash
+homelab api services get-service-enrichment [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/enrichment` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_service_enrichment` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+
 ## homelab api services list
 
 Lista el estado canónico medido del runtime de los servicios.
@@ -69,9 +167,32 @@ homelab api services list [flags]
 | `--stack-id` | string | — |
 | `--server-id` | string | — |
 
+## homelab api services list-service-automatic-update-holds
+
+Lee los intentos de actualización automática pendientes en un servicio propio.
+
+Devuelve hasta 20 intentos, primero los resultados inciertos, los más nuevos por hora de creación dentro de cada grupo. Un resultado incierto requiere reconciliación.
+
+```bash
+homelab api services list-service-automatic-update-holds [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/automatic-update-holds` |
+| Cambia el estado | No |
+| Herramienta MCP | `list_service_automatic_update_holds` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+| `--expected-server-id` | string | Rechaza la solicitud si este servicio se ha movido a otro servidor. |
+
 ## homelab api services logs
 
 Lee la página más reciente, acotada y redactada, del log de un servicio de StackKits.
+
+Devuelve la página más reciente que `request_service_logs` recopiló para este servicio y cursor: `queued` o `running` mientras el nodo aún la recopila, `completed` con entradas redactadas y `next_cursor`, o `empty` cuando todavía no se solicitó ninguna página. Leer nunca contacta con el nodo.
 
 ```bash
 homelab api services logs <service-id> [flags]
@@ -81,7 +202,7 @@ homelab api services logs <service-id> [flags]
 | --- | --- |
 | HTTP | `GET /api/v1/registry/services/{serviceId}/logs` |
 | Cambia el estado | No |
-| Herramienta MCP | `get_managed_service_logs` |
+| Herramienta MCP | `get_service_logs` |
 
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
@@ -111,9 +232,9 @@ homelab api services metrics [flags]
 
 ## homelab api services prepare-application-adoption
 
-Evalúa un Home Assistant Container existente exacto para adoptarlo en su ubicación actual.
+Planifica Stack it para un contenedor no gestionado exacto, o evalúa Home Assistant in place.
 
-Conserva la evaluación vinculada al origen en el almacén durable de jobs existente. Requiere un Guard conectado y el release publicado exacto de la CLI con la capacidad necesaria. Esta operación de solo lectura no establece pertenencia a Stacked.
+El modo stack_it planifica la reconstrucción de cualquier contenedor único no gestionado como aplicación propia (recreado como un contenedor nuevo; el original se detiene y se conserva). El modo adopt_in_place evalúa Home Assistant Container in place. Conserva la evaluación vinculada al origen en el almacén de trabajos duradero existente. Requiere un Guard conectado y la versión exacta de la CLI publicada con capacidad. Esta operación de solo lectura no establece pertenencia a Stacked.
 
 ```bash
 homelab api services prepare-application-adoption [flags]
@@ -128,10 +249,19 @@ homelab api services prepare-application-adoption [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+| `--adopt-compose-project` | boolean | Solo plan Stack it: adopta todo el proyecto Compose al que pertenece el contenedor en lugar del contenedor único. Predeterminado `false`. |
+| `--cpus` | number | Solo plan Stack it: límite de CPU de la aplicación reconstruida en núcleos. Omitido conserva el límite propuesto. |
 | `--expected-inventory-revision` | integer | **Obligatorio.** |
-| `--mode` | string | Uno de `adopt_in_place`. |
+| `--http-port` | integer | Solo plan Stack it: puerto del contenedor en el que escucha la UI web. Omitido conserva el puerto detectado. |
+| `--http-service` | string | Solo plan Stack it, con adopt_compose_project true: el servicio Compose que sirve la UI web. |
+| `--memory-mib` | integer | Solo plan Stack it: límite de memoria de la aplicación reconstruida en MiB. Omitido conserva el límite propuesto. |
+| `--mode` | string | Uno de `adopt_in_place`, `stack_it`, `restore_original`, `release_original`. |
+| `--monitoring-integration` | boolean | Solo plan Stack it: opta por la integración nativa con la pila de monitorización activa del usuario. Predeterminado `false`. |
+| `--no-outbound` | boolean | Solo plan Stack it: bloquea el acceso de red saliente de la aplicación reconstruida. Predeterminado `false`. |
+| `--own-application-name` | string | Solo plan Stack it (modo stack_it): el nombre de aplicación propia en que se convierte el contenedor. Letras minúsculas, dígitos y guiones simples, que comienza con una letra y no comienza con kombify o stackkit. Omitido conserva el nombre derivado del contenedor. |
 | `--owner-approved` | boolean | Predeterminado `false`. |
 | `--plan-digest` | string | — |
+| `--security-observability` | boolean | Solo plan Stack it: opta por la observabilidad de actualizaciones y CVE de Guard y las notificaciones de vulnerabilidades para esta aplicación apilada. Predeterminado `false`. |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api services read-application-adoption-plan
@@ -155,9 +285,9 @@ homelab api services read-application-adoption-plan [flags]
 
 ## homelab api services read-application-connector
 
-Consulta el estado del conector propiedad del nodo y la admisión de transporte publicada actual.
+Lee la revisión del conector local para un servicio.
 
-Devuelve una proyección sin secretos. Si no está disponible el catálogo que lo respalda, permanece como SourcePreview no ejecutable; la evidencia obsoleta en un pin compatible requiere una verificación de solo lectura actual. La posibilidad de ejecución exige además autoridad canónica vigente de clave del host, nodo y lease.
+Requiere permiso del propietario para operar este servidor. Devuelve el estado del conector local sin secretos y como máximo un cambio revisado específico para este servicio. El estado del conector registra la credencial retenida localmente, mientras que dispatchable registra la disponibilidad actual para su uso. Un conector activo no es despachable cuando su verificación es obsoleta, su clave ha caducado, la entrega local no está confirmada o su vínculo ya no coincide. Un registro withdrawal_required identifica una instalación anterior en este servicio. Solo se puede ofrecer revoke hasta que se retire el vínculo anterior. El valor opcional mcp_setup informa el resultado de configuración de MCP solicitado por separado del estado de credenciales y la despachabilidad. Un source_preview true significa que no se ofrece ningún cambio nuevo revisado y change es null. Un change no nulo vincula una acción a su expected_inventory_revision y review_digest y solo puede enviarse exactamente como se devolvió.
 
 ```bash
 homelab api services read-application-connector [flags]
@@ -167,7 +297,7 @@ homelab api services read-application-connector [flags]
 | --- | --- |
 | HTTP | `GET /api/v1/services/{serviceId}/connector` |
 | Cambia el estado | No |
-| Herramienta MCP | `read_application_connector` |
+| Herramienta MCP | Ninguna |
 
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
@@ -190,17 +320,108 @@ homelab api services release-application-lifecycle [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+| `--adopt-compose-project` | boolean | Solo plan Stack it: adopta todo el proyecto Compose al que pertenece el contenedor en lugar del contenedor único. Predeterminado `false`. |
+| `--cpus` | number | Solo plan Stack it: límite de CPU de la aplicación reconstruida en núcleos. Omitido conserva el límite propuesto. |
 | `--expected-inventory-revision` | integer | **Obligatorio.** |
-| `--mode` | string | Uno de `adopt_in_place`. |
+| `--http-port` | integer | Solo plan Stack it: puerto del contenedor en el que escucha la UI web. Omitido conserva el puerto detectado. |
+| `--http-service` | string | Solo plan Stack it, con adopt_compose_project true: el servicio Compose que sirve la UI web. |
+| `--memory-mib` | integer | Solo plan Stack it: límite de memoria de la aplicación reconstruida en MiB. Omitido conserva el límite propuesto. |
+| `--mode` | string | Uno de `adopt_in_place`, `stack_it`, `restore_original`, `release_original`. |
+| `--monitoring-integration` | boolean | Solo plan Stack it: opta por la integración nativa con la pila de monitorización activa del usuario. Predeterminado `false`. |
+| `--no-outbound` | boolean | Solo plan Stack it: bloquea el acceso de red saliente de la aplicación reconstruida. Predeterminado `false`. |
+| `--own-application-name` | string | Solo plan Stack it (modo stack_it): el nombre de aplicación propia en que se convierte el contenedor. Letras minúsculas, dígitos y guiones simples, que comienza con una letra y no comienza con kombify o stackkit. Omitido conserva el nombre derivado del contenedor. |
 | `--owner-approved` | boolean | Predeterminado `false`. |
 | `--plan-digest` | string | — |
+| `--security-observability` | boolean | Solo plan Stack it: opta por la observabilidad de actualizaciones y CVE de Guard y las notificaciones de vulnerabilidades para esta aplicación apilada. Predeterminado `false`. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api services release-service-automatic-update-hold
+
+Libera una retención de actualización automática fallida sin iniciar una actualización.
+
+El propietario original aún debe poseer el servicio y su servidor. La decisión es idempotente para un intento y digest. Afecta la elegibilidad de esa aplicación en todo el tenant. Los resultados desconocidos requieren reconciliación. Otras retenciones, paradas globales y políticas siguen vigentes.
+
+```bash
+homelab api services release-service-automatic-update-hold [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/automatic-update-holds/release` |
+| Cambia el estado | Sí |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+| `--expected-server-id` | string | Rechaza la solicitud si este servicio se ha movido a otro servidor. |
+| `--claim-id` | string | **Obligatorio.** |
+| `--digest` | string | **Obligatorio.** |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api services request-logs
+
+Solicita una página de logs de servicio de StackKits nueva, acotada y redactada.
+
+Pide al agente del servicio sus líneas de log más recientes, vinculadas a una revisión de inventario nueva del servidor del servicio. El nodo recoge una página acotada en un trabajo de lectura duradero; lee la página con `GET` en la misma ruta (`get_service_logs`) o sigue `job_id` con `get_job`. No cambia nada y permanece abierto en un servicio congelado. El servicio debe anunciar `logs` en `allowed_actions`. Las repeticiones exactas con la misma Idempotency-Key convergen en el mismo trabajo y un cuerpo diferente con la misma clave es 409; la Idempotency-Key en bruto nunca se persiste.
+
+```bash
+homelab api services request-logs <service-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/{serviceId}/logs` |
+| Cambia el estado | No |
+| Herramienta MCP | `request_service_logs` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<service-id>` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+| `--cursor` | string | Cursor opaco de StackKits de la página anterior. |
+| `--expected-inventory-revision` | integer | **Obligatorio.** |
+| `--limit` | integer | Predeterminado 100. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api services resolve-stacked-original
+
+Restaura o elimina el contenedor original que conservó Stack it.
+
+El modo restore_original (dentro de la retención de 7 días) elimina la aplicación propia reconstruida, conservando su volumen, y vuelve a iniciar la original. El modo release_original elimina la original detenida; sus datos permanecen. Ambos requieren aprobación del Owner.
+
+```bash
+homelab api services resolve-stacked-original [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/stack-it/original` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `resolve_stacked_original` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+| `--adopt-compose-project` | boolean | Solo plan Stack it: adopta todo el proyecto Compose al que pertenece el contenedor en lugar del contenedor único. Predeterminado `false`. |
+| `--cpus` | number | Solo plan Stack it: límite de CPU de la aplicación reconstruida en núcleos. Omitido conserva el límite propuesto. |
+| `--expected-inventory-revision` | integer | **Obligatorio.** |
+| `--http-port` | integer | Solo plan Stack it: puerto del contenedor en el que escucha la UI web. Omitido conserva el puerto detectado. |
+| `--http-service` | string | Solo plan Stack it, con adopt_compose_project true: el servicio Compose que sirve la UI web. |
+| `--memory-mib` | integer | Solo plan Stack it: límite de memoria de la aplicación reconstruida en MiB. Omitido conserva el límite propuesto. |
+| `--mode` | string | Uno de `adopt_in_place`, `stack_it`, `restore_original`, `release_original`. |
+| `--monitoring-integration` | boolean | Solo plan Stack it: opta por la integración nativa con la pila de monitorización activa del usuario. Predeterminado `false`. |
+| `--no-outbound` | boolean | Solo plan Stack it: bloquea el acceso de red saliente de la aplicación reconstruida. Predeterminado `false`. |
+| `--own-application-name` | string | Solo plan Stack it (modo stack_it): el nombre de aplicación propia en que se convierte el contenedor. Letras minúsculas, dígitos y guiones simples, que comienza con una letra y no comienza con kombify o stackkit. Omitido conserva el nombre derivado del contenedor. |
+| `--owner-approved` | boolean | Predeterminado `false`. |
+| `--plan-digest` | string | — |
+| `--security-observability` | boolean | Solo plan Stack it: opta por la observabilidad de actualizaciones y CVE de Guard y las notificaciones de vulnerabilidades para esta aplicación apilada. Predeterminado `false`. |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api services run-action
 
-Pone en cola una acción de servicio de StackKits autorizada por el propietario.
+Ejecuta una acción de servicio de StackKits gobernada.
 
-Deriva la autoridad sobre el stack, el servidor, el agente, el kit y el servicio a partir de un inventario canónico actualizado. Las repeticiones exactas convergen mediante un recibo de trabajo duradero; el Idempotency-Key sin procesar nunca se persiste. Las mutaciones van seguidas de una verificación de StackKits antes de que cambie el estado medido. Las acciones ejecutadas por el agente se rechazan con 409 `maintenance_active` mientras el servidor se reinicia o se actualiza.
+Deriva la autoridad de stack, servidor, agente, kit y servicio del inventario canónico reciente. Para un arrendamiento vinculado a servidor, Gateway también verifica la ubicación del servicio y fija la solicitud de origen a ese servidor; una ubicación cambiada rechaza la acción. Cada mutación ejecutada por agente (`start`, `stop`, `restart`, `update`, `backup`, incluidas las aplicaciones adoptadas) se ejecuta como una tarjeta de acción RIL gobernada, su única vía de escritura: la tarjeta se deriva del servicio, su servidor y su worker (una aplicación adoptada por su contenedor exacto, `update` con la versión fijada, `backup` con el contrato de copia de seguridad del stack), su única Gateway Decision la responde el equipamiento del agente actuante (sin flag de aprobación por llamada), y la primitiva vinculada al ejecutor (`start-service`, `stop-service`, `restart-service`, `update-service` o `run-backup`) se ejecuta con el mismo arrendamiento, reclamo de un solo uso, prueba de nodo, despachador y evidencia que `/v1/ril/action-cards`. La respuesta nombra la tarjeta en `action_card_id` y su ejecución en `job_id`; léela con `get_action_card` para su estado y evidencia. La única excepción es la actualización versionada de una aplicación gestionada o de su base de datos (`update` con `version` y `digest`), y cerrarla (`accept_update`, `rollback_update`): cada una se ejecuta como un trabajo de ciclo de vida aprobado por el propietario; la respuesta lleva `job_id` y ningún `action_card_id`, se lee con `get_job`; una respuesta perdida se encuentra con `list_jobs` y `service_id`, cuyo recibo nombra la versión. `freeze` y `unfreeze` establecen la barrera del propietario en el plano de control sin llegar al nodo. Esta operación solo cambia un servicio: una página de logs se solicita con `POST /api/v1/registry/services/&#123;serviceId&#125;/logs` y se lee con `GET` en la misma ruta. Las repeticiones exactas con la misma Idempotency-Key convergen en el mismo recibo y un cuerpo distinto con la misma clave es 409; la Idempotency-Key en bruto nunca se persiste. Un agente de kombify no elige la clave: su host la deriva de la ejecución y de la llamada a la herramienta, de modo que un reintento de esa misma llamada converge y una llamada nueva es una solicitud nueva. Una solicitud nueva que encuentra una acción activa del servicio se rechaza con 409 nombrando ese `job_id` o `action_card_id`; una vez terminada esa acción, es una acción nueva, así que lee el resultado en lugar de repetir una llamada. A un reinicio o arranque le sigue la verificación de StackKits antes de que cambie el estado medido. Las acciones ejecutadas por agente se rechazan con 409 `maintenance_active` mientras el servidor se está reiniciando o actualizando; un kit con copias de seguridad gestionadas rechaza `backup` con 403 `managed_backup_custody`; un servicio, grupo de aplicaciones o (para `update`) stack bloqueado se rechaza en ambas entradas.
 
 ```bash
 homelab api services run-action <service-id> [flags]
@@ -219,36 +440,65 @@ homelab api services run-action <service-id> [flags]
 
 ## homelab api services setup-application-connector
 
-Asegura o revoca un conector Home Assistant propio declarado en su nodo.
+Envía el cambio exacto revisado del conector para un servicio.
 
-Requiere propiedad reciente verificada por el backend, autoridad operate positiva, inventario actual exacto y aprobación del propietario. Solo transporta metadatos de correlación definidos mediante Guard a la CLI publicada fijada; siguen siendo obligatorias su autoridad local signedApply y la autorización de configuración del propietario. Guarda la intención durable antes del envío; ante una confirmación desconocida solo reconcilia la operación original en modo de solo lectura. La v0.51.8 actual carece del catálogo compatible y devuelve SourcePreview no ejecutable. Las credenciales permanecen bajo custodia del nodo.
+Envía solo el cambio exacto devuelto por la lectura del conector con owner_approved true. El expected_inventory_revision y el review_digest SHA en minúsculas aún deben coincidir con el cambio revisado actual. Ensure requiere enable_assist_if_missing true, y revoke requiere que el campo esté ausente. Un cambio posterior necesita una lectura nueva y una aprobación nueva del propietario. El consentimiento del agente nunca sustituye la aprobación del propietario. No se acepta ni devuelve ninguna clave literal del conector u otra credencial, y la credencial permanece en la custodia del nodo local. Reutilizar la misma Idempotency-Key con el mismo cambio devuelve el trabajo original, mientras que reutilizarla con un cambio distinto falla con 409. Un source_preview true rechaza un cambio nuevo con 503.
 
 ```bash
 homelab api services setup-application-connector [flags]
 ```
 
-<Warning>Requiere confirmación. Esta operación emite o revoca la credencial revisada del conector Home Assistant propiedad del nodo para este servicio exacto. Pasa `--yes` o responde a la pregunta; una ejecución no interactiva sin `--yes` se detiene antes de cualquier solicitud con el código de salida 9.</Warning>
+<Warning>Requiere confirmación. Esta operación cambia la conexión local de Home Assistant. Al conectarse, se almacena una clave rotatoria con todos los derechos de propietario en este servidor y se añade MCP Server con Assist si no existe en una versión compatible. La exposición de dispositivos no cambia y los agentes requieren acceso independiente. Al desconectarse se revoca la clave local y se deja MCP Server instalado. Pasa `--yes` o responde a la pregunta; una ejecución no interactiva sin `--yes` se detiene antes de cualquier solicitud con el código de salida 9.</Warning>
 
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/services/{serviceId}/connector` |
 | Cambia el estado | Sí |
-| Herramienta MCP | `setup_application_connector` |
+| Herramienta MCP | Ninguna |
 
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
 | `--action` | string | **Obligatorio.** Uno de `ensure`, `revoke`. |
+| `--enable-assist-if-missing` | boolean | Presente y true solo para ensure y ausente para revoke. Uno de `true`. |
+| `--expected-inventory-revision` | integer | **Obligatorio.** Revisión de inventario vinculada al cambio revisado exacto que se envía. |
+| `--owner-approved` | boolean | **Obligatorio.** Aprobación del Owner de este cambio revisado exacto. Uno de `true`. |
+| `--review-digest` | string | **Obligatorio.** Digest SHA en minúsculas que coincide con el cambio revisado exacto que se envía. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api services start-own-application-operation
+
+Lee, revisa o hace copia de seguridad de una aplicación propia adoptada con Stack it.
+
+Encola un paso de aplicación propia de StackKits para una aplicación que StackKits ejecuta como aplicación propia y que Stack it adoptó: status o logs (lecturas), backup (aprobado por el Owner, una instantánea de nodo que contiene cada volumen de aplicación propia), o la ejecución en seco de una mutación: review (start, stop, restart, rollback o remove), update_review (una etiqueta de versión más nueva de su propia imagen, opcionalmente allow_major), checkpoint_rollback_review o checkpoint_discard_review (el punto de control de datos de una actualización de etiqueta). Una ejecución en seco no cambia nada y devuelve el digest de revisión al que se vincula la ejecución.
+
+```bash
+homelab api services start-own-application-operation [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/own-application/operations` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `start_own_application_operation` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+| `--action` | string | solo review. Uno de `start`, `stop`, `restart`, `rollback`, `remove`. |
+| `--allow-major` | boolean | Solo update_review; admite otra versión major o una imagen en ejecución sin versión. Predeterminado `false`. |
+| `--checkpoint` | string | Solo revisiones de punto de control; el ID de operación de la actualización de etiqueta que lo tomó. |
 | `--expected-inventory-revision` | integer | **Obligatorio.** |
-| `--lifespan-days` | integer | **Obligatorio.** |
-| `--owner-approved` | boolean | **Obligatorio.** Uno de `true`. |
+| `--image-tag` | string | Solo update_review; una etiqueta de versión más nueva de la propia imagen de la aplicación. |
+| `--operation` | string | **Obligatorio.** Uno de `status`, `logs`, `backup`, `review`, `update_review`, `checkpoint_rollback_review`, `checkpoint_discard_review`. |
+| `--owner-approved` | boolean | Solo backup. Predeterminado `false`. |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api services verify-application-connector
 
-Refresh the current node-owned connector through a distinct read-only job.
+Refresca la conexión existente de Home Assistant como su propietario.
 
-Retains the original signed setup operation and exact receipt, requires current published catalog and positive backend node/resource authority, and never reissues setup. Ordinary authenticated inventory reconciliation uses the same consumer for stale projections. Current v0.51.8 remains nondispatchable SourcePreview.
+Requiere permiso para operar este servidor. Una comprobación programada o manual puede renovar la clave local existente a mitad de su vida y actualizar su entrega local. No puede inscribir, conceder acceso a un agente ni cambiar el propietario, el despliegue o la selección de dispositivo. La recuperación de una respuesta de configuración perdida comprueba el recibo original sin renovar ni reescribir la clave. Envía un objeto vacío. El servicio carga su propio origen, nodo, recibo y autoridad. Si la autoridad cambió, la solicitud falla con 409. Un origen no disponible devuelve 503.
 
 ```bash
 homelab api services verify-application-connector [flags]
@@ -257,10 +507,10 @@ homelab api services verify-application-connector [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/services/{serviceId}/connector/verify` |
-| Changes state | No |
-| MCP tool | `verify_application_connector` |
+| Cambia el estado | Sí |
+| Herramienta MCP | Ninguna |
 
-| Argument | Type | Description |
+| Argumento | Tipo | Descripción |
 | --- | --- | --- |
-| `--service-id` | string | **Required.** Canonical service runtime ID. |
-| `--body` | json | **Required.** JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+| `--service-id` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+| `--body` | json | **Obligatorio.** Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |

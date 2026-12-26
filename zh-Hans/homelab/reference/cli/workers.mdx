@@ -2,9 +2,9 @@
 title: "homelab api workers"
 description: "homelab api workers 命令的生成参考"
 sidebarTitle: "workers"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
 
 ## homelab api workers approve
 
@@ -46,7 +46,7 @@ homelab api workers identity upgrade approve <id> [flags]
 | --- | --- | --- |
 | `<id>` | string | **必填。** 资源 ID。 |
 | `--key-thumbprint` | string | **必填。** |
-| `--body` | json | JSON 请求体（`application/json`），可以是字面值、`@path`，或使用 `-` 从 stdin 读取。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api workers identity upgrade reject
 
@@ -127,7 +127,7 @@ homelab api workers list [flags]
 
 列出一个 kombify Guard 的未解决操作结果。
 
-列出拥有的 worker 中结果未知的操作：kombify Guard 已记录效果可能发生，也可能未发生，且没有观测消除不确定性。每个此类操作都会阻止服务器上的进一步变更。Guard 仍尝试确认时，`state` 为 `reconciling`；超过配置期限（`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`，默认 30 分钟）仍未解决时，为 `needs_operator`。时间仅改变结果的显示方式，绝不会解除限制。其他租户或所有者的 worker 返回 404。
+列出一个所拥有 worker 结果未知的操作：kombify Guard 记录效果可能已经发生也可能未发生，并且没有任何观察能够确定结果。每个此类操作都会围栏服务器上的后续变更。只要 Guard 仍在尝试解决，`state` 为 `reconciling`；一旦超过配置时间仍未解决则为 `needs_operator`（`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`，默认 30 分钟）。时间只会改变结果的显示方式；它绝不会释放围栏。其他租户或所有者的 worker 返回 404。
 
 ```bash
 homelab api workers outcomes list <id> [flags]
@@ -147,7 +147,7 @@ homelab api workers outcomes list <id> [flags]
 
 解除一项未解决的 kombify Guard 操作结果限制。
 
-为结果未知的操作提交仅追加的操作员解决修订，并解除 worker 的限制。`disposition` 可为 `verified_applied`（效果已存在）、`verified_not_applied`（未发生任何效果）或 `accept_unknown`（不验证结果而解除限制）；`note` 记录验证的内容。执行者是经身份验证的主体，与修订一起记录；Guard 不得提交这些决定。需要新的多因素登录（最多 300 秒前）。`expected_revision` 必须等于列表返回的修订，否则返回 409 `outcome_revision_stale`。请求体严格解码：键必须精确，不允许未知字段。
+为结果未知的操作提交一条仅追加的操作员解决修订，并释放 worker 的围栏。`disposition` 为 `verified_applied`（效果已生效）、`verified_not_applied`（未发生任何事）或 `accept_unknown`（在未验证结果的情况下释放）；`note` 记录已验证的内容。操作者是已认证主体，并随修订一起记录；Guard 无法提交这些处置。本人的会话需要最近的多因素登录（最多 300 秒前）；代表本人行动的代理则无需。`expected_revision` 必须是列表返回的修订，否则返回 409 `outcome_revision_stale`。正文严格解码：只允许确切键，不允许未知字段。
 
 ```bash
 homelab api workers outcomes resolve <id> <command-id> [flags]
@@ -159,7 +159,7 @@ homelab api workers outcomes resolve <id> <command-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/workers/{id}/outcomes/{command_id}/resolve` |
 | 更改状态 | 是 |
-| MCP 工具 | 无 |
+| MCP 工具 | `resolve_guard_unresolved_outcome` |
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
@@ -168,4 +168,111 @@ homelab api workers outcomes resolve <id> <command-id> [flags]
 | `--disposition` | string | **必填。** 可选值：`verified_applied`, `verified_not_applied`, `accept_unknown`. |
 | `--expected-revision` | integer | **必填。** |
 | `--note` | string | **必填。** |
-| `--body` | json | JSON 请求体（`application/json`），可以是字面值、`@path`，或使用 `-` 从 stdin 读取。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api workers security-updates set
+
+设置服务器的安全更新授权。
+
+为 worker 所有者存储服务器的覆盖层级，并在审计日志中连同操作者记录该变更；`inherit` 移除覆盖，使服务器遵循租户默认值。可逆。存储层级不会在服务器上启动任何操作。
+
+```bash
+homelab api workers security-updates set <id> <tier> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/workers/{id}/security-update-policy` |
+| 更改状态 | 是 |
+| MCP 工具 | `set_server_security_update_policy` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<id>` | string | **必填。** 资源 ID。 |
+| `<tier>` | string | **必填。** `off`、`advisory_only`、`automatic_checked_fixes`、`inherit` 之一。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api workers security-updates show
+
+读取服务器的安全更新授权。
+
+供 worker 所有者使用：租户默认值、服务器覆盖值、有效层级以及远程操作保护器对此服务器的裁决（没有新鲜证据的服务器为 `unknown`，并以 `node_unknown` 拒绝）。层级包括：`off`（默认；策略缺失或不可读也意味着此层级：kombify 不会代表客户采取任何安全更新操作）、`advisory_only`（已检查的修复通过一键提供）和 `automatic_checked_fixes`（在维护窗口内自动应用已检查的修复，§4.5 Automatic）。`opt_out_cvss7` 和 `break_glass` 已建模但未提供且无法存储。策略是分阶段的：存储层级不会启动任何操作，并且在 Terms 文本获得有记录的法律批准之前，远程操作保护器会拒绝所有层级（`remote_action`）。所有层级都会显示并通知公告。
+
+```bash
+homelab api workers security-updates show <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/security-update-policy` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_server_security_update_policy` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<id>` | string | **必填。** 资源 ID。 |
+
+## homelab api workers tenant-handoff confirm
+
+确认已退役服务器命令证据的交接。
+
+所有者作为已分离或已退役服务器的托管人，确认其 Guard 仍持有的命令证据（日志条目、结果和身份状态）可以通过 `export`（操作员从服务器取走的归档）或 `quarantine`（Guard 状态之外的仅 root 目录）离开服务器。响应会仅一次显示一次性的 `confirmation`，有效期为 72 小时。它绑定到 worker 使用的主机密钥。操作员将其传递给 `homelab agent handoff `--server` --confirmation-file`，由控制平面针对此服务器的密钥进行验证，然后移动并安全移除证据并记录回执。若服务器的主机密钥曾服务其他租户，或声明了其他租户的证据，则在消耗该租户的回执之前配对会被拒绝（409 `tenant_handoff_required`）。回执只能被证明已确认密钥的配对在到期前消耗一次；只有该配对可在 15 分钟内重复使用它（否则返回 409 `tenant_handoff_invalid`）。需要所有者及最近的多因素登录（最多 300 秒前）。当 worker 未撤销或拒绝时返回 409 `tenant_handoff_worker_active`，对从未绑定主机密钥的 worker 返回 409 `tenant_handoff_unbindable`。其他租户或所有者的 worker 返回 404。
+
+```bash
+homelab api workers tenant-handoff confirm <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/tenant-handoff` |
+| 更改状态 | 是 |
+| MCP 工具 | 无 |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<id>` | string | **必填。** 资源 ID。 |
+| `--disposition` | string | **必填。** `export`、`quarantine` 之一。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api workers updates set
+
+设置服务器的更新设置。
+
+为 worker 所有者存储服务器的更新设置（`ask`、`automatic` 或 `with_stackkits_releases`），并在审计日志中连同操作者记录该变更。非空的 `application_window` 仅可与 `automatic` 一起使用。请求会替换该设置；省略窗口或提供 null 会将其清除。StackKits 发布版本保持现有行为。可逆。
+
+```bash
+homelab api workers updates set <id> <behavior> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/workers/{id}/stackkits-update/behavior` |
+| 更改状态 | 是 |
+| MCP 工具 | `set_server_update_setting` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<id>` | string | **必填。** 资源 ID。 |
+| `<behavior>` | string | **必填。** `ask`、`automatic`、`with_stackkits_releases` 之一。 |
+| `--application-window` | string | — |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api workers updates show
+
+读取服务器的更新设置和待处理的 StackKits 发布版本。
+
+供 worker 所有者使用。`behavior` 是服务器对其 StackKits 发布版本及其管理应用的唯一更新设置（D-2026-11-12-06）：`ask`（默认；已检查的应用版本通过一键提供）、`automatic`（StackKits 发布版本无需点击即可开始；已检查的应用版本在该操作可用后于维护窗口内应用）或 `with_stackkits_releases`（应用仅在 StackKits 发布版本时更改）。所有设置都会提供安全修复。各应用的事实位于服务的 `version`。已配置的应用窗口适用于已检查的单个应用更新。在节点资格验证完成之前，自动应用执行保持非活动状态。
+
+```bash
+homelab api workers updates show <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/stackkits-update` |
+| 更改状态 | 否 |
+| MCP 工具 | `get_server_update_setting` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<id>` | string | **必填。** 资源 ID。 |

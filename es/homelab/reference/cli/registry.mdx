@@ -2,9 +2,84 @@
 title: "homelab api registry"
 description: "Referencia generada de los comandos homelab api registry"
 sidebarTitle: "registry"
-release: "v0.39.0"
+release: "v0.64.2"
 ---
-<Note>Generado a partir del release v0.39.0 de Homelab (fuente `49677b729cb9`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
+<Note>Generado a partir del release v0.64.2 de Homelab (fuente `a3ef7bf012d4`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
+
+## homelab api registry services delete
+
+Elimina una copia archivada de servicio del Registry.
+
+Elimina la fila del registro de una copia de servicio que un movimiento finalizado dejó en estado archivado. Cualquier otro estado se rechaza con 409; no se toca ningún workload ni servidor. El almacén de inventario canónico actualmente responde 503 `service_control_server_fence_unavailable`.
+
+```bash
+homelab api registry services delete <service-id> [flags]
+```
+
+<Warning>Requiere confirmación. Esta operación elimina la copia archivada del servicio del Registry; el registro no se puede restaurar. Pasa `--yes` o responde a la pregunta; una ejecución no interactiva sin `--yes` se detiene antes de cualquier solicitud con el código de salida 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/registry/services/{id}` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `delete_registry_service` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<service-id>` | string | **Obligatorio.** ID canónico del runtime del servicio. |
+
+## homelab api registry services import
+
+Registra un servicio no gestionado que ya se ejecuta en un servidor propio.
+
+Añade una fila de servicio observado (no gestionado) para un servidor de un stack propio. La fila se indexa por stack, servidor y nombre de servicio, por lo que repetir la llamada actualiza la misma fila. No se despliega ni se sondea nada. Se requiere `name` o `service_id` y se normaliza a una clave en minúsculas. Un stack que quien llama no posee responde exactamente igual que un stack o servidor desconocido, con 404.
+
+```bash
+homelab api registry services import [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/import` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `import_registry_service` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--display-name` | string | — |
+| `--name` | string | Nombre del servicio; se usa cuando no se establece `service_id`. |
+| `--port` | integer | — |
+| `--server-id` | string | **Obligatorio.** Id del servidor (nodo) de registro del stack. |
+| `--service-id` | string | Clave de servicio; se usa solo cuando no se establece `name`. |
+| `--stack-id` | string | **Obligatorio.** |
+| `--type` | string | Tipo de servicio, por ejemplo `media`; predeterminado `custom`. |
+| `--url` | string | — |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api registry services import-home-assistant
+
+Vincula una instancia existente de Home Assistant en solo lectura.
+
+Sondea una instancia de Home Assistant desde un ejecutor local con el token de acceso de larga duración guardado en el elemento `token_wallet_item_id` de kombify Vault (un elemento de kombify Vault asignado a Homelab, o un elemento integrado de clave API o token OAuth de kombify Vault cuya URL nombra esta instancia; resuelto dentro de Homelab, nunca respondido) y registra un servicio observado de solo lectura. Este contrato no acepta token. El token se usa solo para este sondeo y nunca se almacena en la fila del registro. Solo instalaciones autoalojadas (503 `lan_executor_unavailable` en caso contrario). La llamada es idempotente: una instancia ya vinculada devuelve `existing: true` sin un nuevo sondeo.
+
+```bash
+homelab api registry services import-home-assistant [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/import` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `import_home_assistant_service` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--installation-method` | string | **Obligatorio.** Uno de `haos`, `container`. |
+| `--server-id` | string | **Obligatorio.** |
+| `--stack-id` | string | **Obligatorio.** |
+| `--token-wallet-item-id` | string | **Obligatorio.** Elemento de kombify Vault que contiene el token de acceso de larga duración de Home Assistant. |
+| `--url` | string | **Obligatorio.** Endpoint local de Home Assistant. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
 
 ## homelab api registry services list
 
@@ -21,3 +96,26 @@ homelab api registry services list [flags]
 | HTTP | `GET /api/v1/registry/services` |
 | Cambia el estado | No |
 | Herramienta MCP | `list_registry_services` |
+
+## homelab api registry services probe-home-assistant
+
+Valida un endpoint de Home Assistant y ejecuta su sondeo de capacidades de solo lectura.
+
+La mitad sin custodia del flujo guiado de conexión de Home Assistant: valida el endpoint y sondea la instancia sin almacenar una credencial y sin crear ni cambiar una fila del registro. Un cuerpo solo de URL valida y normaliza el endpoint (`validated: true`) y nunca contacta con la instancia. Un cuerpo que además nombra el elemento `token_wallet_item_id` de kombify Vault (un elemento de kombify Vault asignado a Homelab, o un elemento integrado de clave API o token OAuth de kombify Vault cuya URL nombra esta instancia; resuelto dentro de Homelab, nunca respondido) lee además las capacidades de la instancia; nombrar un `token` en línea y un elemento de Vault a la vez se rechaza con 400. La credencial se usa solo para esta llamada y nunca se almacena. El sondeo se ejecuta en un ejecutor local, así que una instalación alojada responde 503 `lan_executor_unavailable`. Nada cambia, así que la llamada no necesita clave de idempotencia.
+
+```bash
+homelab api registry services probe-home-assistant [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/probe` |
+| Cambia el estado | No |
+| Herramienta MCP | `probe_home_assistant_service` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--token` | string | Token de acceso de larga duración de un solo uso solo para este sondeo; nunca se almacena. |
+| `--token-wallet-item-id` | string | Elemento de kombify Vault que guarda el token de acceso de larga duración de Home Assistant. |
+| `--url` | string | **Obligatorio.** Endpoint local de Home Assistant. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |

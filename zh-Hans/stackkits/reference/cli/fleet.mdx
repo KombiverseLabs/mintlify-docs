@@ -1,6 +1,6 @@
 ---
 title: "stackkit fleet"
-description: "准入并加入一个 StackInstance 的成员主机"
+description: "准入并加入一个 StackInstance 的成员主机 stackkit fleet 命令参考：用法、标志与示例。"
 sidebarTitle: "fleet"
 ---
 准入并加入一个 StackInstance 的成员主机。
@@ -11,15 +11,21 @@ Foundation Node 上的 Home Owner 为 Cloud Site 上一个已启用的非控制�
 
 Join 还会生成成员证据密钥并写入一个请求文件。Home Owner 使用 certify-member-key 对其进行认证；执行 import-member-key 后，成员仅应用并验证自身的 Site/node/channel 元组，并使用经认证的密钥签署该证据。
 
+Foundation Node 会固定它为其成员节点认证的第一把密钥，并拒绝任何其他密钥，直到 revoke-member-key 将其撤销；之后的替换需要 Owner 的 passkey，而已撤销的密钥永远不会再次被信任。已加入成员使用 update-plan 迁移到其自身元组的更新准入。
+
 ```bash
 stackkit fleet [flags]
 ```
 
-子命令：[`stackkit fleet admit-member`](#stackkit-fleet-admit-member)、[`stackkit fleet certify-member-key`](#stackkit-fleet-certify-member-key)、[`stackkit fleet import-member-key`](#stackkit-fleet-import-member-key)、[`stackkit fleet join`](#stackkit-fleet-join)
+子命令：[`stackkit fleet admit-member`](#stackkit-fleet-admit-member)、[`stackkit fleet authorize-member-removal`](#stackkit-fleet-authorize-member-removal)、[`stackkit fleet certify-member-key`](#stackkit-fleet-certify-member-key)、[`stackkit fleet import-member-key`](#stackkit-fleet-import-member-key)、[`stackkit fleet join`](#stackkit-fleet-join)、[`stackkit fleet revoke-member-key`](#stackkit-fleet-revoke-member-key)、[`stackkit fleet sign-member-recipient`](#stackkit-fleet-sign-member-recipient)、[`stackkit fleet update-plan`](#stackkit-fleet-update-plan)
 
 ## stackkit fleet admit-member
 
 由 Owner 为一个 Cloud 边缘节点签署成员准入。
+
+由 Owner 签署在当前 StackSpec 下接纳一个成员节点。
+
+使用 `--candidate-spec` 时，准入改为携带重定位候选：此 StackSpec 将应用移动到成员上的确切放置变更。Home 会继续运行当前 StackSpec 直到 relocate-finish，以便成员可以先接收应用。候选与当前 StackSpec 之间的任何其他差异都会被拒绝。
 
 ```bash
 stackkit fleet admit-member [flags]
@@ -27,6 +33,8 @@ stackkit fleet admit-member [flags]
 
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
+| `--candidate-spec` | string | — | 将应用移动到该成员的重定位候选 StackSpec |
+| `--capability` | string | — | 受管节点：用于此确切重定位候选的 Homelab 接收能力 |
 | `--inventory` | string | — | 声明两个执行通道的 Inventory（否则选择一个惯例 Inventory 文件） |
 | `--node` | string | — | StackSpec 中的成员节点 ID（Cloud Site 上已启用的 worker 或 edge） |
 | `--output` | string | — | 限于工作区的准入输出（默认 .stackkit/fleet/member-admissions/&lt;node&gt;.json） |
@@ -37,6 +45,35 @@ stackkit fleet admit-member [flags]
 ```bash
 # On the Foundation Node, admit the Cloud edge declared in the plan
 stackkit fleet admit-member --node cloud-edge
+
+# Admit the member under a candidate from backup relocate-candidate
+stackkit fleet admit-member --node cloud-edge --candidate-spec relocated.yaml
+```
+
+## stackkit fleet authorize-member-removal
+
+由 Owner 签署从 Cloud 成员中移除一个应用。
+
+在 Foundation Node 上签署 Home 对从 Cloud 成员中移除一个应用的批准。
+
+成员不持有任何 Owner 密钥。此授权指定成员、应用、Home 最后一次准入该成员时所依据的计划，以及其数据是保留还是删除；有效期为 15 分钟。成员运行 "stackkit remove `--workload` &lt;ref&gt; `--home-authorization` &lt;grant&gt;"，并对照其在 fleet join 时固定的 Home 密钥验证该授权。访问已被 Home 结束的成员仍可移除其应用，最后移除其核心（cloud-core）。Home 从未准入的节点会以 member_removal_not_admitted 拒绝。
+
+```bash
+stackkit fleet authorize-member-removal [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--delete-data` | bool | — | 批准删除应用的数据卷（默认保留） |
+| `--node` | string | — | 应用运行的成员节点 ID |
+| `--output` | string | — | 工作区限制的授权输出（默认 .stackkit/fleet/member-removals/&lt;node&gt;-&lt;workload&gt;.json） |
+| `--workload` | string | — | 要移除应用的确切工作负载引用 |
+
+**示例**
+
+```bash
+# On the Foundation Node; relay member-removal.json to the Cloud host
+stackkit fleet authorize-member-removal --node cloud-edge --workload wiki --output member-removal.json
 ```
 
 ## stackkit fleet certify-member-key
@@ -47,12 +84,15 @@ stackkit fleet admit-member --node cloud-edge
 
 该证书允许成员为自身的 Site/node/execution-channel 元组签署 Apply 和 Verify 证据，除此之外不授予任何权限：不具有注册、身份签名、凭据签发、ControlAuthority 或 Owner 权限。Foundation Node 会记录其签发的每份证书，此后将该成员的本地运行时目标交由该成员管理。
 
+成员节点的第一把已认证密钥会被固定（pinned-first-contact）；同一把密钥可为新计划再次认证，任何其他密钥都会以 member_key_pinned 拒绝。在 revoke-member-key 之后，仅当 Owner 在 Hub 中使用 passkey 批准 "Replace the key of &lt;node&gt;" 时才认证新密钥（pinned-owner-confirmed）；已撤销的密钥以 member_revoked 拒绝。
+
 ```bash
 stackkit fleet certify-member-key <request-file> [flags]
 ```
 
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
+| `--candidate-spec` | string | — | 使用 admit-member `--candidate-spec` 准入此成员时所依据的重定位候选，同时 Home 仍运行当前 StackSpec |
 | `--inventory` | string | — | 声明两个执行通道的 Inventory（否则选择一个惯例 Inventory 文件） |
 | `--output` | string | — | 要转交给成员、限于工作区的额外证书输出 |
 | `--valid-for` | duration | `720h0m0s` | 证书有效期（最长 2160 小时） |
@@ -96,4 +136,73 @@ stackkit fleet join <admission-file> [flags]
 ```bash
 # On the Cloud host, in an empty deployment directory
 stackkit fleet join member-admission.json --home-key-id <homeKeyId>
+```
+
+## stackkit fleet revoke-member-key
+
+在 Foundation Node 上撤销 Cloud 成员的证据密钥。
+
+结束 Foundation Node 对成员节点证据密钥的信任。
+
+密钥固定项转为 revoked，成员的站点间链接立即关闭（其对等集被清空且租约被清除），并移除其已加入服务器条目，因此 Home 从那时起拒绝该密钥用于认证、其身份状态读取和链接。已撤销的密钥永远不会再次被信任；新密钥在认证时需要 Owner 的 passkey。该成员仍作为其自身运行时目标的执行者。当链接无法关闭时，密钥保持已撤销且命令失败；再次运行会关闭链接、完成中断的撤销并报告 already-revoked。
+
+固定项和已加入服务器注册表是 Home 本地文件：从撤销前获取的备份还原 Foundation Node 会带回已撤销的密钥，因此在此类恢复后请再次运行 revoke-member-key。
+
+```bash
+stackkit fleet revoke-member-key [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--node` | string | — | 撤销其密钥固定项的成员节点 ID |
+
+**示例**
+
+```bash
+# On the Foundation Node
+stackkit fleet revoke-member-key --node cloud-edge
+```
+
+## stackkit fleet sign-member-recipient
+
+在 Home 上副签 Cloud 成员的接收方密钥。
+
+副签 Modern Homelab 的 Cloud 服务器接收方声明。
+
+Cloud 服务器不持有 Owner 密钥。它会打印一份由其自身成员密钥签名的接收方密钥声明（在 Cloud 服务器上运行 'stackkit backup target recipient'）。在 Home 上，此命令会对照 Home 为该服务器固定并认证的成员密钥检查该声明，且仅当本人已在家庭中确认 Cloud 服务器时（pin 状态 pinned-owner-confirmed）才执行。随后它打印该服务器的普通主机接收方声明，由 Home 的 Owner 密钥签名，交付权威会将异地存储密封到该声明。没有任何密钥经过 Home。
+
+拒绝情形：member_not_confirmed（尚未在家庭中确认）、member_revoked、member_key_pinned、member_recipient_other_node、member_recipient_invalid。
+
+```bash
+stackkit fleet sign-member-recipient <statement-file|-> [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--challenge` | string | — | 成员声明所应答的交付权威挑战 |
+
+**示例**
+
+```bash
+# On Home, with the statement the Cloud server printed
+stackkit fleet sign-member-recipient cloud-recipient.json --challenge "$CHALLENGE"
+```
+
+## stackkit fleet update-plan
+
+将此已加入成员迁移到其自身元组的更新准入。
+
+用更新的 Owner 签名准入替换此成员的计划。
+
+准入必须由已固定的 Home 密钥签名，位于其加入窗口内，指定相同的 StackInstance、成员和权威元组以及 Inventory 格式，并在此成员当前持有的准入之后签发。成员会重新编译已准入计划，替换 StackSpec（对所持准入执行比较并交换）、Inventory，最后替换其托管，并写入新的成员证据密钥请求以供 Foundation Node 认证。
+
+```bash
+stackkit fleet update-plan <admission-file> [flags]
+```
+
+**示例**
+
+```bash
+# On the Foundation Node: stackkit fleet admit-member --node cloud-edge On the Cloud host, with the new admission
+stackkit fleet update-plan member-admission.json
 ```

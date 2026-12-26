@@ -2,9 +2,9 @@
 title: "homelab api workers"
 description: "Referencia generada de los comandos homelab api workers"
 sidebarTitle: "workers"
-release: "v0.41.15"
+release: "v0.64.2"
 ---
-<Note>Generated from the Homelab v0.41.15 release (source `b5b268760b34`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generado a partir del release v0.64.2 de Homelab (fuente `a3ef7bf012d4`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
 
 ## homelab api workers approve
 
@@ -127,7 +127,7 @@ homelab api workers list [flags]
 
 Lista los resultados no resueltos de operaciones de un kombify Guard.
 
-Lista las operaciones de un worker propio cuyo resultado se desconoce: kombify Guard registró que el efecto pudo haber ocurrido o no y ninguna observación lo aclaró. Cada una bloquea nuevos cambios en el servidor. `state` es `reconciling` mientras Guard intenta aclararlo y `needs_operator` cuando permanece sin resolver más allá del tiempo configurado (`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`, 30 minutos por defecto). El tiempo solo cambia cómo se muestra el resultado; nunca libera el bloqueo. Un worker de otro tenant o propietario devuelve 404.
+Lista las operaciones de un worker propio cuyo resultado es desconocido: el kombify Guard registró que el efecto puede o no haber ocurrido y ninguna observación lo resolvió. Cada una valida cambios adicionales en el servidor. `state` es `reconciling` mientras el Guard sigue intentando resolverlo y `needs_operator` una vez que permanece sin resolver más allá del tiempo configurado (`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`, 30 minutos por defecto). El tiempo solo cambia cómo se muestra el resultado; nunca libera la valla. El worker de otro tenant u otro propietario es 404.
 
 ```bash
 homelab api workers outcomes list <id> [flags]
@@ -147,7 +147,7 @@ homelab api workers outcomes list <id> [flags]
 
 Libera un resultado de operación no resuelto de kombify Guard.
 
-Guarda una revisión de resolución del operador que solo añade información para una operación cuyo resultado se desconoce y libera el bloqueo del worker. `disposition` es `verified_applied` (el efecto está presente), `verified_not_applied` (no ocurrió nada) o `accept_unknown` (liberar sin un resultado verificado); `note` registra qué se verificó. El actor es el sujeto autenticado y queda registrado con la revisión; un Guard no puede guardar estas decisiones. Requiere un inicio de sesión multifactor reciente (de como máximo 300 segundos). `expected_revision` debe ser la revisión devuelta por la lista; de lo contrario devuelve 409 `outcome_revision_stale`. El cuerpo se decodifica de forma estricta: claves exactas, sin campos desconocidos.
+Registra una revisión de resolución de operador solo de añadido para una operación cuyo resultado es desconocido y libera la valla del worker. `disposition` es `verified_applied` (el efecto está aplicado), `verified_not_applied` (no ocurrió nada) o `accept_unknown` (liberar sin un resultado verificado); `note` registra lo que se verificó. El actor es el sujeto autenticado y se registra con la revisión; un Guard no puede registrar estas disposiciones. La sesión propia de la persona necesita un inicio de sesión multifactor reciente (como máximo 300 segundos de antigüedad); un agente que actúa por la persona no necesita ninguno. `expected_revision` debe ser la revisión que devolvió la lista; de lo contrario 409 `outcome_revision_stale`. El cuerpo se decodifica estrictamente: claves exactas, sin campos desconocidos.
 
 ```bash
 homelab api workers outcomes resolve <id> <command-id> [flags]
@@ -159,7 +159,7 @@ homelab api workers outcomes resolve <id> <command-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/workers/{id}/outcomes/{command_id}/resolve` |
 | Cambia el estado | Sí |
-| Herramienta MCP | Ninguna |
+| Herramienta MCP | `resolve_guard_unresolved_outcome` |
 
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
@@ -169,3 +169,110 @@ homelab api workers outcomes resolve <id> <command-id> [flags]
 | `--expected-revision` | integer | **Obligatorio.** |
 | `--note` | string | **Obligatorio.** |
 | `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api workers security-updates set
+
+Establece la autorización de actualización de seguridad de un servidor.
+
+Almacena el nivel de anulación del servidor para el propietario del worker y registra el cambio con su actor en el registro de auditoría; `inherit` elimina la anulación para que el servidor siga el valor predeterminado del tenant. Reversible. Almacenar un nivel no inicia ninguna acción en el servidor.
+
+```bash
+homelab api workers security-updates set <id> <tier> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/workers/{id}/security-update-policy` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `set_server_security_update_policy` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<id>` | string | **Obligatorio.** ID del recurso. |
+| `<tier>` | string | **Obligatorio.** Uno de `off`, `advisory_only`, `automatic_checked_fixes`, `inherit`. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api workers security-updates show
+
+Lee la autorización de actualización de seguridad de un servidor.
+
+Para el propietario del worker: el valor predeterminado del tenant, la anulación del servidor, el nivel efectivo y el veredicto del guard de acciones remotas para este servidor (un servidor sin evidencia reciente es `unknown` y se rechaza con `node_unknown`). Los niveles: `off` (predeterminado; también es lo que significa una política ausente o ilegible: kombify no realiza ninguna acción de actualización de seguridad en nombre del cliente), `advisory_only` (la corrección comprobada se ofrece con un clic) y `automatic_checked_fixes` (correcciones comprobadas en la ventana de mantenimiento, §4.5 Automatic). `opt_out_cvss7` y `break_glass` están modelados pero no se ofrecen y no pueden almacenarse. La política es escalonada: almacenar un nivel no inicia nada, y el guard de acciones remotas rechaza cualquier nivel hasta que su texto de Terms tenga una aprobación legal registrada (`remote_action`). Los avisos se muestran y notifican en todos los niveles.
+
+```bash
+homelab api workers security-updates show <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/security-update-policy` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_server_security_update_policy` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<id>` | string | **Obligatorio.** ID del recurso. |
+
+## homelab api workers tenant-handoff confirm
+
+Confirma la entrega de la evidencia de comandos de un servidor retirado.
+
+El propietario, como custodio de un servidor separado o retirado, confirma que la evidencia de comandos que su Guard aún conserva (entradas de diario, resultados y estado de identidad) puede salir del servidor mediante `export` (un archivo que el operador saca del servidor) o `quarantine` (un directorio solo para root fuera del estado de Guard). La respuesta muestra una `confirmation` de un solo uso exactamente una vez y es válida por 72 horas. Está vinculada a la clave de host que usó el worker. El operador la pasa a `homelab agent handoff `--server` --confirmation-file`, que hace que el plano de control la verifique para la clave de este servidor, después mueve y elimina de forma segura la evidencia y registra un recibo. Emparejar un servidor cuya clave de host sirvió a otro tenant, o que declara evidencia de otro tenant, se rechaza (409 `tenant_handoff_required`) hasta que se consume un recibo de ese tenant. Un recibo se consume una vez, por el emparejamiento que demuestra la clave confirmada, antes de caducar; solo ese emparejamiento puede repetirlo en 15 minutos (409 `tenant_handoff_invalid` en caso contrario). Requiere al propietario y un inicio de sesión multifactor reciente (como máximo 300 segundos de antigüedad). 409 `tenant_handoff_worker_active` mientras el worker no esté revocado o rechazado, 409 `tenant_handoff_unbindable` para un worker que nunca vinculó una clave de host. Un worker de otro tenant u otro propietario es 404.
+
+```bash
+homelab api workers tenant-handoff confirm <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/tenant-handoff` |
+| Cambia el estado | Sí |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<id>` | string | **Obligatorio.** ID del recurso. |
+| `--disposition` | string | **Obligatorio.** Uno de `export`, `quarantine`. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api workers updates set
+
+Establece el ajuste de actualización de un servidor.
+
+Almacena el ajuste de actualización del servidor (`ask`, `automatic` o `with_stackkits_releases`) para el propietario del worker y registra el cambio con su actor en el registro de auditoría. Un `application_window` no nulo se acepta solo con `automatic`. La solicitud reemplaza el ajuste; omitir la ventana o proporcionar null la borra. Las versiones de StackKits mantienen su comportamiento existente. Reversible.
+
+```bash
+homelab api workers updates set <id> <behavior> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/workers/{id}/stackkits-update/behavior` |
+| Cambia el estado | Sí |
+| Herramienta MCP | `set_server_update_setting` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<id>` | string | **Obligatorio.** ID del recurso. |
+| `<behavior>` | string | **Obligatorio.** Uno de `ask`, `automatic`, `with_stackkits_releases`. |
+| `--application-window` | string | — |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |
+
+## homelab api workers updates show
+
+Lee el ajuste de actualización de un servidor y la versión de StackKits pendiente.
+
+Para el propietario del worker. `behavior` es el único ajuste de actualización del servidor para su versión de StackKits y las aplicaciones que gestiona (D-2026-11-12-06): `ask` (predeterminado; las versiones de aplicación comprobadas se ofrecen con un clic), `automatic` (las versiones de StackKits comienzan sin clic; las versiones de aplicación comprobadas se aplican en la ventana de mantenimiento cuando esa acción exista) o `with_stackkits_releases` (las aplicaciones cambian solo con una versión de StackKits). Las correcciones de seguridad se ofrecen en todos los ajustes. Los hechos por aplicación están en el `version` del servicio. Una ventana configurada de aplicación se aplica a las actualizaciones individuales comprobadas de aplicaciones. La ejecución automática de aplicaciones permanece inactiva hasta que se completa la calificación del nodo.
+
+```bash
+homelab api workers updates show <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/workers/{id}/stackkits-update` |
+| Cambia el estado | No |
+| Herramienta MCP | `get_server_update_setting` |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `<id>` | string | **Obligatorio.** ID del recurso. |

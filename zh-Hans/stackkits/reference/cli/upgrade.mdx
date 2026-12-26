@@ -1,13 +1,13 @@
 ---
 title: "stackkit upgrade"
-description: "解析并安装经过验证的 StackKit 发布版本"
+description: "解析并安装经过验证的 StackKit 发布版本 stackkit upgrade 命令参考：用法、标志与示例。"
 sidebarTitle: "upgrade"
 ---
 解析并安装经过验证的 StackKit 发布版本。
 
 从 GitHub 解析公开的 StackKit 发布版本，验证其归档、SPDX SBOM、GitHub OIDC/Sigstore 证明以及缓存的可信根，然后原子地将其安装到 .stackkit/releases/ 之下。
 
-使用 `--dry-run` 时，它只在有界的影子工作区中生成经过验证的目标，并报告规范的计划/产物差异。不使用 `--dry-run` 时，它会先检查该目标，创建原生 Kopia 快照以及经 Owner 签名的执行器状态恢复检查点，暂存并验证回滚数据但不激活，然后才安装并执行确切目标的 generate/apply/verify 事务。失败的目标事务只有在目标 Apply 被准入之前，才能恢复并验证先前的执行器。Apply 之后，在存在经验证的先前数据激活之前，会阻止先前运行时的重启；仅有隔离的 Kopia 暂存并不能授权重启。已完成的目标提交会保留其成功证明，以便显式收尾。全新升级需要内嵌 CUE Kit 策略的支持；现有操作的恢复则遵循其已签名的日志和检查点。
+使用 `--dry-run` 时，它仅在受限影子工区中生成已验证目标，并报告规范的 plan/artifact diff。不使用 `--dry-run` 时，它先检查该目标，创建原生 Kopia 快照以及所有者签名的执行器状态恢复检查点，暂存并验证回滚数据但不激活，然后才安装并执行确切的目标 generate/apply/verify 事务。失败的目标事务只能在目标 Apply 被准入之前恢复并验证先前的执行器。Apply 之后，在存在已验证的先前数据激活前，先前运行时重启会被阻止；仅隔离的 Kopia 暂存不足以授权重启。再次运行同一命令以完成中断的升级：在目标 Apply 之前会回退并重新开始；之后会再次运行确切签名的目标 Apply 和 Verify，或更新请求发布版本的对应操作。`--recover` 对一个指定操作执行相同操作；带 `--forward` 时完成该操作，带 `--to` 时使用更新的已验证发布版本完成。已完成的目标提交会保留其成功证明以供显式最终化。全新升级需要内嵌 CUE Kit 策略的支持，且策略要求 Owner 批准的 kit 只能用 `--owner-approve` 升级（`--dry-run` 无需该参数）；现有操作的恢复遵循其签名日志和检查点。
 
 ```bash
 stackkit upgrade [flags]
@@ -16,9 +16,12 @@ stackkit upgrade [flags]
 | 标志 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `--dry-run` | bool | — | 在有界的影子工作区中验证并检查目标的生成，但不应用。 |
+| `--expected-ril-primitive-hash` | string | — | 要求 update-service RIL 原语的已验证内嵌契约哈希 |
+| `--forward` | bool | — | 配合 `--recover`：通过重新运行确切的目标 Apply 和 Verify，批准完成在目标 Apply 之后被中断的操作。 |
 | `--json` | bool | — | 输出 stackkit.command-result/v1 JSON。 |
+| `--owner-approve` | bool | — | 批准此次全新升级；当 kit 的升级策略要求 Owner 批准时必需。 |
 | `--recover` | string | — | 显式恢复一个确切的被中断的生命周期操作 ID。 |
-| `--to` | string | `latest` | 目标：latest、vX.Y.Z，或 channel:stable\|beta\|edge。 |
+| `--to` | string | `latest` | 目标：latest、vX.Y.Z 或 channel:stable\|beta\|edge。配合 `--recover` `--forward`：完成该操作的更新版本。 |
 
 **示例**
 
@@ -27,12 +30,17 @@ stackkit upgrade [flags]
 stackkit upgrade --dry-run
 
 # Upgrade to the newest stable release
-stackkit upgrade
+stackkit upgrade --owner-approve
 
 # Upgrade to the newest beta prerelease
-stackkit upgrade --to channel:beta
+stackkit upgrade --to channel:beta --owner-approve
 
 # Recover an interrupted upgrade by its lifecycle operation ID
 stackkit upgrade --recover <operation-id>
-```
 
+# Finish an upgrade interrupted after target Apply with its exact target release
+stackkit upgrade --recover <operation-id> --forward
+
+# Finish it with a newer verified release instead
+stackkit upgrade --recover <operation-id> --forward --to vX.Y.Z
+```

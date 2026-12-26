@@ -2,15 +2,69 @@
 title: "homelab api wallet"
 description: "homelab api wallet 命令的生成参考"
 sidebarTitle: "wallet"
-release: "v0.32.8"
+release: "v0.64.2"
 ---
-<Note>由 Homelab v0.32.8 版本生成（源码 `4c7d219a5d56`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+
+## homelab api wallet create
+
+创建一个不含密钥值的 kombify Vault 项目。
+
+在解析后的租户中创建一个归调用方所有的 kombify Vault 项目，并以脱敏形式返回。服务器分配 id。`secret` 和 `totp` 值由本人在 kombify Vault 中输入，不属于此契约；在此处创建的项目在本人添加密钥之前没有密钥，而且未经本人新鲜的重新认证，密钥永远无法通过此 API 读回。仅当部署将凭据保存在 Homelab 自己的 kombify Vault 中时才提供此路由；否则返回 409 `self_hosted_only`。
+
+```bash
+homelab api wallet create [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wallet` |
+| 更改状态 | 是 |
+| MCP 工具 | `create_wallet_item` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--access-mode` | string | `open`、`reveal`、`manage` 之一。 |
+| `--expires-at` | string | — |
+| `--item-class` | string | `launch`、`user_account`、`credential`、`recovery`、`machine_secret_ref`、`manual` 之一。 |
+| `--kind` | string | 默认 `other`。之后无法更改。`password`、`api_key`、`ssh_key`、`oauth_token`、`certificate`、`other` 之一。 |
+| `--name` | string | **必填。** |
+| `--notes` | string | 自由文本；切勿在此放置凭据。 |
+| `--service-id` | string | — |
+| `--source-ref` | string | — |
+| `--source-type` | string | — |
+| `--stack-id` | string | 项目所属的栈（kit 部署）。 |
+| `--url` | string | — |
+| `--username` | string | — |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api wallet delete
+
+删除一个 kombify Vault 项目。
+
+删除归调用方所有的项目，包括其加密密钥和 TOTP。归他人所有的项目返回 404。仅当部署将凭据保存在 Homelab 自己的 kombify Vault 中时才提供此路由；否则返回 409 `self_hosted_only`。
+
+```bash
+homelab api wallet delete <id> [flags]
+```
+
+<Warning>需要确认：此操作会永久删除包含任何密钥和 TOTP 的 kombify Vault 项目；如果此人没有这些凭据的其他副本，它们将丢失。传入 `--yes` 或回答提示；未使用 `--yes` 的非交互式运行会在发出任何请求之前以退出码 9 停止。</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/wallet/{id}` |
+| 更改状态 | 是 |
+| MCP 工具 | `delete_wallet_item` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<id>` | string | **必填。** 资源 ID。 |
 
 ## homelab api wallet list
 
-列出已脱敏的 kombify Vault 恢复条目。
+列出脱敏的 kombify Vault 恢复项目。
 
-列出调用方在已解析租户下的 kombify Vault 恢复条目。`secret` 和 `totp` 值始终会从此响应中剥离；只暴露存在标志（`has_secret`、`has_totp`）。
+列出调用方在解析后租户中的 kombify Vault 恢复项目。此响应始终移除 `secret` 和 `totp` 值；只暴露存在性标志（`has_secret`、`has_totp`）。
 
 ```bash
 homelab api wallet list [flags]
@@ -54,9 +108,9 @@ homelab api wallet reauth-proof <id> [flags]
 
 ## homelab api wallet reveal
 
-揭示 kombify Vault 恢复密钥/TOTP，受新近重新认证证明的保护。
+在新鲜重新认证证明的门控下揭示 kombify Vault 恢复密钥/TOTP。
 
-受生物识别保护。需要在正文或 `X-Kombify-Reauth-\*` / `X-Homelab-Reauth-\*` 标头中提供新近的可信重新认证 HMAC 证明（时间戳 + 签名，5 分钟窗口）。以明文形式返回一次恢复值；揭示操作会在服务器端审计。
+受生物识别门控。需要在正文或 `X-Kombify-Reauth-\*` / `X-Homelab-Reauth-\*` 标头中提供新鲜的受信任重新认证 HMAC 证明（时间戳 + 签名，5 分钟窗口）。仅返回一次明文恢复值；此次揭示会在服务器端审计。
 
 ```bash
 homelab api wallet reveal <id> [flags]
@@ -76,4 +130,36 @@ homelab api wallet reveal <id> [flags]
 | `--reauth-assertion` | string | — |
 | `--reauth-signature` | string | **必填。** |
 | `--reauth-timestamp` | string | **必填。** |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api wallet update
+
+更新 kombify Vault 项目的元数据。
+
+将提供的字段合并到归调用方所有的项目中，并以脱敏形式返回。未提供的字段保留其值，包括已存储的密钥和 TOTP，此契约既不能读取也不能更改它们：本人在 kombify Vault 中设置这些值。项目的类型和所有者不可变。归他人所有的项目返回 404。仅当部署将凭据保存在 Homelab 自己的 kombify Vault 中时才提供此路由；否则返回 409 `self_hosted_only`。
+
+```bash
+homelab api wallet update <id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PATCH /api/v1/wallet/{id}` |
+| 更改状态 | 是 |
+| MCP 工具 | `update_wallet_item` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `<id>` | string | **必填。** 资源 ID。 |
+| `--access-mode` | string | `open`、`reveal`、`manage` 之一。 |
+| `--expires-at` | string | — |
+| `--item-class` | string | `launch`、`user_account`、`credential`、`recovery`、`machine_secret_ref`、`manual` 之一。 |
+| `--name` | string | — |
+| `--notes` | string | 自由文本；切勿在此放置凭据。 |
+| `--service-id` | string | — |
+| `--source-ref` | string | — |
+| `--source-type` | string | — |
+| `--stack-id` | string | — |
+| `--url` | string | — |
+| `--username` | string | — |
 | `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
