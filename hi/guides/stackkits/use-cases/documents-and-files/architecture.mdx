@@ -1,0 +1,41 @@
+---
+title: "तकनीक"
+description: "ब्राउज़र आपके होम सर्वर पर Cloudreve और वैकल्पिक Paperless-ngx तक कैसे पहुँचते हैं, Traefik और पहचान से लेकर स्थायी वॉल्यूम तक।"
+sidebarTitle: "तकनीक"
+icon: layer-group
+---
+
+![ब्राउज़र और वैकल्पिक ऐप होम सर्वर पर Traefik से HTTPS द्वारा जुड़ते हैं, जिन्हें Access Gate और TinyAuth सुरक्षित रखते हैं। डिफ़ॉल्ट Files वर्कलोड के लिए Traefik पोर्ट 5212 को Cloudreve और उसके cloudreve-data वॉल्यूम तक आगे भेजता है। वैकल्पिक Documents ऐड-ऑन के लिए Traefik पोर्ट 8000 को Paperless-ngx तक आगे भेजता है, जो Pocket ID से साइन इन करता है और PostgreSQL 18, Valkey 9 तथा अलग data, media और consume वॉल्यूम उपयोग करता है। Kopia L1 Docker होस्ट पर कवर वॉल्यूम का स्नैपशॉट लेता है।](/images/guides/files/files-topology.svg)
+
+## डिप्लॉयमेंट
+
+आपके फ़ोन और कंप्यूटर के ब्राउज़र होम सर्वर पर **Traefik** से HTTPS द्वारा जुड़ते हैं। Traefik ट्रैफ़िक भीतर आगे भेजने से पहले **Access Gate** और **TinyAuth** LAN ब्राउज़र रूट की रक्षा करते हैं:
+
+- **डिफ़ॉल्ट `files` वर्कलोड (ठोस बॉक्स):** Traefik `files.<domain>` को आंतरिक पोर्ट `5212` पर **Cloudreve 4.18.0** तक आगे भेजता है। Cloudreve एक कंटेनर के रूप में चलता है जिसमें वेब ऐप, REST API, एम्बेडेड SQLite डेटाबेस और अपलोड फ़ाइलें `cloudreve-data` के भीतर रहती हैं।
+- **वैकल्पिक `documents` ऐड-ऑन (धराशायी बॉक्स):** जब आप Paperless-ngx अलग से जोड़ते हैं, तो Traefik `documents.<domain>` को आंतरिक पोर्ट `8000` पर **Paperless-ngx 3.1.3** तक आगे भेजता है। यह **Pocket ID** (OIDC) से साइन इन करता है और अलग आंतरिक नेटवर्क पर **PostgreSQL 18** तथा **Valkey 9** के साथ चलता है, मूल फ़ाइलें और इंडेक्स डेटा अपने वॉल्यूम में रखता है।
+- **किट और होस्ट बुनियाद (L1 और L2):** होम सर्वर पर Docker CPU, RAM और लोकल डिस्क देता है, जबकि **Kopia** आपकी बैकअप नीति के अंतर्गत कवर वॉल्यूम का स्नैपशॉट लेता है।
+
+दोनों वर्कलोड पूरी तरह अलग स्टोरेज और रूट रखते हैं। `files` चालू करने से `documents` कभी अपने आप इंस्टॉल नहीं होता, और गाइड बदलने से मौजूदा फ़ाइलें कभी माइग्रेट नहीं होतीं।
+
+## घटक
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/hi/guides/stackkits/use-cases/documents-and-files/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/files/marks/cloudreve.png" alt="" width="40" height="40" /><span><strong>ऐप्लिकेशन</strong><small>Cloudreve, Paperless-ngx और विकल्प</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/documents-and-files/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>रनटाइम</strong><small>सेवाएँ, स्टार्टअप क्रम और आकार</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/documents-and-files/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>कॉन्फ़िगरेशन</strong><small>StackSpec, सीक्रेट और सेटअप</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/documents-and-files/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>नेटवर्किंग</strong><small>रूट, TLS और आंतरिक पोर्ट</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/documents-and-files/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>एक्सेस</strong><small>साइन-इन, आइसोलेशन और शेयरिंग</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/documents-and-files/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>एजेंट</strong><small>MCP स्थिति और स्किल सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/documents-and-files/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>क्लाइंट</strong><small>ब्राउज़र, ऐप और पते</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/documents-and-files/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>डैशबोर्ड</strong><small>ऐप कार्ड, ड्राइव और Paperwork</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/documents-and-files/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>स्टोरेज</strong><small>वॉल्यूम, बैकअप और रिकवरी</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/documents-and-files/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>रखरखाव</strong><small>अपग्रेड, लक्षण और जाँच</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## जाँच
+
+एक डिवाइस पर Cloudreve में एक सुरक्षित परीक्षण फ़ाइल अपलोड करें और दूसरे पर डाउनलोड करें; अगर आप Paperless-ngx भी चलाते हैं, तो एक परीक्षण PDF अपलोड करें, पुष्टि करें कि OCR खोज उसके भीतर का शब्द ढूँढती है और मूल फ़ाइल डाउनलोड करें। इससे चल रहे वर्कलोड जाँचे जाते हैं। [बैकअप रिकवरी अलग से जाँचें](/hi/guides/stackkits/use-cases/documents-and-files/architecture/storage#recovery)।
+
+[Files](/hi/guides/stackkits/use-cases/documents-and-files)

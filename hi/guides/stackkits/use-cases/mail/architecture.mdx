@@ -1,0 +1,50 @@
+---
+title: "तकनीक"
+description: "Private Mail (Roundcube) मौजूदा मेलबॉक्स से कैसे जुड़ता है और वैकल्पिक Own Mail Server (Stalwart) समर्पित Cloud नोड पर कैसे चलता है।"
+sidebarTitle: "तकनीक"
+icon: layer-group
+---
+
+![Mail डिप्लॉयमेंट टोपोलॉजी दो स्वतंत्र StackKits वर्कलोड दिखाती है: Basement या Cloud Kit पर Traefik के पीछे Private Mail (Roundcube) IMAP और SMTP से मौजूदा बाहरी प्रोवाइडर से आउटबाउंड जुड़ता है और Kopia SQLite प्राथमिकताओं तथा सर्वर एंडपॉइंट का बैकअप लेता है; और समर्पित Cloud नोड पर वैकल्पिक Own Mail Server (Stalwart) स्थिर सार्वजनिक IPv4, Traefik वेब एडमिन और पोर्ट 443 पर TLS-ALPN-01 पासथ्रू, प्रकाशित TCP पोर्ट 25, 465, 587, 993 और 4190, ओनर द्वारा प्रकाशित DNS और PTR रिकॉर्ड, वैकल्पिक TLS आउटबाउंड रिले, और Stalwart के पूरे RocksDB स्टोर का Kopia बैकअप दिखाता है।](/images/guides/mail/mail-deployment.svg)
+
+## डिप्लॉयमेंट
+
+आरेख को दो स्वतंत्र स्तंभों के रूप में ऊपर से नीचे पढ़ें। **Private Mail** (`mail`) चालू करने पर केवल बायाँ हिस्सा इंस्टॉल होता है; **Own Mail Server** (`mail-server`) दाईं ओर समर्पित Cloud नोड पर अलग ऑप्ट-इन है:
+
+- **क्लाइंट और बाहरी नेटवर्क (होस्ट के बाहर):** ब्राउज़र और नेटिव मेल ऐप HTTPS (`mail.<domain>`) पर Roundcube से, या एन्क्रिप्टेड IMAPS/submission पर आपके प्रोवाइडर या Stalwart से जुड़ते हैं। बाहरी DNS रिकॉर्ड (`A`, `MX`, `SPF`, `DKIM`, `DMARC`, वैकल्पिक `SRV`) और सर्वर-प्रोवाइडर रिवर्स DNS (`PTR`) हमेशा StackKits के बाहर रहते हैं।
+- **L2 · किट एज:** **Traefik** `mail.<domain>` के लिए TLS खत्म करता है (forward-auth सुरक्षा के साथ `mail-internal` के भीतर HTTP पोर्ट `80` Roundcube तक आगे भेजता है) और समर्पित Cloud मेल नोड पर `mail-server.<domain>` वेब प्रबंधन को पोर्ट `8080` पर रूट करता है जबकि पोर्ट `443` पर केवल TLS-ALPN-01 प्रमाणपत्र चुनौतियाँ Stalwart तक भेजता है।
+- **L3 · Private Mail (`mail`, बायाँ स्तंभ):** **Roundcube Webmail** `low`, `standard` और `high` कंप्यूट प्रोफ़ाइल (`128 MiB` RAM आरक्षण, SQLite डेटाबेस) में Basement या Cloud Kit पर चलता है, कोई सार्वजनिक SMTP पोर्ट नहीं खोलता, DNS नहीं छूता, आपके मौजूदा IMAP और SMTP सर्वर से आउटबाउंड जुड़ता है और डिवाइस सेटअप दस्तावेज़ परोसता है।
+- **L3 · Own Mail Server (`mail-server`, दायाँ स्तंभ, वैकल्पिक):** **Stalwart Mail Server** केवल समर्पित Cloud नोड (`512 MiB` RAM आरक्षण, RocksDB स्टोर) पर स्थिर सार्वजनिक IPv4 और प्रकाशित TCP पोर्ट `25`, `465`, `587`, `993` तथा `4190` के साथ चलता है। होम नोड अस्वीकृत हैं। आउटबाउंड मेल सीधे पोर्ट `25` पर या वैकल्पिक सत्यापित TLS रिले से निकलता है।
+- **L1 · स्टोरेज और बैकअप सीमा:** **Kopia** Roundcube के `roundcube-database` और `roundcube-mailbox` वॉल्यूम का बैकअप लेता है (आपके बाहरी प्रोवाइडर के ईमेल नहीं), और Stalwart नोड पर quiesce-stop हुक से पूरे `stalwart-data` RocksDB वॉल्यूम (मेलबॉक्स, खाते, DKIM कुंजियाँ और सेटिंग्स) का बैकअप लेता है।
+
+| अगर आप चाहते हैं… | क्या बदलता है |
+| --- | --- |
+| [Mail विकल्पों की तुलना करें](/hi/guides/stackkits/use-cases/mail/architecture/applications) | Roundcube और Stalwart की तुलना केवल-दर्ज mailcow और प्रबंधित Paperwork से करें। |
+| [होस्ट या नोड का आकार तय करें](/hi/guides/stackkits/use-cases/mail/architecture/runtime) | दोनों वर्कलोड `low`, `standard` और `high` में आते हैं, पर Stalwart को अनन्य Cloud नोड चाहिए। |
+| [सेटअप और सीक्रेट की समीक्षा करें](/hi/guides/stackkits/use-cases/mail/architecture/configuration) | निजी ओनर सेटअप फ़ाइलें मेलबॉक्स या डोमेन क्रेडेंशियल एक बार देती हैं, StackSpec या बंडल में पासवर्ड सेव किए बिना। |
+| [पोर्ट, DNS और रिले जाँचें](/hi/guides/stackkits/use-cases/mail/architecture/network) | Roundcube को कोई DNS बदलाव नहीं चाहिए; Stalwart पाँच मेल पोर्ट प्रकाशित करता है और A, MX, SPF, DKIM, DMARC तथा PTR माँगता है। |
+| [डैशबोर्ड पर अनरीड गिनती दिखाएँ](/hi/guides/stackkits/use-cases/mail/architecture/dashboard) | Cloud Mail टाइल Paperwork, Stalwart JMAP या सामान्य IMAP पढ़ती है और साझा व्यू पर केवल-गिनती गोपनीयता लागू करती है। |
+| [बैकअप और रीस्टोर दायरा जाँचें](/hi/guides/stackkits/use-cases/mail/architecture/storage) | केवल-क्लाइंट स्टेट (Roundcube) को प्राधिकृत मेलबॉक्स कस्टडी (Stalwart) से अलग रखें। |
+
+## घटक
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/hi/guides/stackkits/use-cases/mail/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/mail/marks/roundcube.svg" alt="" width="40" height="40" /><span><strong>ऐप्लिकेशन</strong><small>Roundcube, Stalwart, mailcow और Paperwork</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/mail/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>रनटाइम</strong><small>कंप्यूट टियर, मेमोरी और अनन्य नोड</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/mail/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>कॉन्फ़िगरेशन</strong><small>वर्कलोड, कस्टडी सीक्रेट और ओनर सेटअप</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/mail/architecture/network"><img noZoom className="uc-logo uc-traefik" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>नेटवर्किंग</strong><small>रूट, मेल पोर्ट, DNS, PTR और रिले</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/mail/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>एक्सेस</strong><small>रूट गार्ड, नेटिव लॉगिन और एडमिन दृश्यता</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/mail/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>एजेंट</strong><small>स्किल, MCP, JMAP API और भेजने की मंज़ूरी</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/mail/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>क्लाइंट</strong><small>ऐप, सेटअप लिंक और Cloud दृश्यता</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/mail/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>डैशबोर्ड</strong><small>Mail टाइल स्रोत, आकार और गोपनीयता</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/mail/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>स्टोरेज</strong><small>वॉल्यूम, कस्टडी और रिकवरी सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/mail/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>रखरखाव</strong><small>बीटा स्थिति, डिलीवरी जाँच और अपडेट</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## जाँच
+
+उस पर भरोसा करने से पहले स्वतंत्र डिवाइस से अपना सक्रिय पथ सत्यापित करें: Roundcube के लिए एक संदेश खोलें और बिना भेजे ड्राफ़्ट सेव करें; Stalwart के लिए लाइव डोमेन का MX रिकॉर्ड इंगित करने से पहले DNS, PTR, भरोसेमंद TLS और मैन्युअल दो-तरफ़ा परीक्षण संदेश की पुष्टि करें। चूँकि किसी भी वर्कलोड की स्वचालित लाइफ़साइकल जाँच अभी नहीं है, पहले फेंकने योग्य डेटा पर [बैकअप और रीस्टोर सत्यापित करें](/hi/guides/stackkits/use-cases/mail/architecture/storage)।
+
+[Mail](/hi/guides/stackkits/use-cases/mail)

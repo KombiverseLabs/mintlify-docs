@@ -1,0 +1,38 @@
+---
+title: "रनटाइम"
+description: "Personal AI के लिए होस्ट सीमाएँ, कंटेनर मेमोरी सीमाएँ, स्टार्टअप क्रम और प्रायोगिक GPU एक्सेलरेटर प्रोफ़ाइल जाँचें।"
+sidebarTitle: "रनटाइम"
+icon: server
+---
+
+## घटक
+
+**Standalone Compose** के अंतर्गत **Ollama `0.34.0`** निजी `private-ai-internal` नेटवर्क में पहले शुरू होता है और `ollama list` से तैयारी बताता है (जो कोई मॉडल पुल किए बिना डेमन जाँचता है)। आपका चुना चैट ऐप—**Open WebUI `v0.11.3`** या **AnythingLLM `1.16.2`**—अपने आंतरिक पोर्ट पर HTTP परोसने से पहले Ollama की प्रतीक्षा करता है। `private-ai` पर वैकल्पिक **kombify AI कनेक्टर** (`cloudflared:2026.9.3`) भी Ollama की प्रतीक्षा करता है और टनल kombify तक न पहुँच पाए तो लोकल चैट रोके बिना वर्कलोड को डिग्रेड करता है।
+
+| घटक | आंतरिक पोर्ट और हेल्थ | मेमोरी आरक्षण / सीमा | भूमिका |
+| --- | --- | --- | --- |
+| **Ollama** (`0.34.0`) | `:11434` · `ollama list` | `1 GiB` / `10 GiB` | लोकल मॉडल रनर (`OLLAMA_KEEP_ALIVE=5m`; `private-ai` पर `OLLAMA_CONTEXT_LENGTH=8192`) |
+| **Open WebUI** (`v0.11.3`) | `:8080` · `GET /health` | `512 MiB` / `2 GiB` | डिफ़ॉल्ट ब्राउज़र चैट UI (`private-ai`) |
+| **AnythingLLM** (`1.16.2`) | `:3001` · `GET /api/ping` | `512 MiB` / `2 GiB` | वैकल्पिक वर्कस्पेस चैट + LanceDB (`anythingllm`, `init: true`) |
+| **kombify AI कनेक्टर** (`cloudflared:2026.9.3`, वैकल्पिक) | कोई लिसनिंग पोर्ट नहीं · लूपबैक मेट्रिक्स | `—` / `256 MiB` | `kombify-connector` चालू होने पर `private-ai` पर केवल-आउटबाउंड टनल |
+
+### होस्ट क्षमता और एक्सेलरेटर प्रोफ़ाइल
+
+| प्रोफ़ाइल / विकल्प | घोषित सीमा | अनुशंसित | नोट्स |
+| --- | --- | --- | --- |
+| `low` कंप्यूट टियर | **समर्थित नहीं** | — | बाहर: CPU इन्फ़रेंस के लिए `standard` हार्डवेयर सीमा चाहिए। |
+| `standard` / `high` (CPU) | 4 CPU कोर, 12 GiB RAM, 40 GiB डिस्क | 8 CPU कोर, 16 GiB RAM, 80 GiB डिस्क | `1.5 GiB` घोषित वर्कलोड आरक्षण; `high` `standard` जैसा ही CPU रनटाइम उपयोग करता है। |
+| `nvidia` एक्सेलरेटर (वैकल्पिक) | कंप्यूट टियर से अलग | CDI सहित ड्राइवर 550+ | **प्रायोगिक** घोषित; 1 CPU / 1 GiB RAM / 1 GiB डिस्क आरक्षण जोड़ता है। |
+| `amd` एक्सेलरेटर (वैकल्पिक) | कंप्यूट टियर से अलग | ROCm `amdgpu` (केवल `amd64`) | **प्रायोगिक** घोषित; Ollama की `-rocm` इमेज उपयोग करता है और 1 CPU / 1 GiB RAM / 6 GiB डिस्क आरक्षण जोड़ता है। |
+
+डिस्क पर मॉडल वेट और कंटेनर इमेज के लिए जगह छोड़ें। मॉडल वेट और सक्रिय कॉन्टेक्स्ट Ollama की मेमोरी सीमा में आने चाहिए। Docling और OpenHands प्रत्येक 6 GiB तक अतिरिक्त उपयोग कर सकते हैं।
+
+**ComfyUI** की कंटेनर सीमा 28 GiB है। CPU प्रोसेसिंग धीमी है पर अपस्केलिंग के लिए काम करती है। CPU पर टेक्स्ट-टू-इमेज के लिए 32 GB होस्ट RAM की योजना बनाएँ। NVIDIA एक्सेलरेशन के लिए इमेज के लिए 8 GB VRAM या वीडियो के लिए 16 GB रखें। बाहरी प्रोसेसिंग के लिए API नोड स्पष्ट रूप से चालू करना और अपना Comfy.org खाता चाहिए। चालू करने से पहले जाँचें कि होस्ट से कौन-सा डेटा निकलता है और प्रदाता क्या शुल्क लेता है।
+
+## जाँच
+
+लागू करने से पहले [StackKit चुनें](/hi/guides/stackkits/choosing-a-kit) से होस्ट क्षमता सत्यापित करें और [Node Hub](/hi/guides/stackkits/node-hub) या [किट स्थिति](/hi/stackkits/reference/cli/status) में लाइव कंटेनर स्वास्थ्य जाँचें। मॉडल लोड करते समय जवाब रुकें या Ollama रीस्टार्ट हो, तो छोटा क्वांटाइज़्ड मॉडल या छोटी कॉन्टेक्स्ट लंबाई चुनें।
+
+[ऐप्लिकेशन](/hi/guides/stackkits/use-cases/personal-ai/architecture/applications) · [कॉन्फ़िगरेशन](/hi/guides/stackkits/use-cases/personal-ai/architecture/configuration)
+
+[तकनीक](/hi/guides/stackkits/use-cases/personal-ai/architecture) · [Personal AI](/hi/guides/stackkits/use-cases/personal-ai)

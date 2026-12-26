@@ -1,0 +1,38 @@
+---
+title: "रनटाइम"
+description: "होस्ट का आकार तय करें और Vaultwarden तथा Passbolt CE के पीछे के कंटेनर, स्टार्टअप क्रम और हेल्थ जाँच समझें।"
+sidebarTitle: "रनटाइम"
+icon: server
+---
+
+## घटक
+
+**Standalone Compose** पर **Vaultwarden** `/data` के भीतर एम्बेडेड SQLite डेटाबेस वाले एकल हमेशा-चालू, आइडल-निवासी कंटेनर के रूप में चलता है। **Passbolt CE** दो कंटेनर चलाता है: `passbolt-mariadb` पहले `passbolt-internal` पर शुरू होता है, और `passbolt` पोर्ट `8080` पर HTTP परोसने से पहले पोर्ट `3306` पर MariaDB की प्रतीक्षा करता है।
+
+![रनटाइम तुलना: Vaultwarden पोर्ट 80 पर Traefik के पीछे /alive हेल्थ जाँच और /data पर एक वॉल्यूम वाले एक कंटेनर के रूप में चलता है; Passbolt CE तीन स्थायी वॉल्यूम के साथ पोर्ट 8080 पर passbolt से पहले पोर्ट 3306 पर passbolt-mariadb चलाता है।](/images/guides/vault/vault-runtime-compare.svg)
+
+- **Vaultwarden (`vaultwarden:1.37.2`):** रूटिंग के लिए Traefik (L2) पर निर्भर। आंतरिक रूप से HTTP पोर्ट `80` पर सुनता है, `GET /alive` से तैयारी जाँचता है, `64m` RAM आरक्षित करता है जिसकी `512m` सीमा है, और सब कुछ `vaultwarden-data` (`/data`) में स्थायी रखता है।
+- **Passbolt CE (`passbolt:5.16.0-1-ce-non-root` + `mariadb:11.8`):** `passbolt-mariadb` पहले इनिशियलाइज़ होता है (हेल्थ जाँच `healthcheck.sh --connect --innodb_initialized`, `256m` आरक्षण / `1g` सीमा), फिर `passbolt` शुरू होता है (`passbolt-mariadb:3306` पर `wait-for.sh`, पोर्ट `8080` पर HTTP हेल्थ जाँच `/healthcheck/status.json`, `256m` आरक्षण / `1g` सीमा) तीन वॉल्यूम (`passbolt-gpg`, `passbolt-jwt`, `passbolt-mariadb-database`) के साथ।
+
+| सेवा | सामान्य उपयोग में | विफल होने पर क्या जाँचें |
+| --- | --- | --- |
+| `vaultwarden` | `/data` में SQLite से Web Vault, Bitwarden क्लाइंट API और TOTP सिंक परोसता है | रीस्टार्ट से पहले `GET /alive` स्थिति, कंटेनर लॉग, `vaultwarden-data` माउंट और मुफ़्त डिस्क स्थान जाँचें। |
+| `passbolt-mariadb` | एन्क्रिप्टेड Passbolt संसाधन, उपयोगकर्ता और अनुमतियाँ रखता है | `passbolt` डीबग करने से पहले InnoDB स्वास्थ्य और `passbolt-mariadb-database` पर मुफ़्त स्थान सत्यापित करें। |
+| `passbolt` | Traefik के पीछे Passbolt वेब ऐप और API परोसता है | पुष्टि करें कि `passbolt-mariadb` स्वस्थ है और `passbolt-gpg` तथा `passbolt-jwt` वॉल्यूम जाँचें। |
+
+### आकार और कंप्यूट प्रोफ़ाइल
+
+| चयन | न्यूनतम होस्ट | कंप्यूट प्रोफ़ाइल | कंटेनर मेमोरी | नोट्स |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | 2 कोर, 2 GB RAM, 10 GB डिस्क | `low`, `standard`, `high` | 64 MiB आरक्षित, 512 MiB सीमा | तीनों प्रोफ़ाइल पर वही वॉल्ट सुविधाएँ; standard रनों में मापी आइडल मेमोरी 30 MiB से कम। |
+| **Passbolt CE** | 2 कोर, 4 GB RAM, 20 GB डिस्क | `standard`, `high` | प्रति कंटेनर 256 MiB–1 GiB (2 कंटेनर) | वेब सेवा के साथ MariaDB चाहिए; `low` प्रोफ़ाइल पर नहीं दिया जाता। |
+
+डिस्क न्यूनतम प्लेटफ़ॉर्म बेसलाइन कवर करते हैं। फ़ाइल अटैचमेंट (अगर परिवार सदस्य वॉल्ट आइटम से दस्तावेज़ जोड़ते हैं) और Kopia बैकअप रिटेंशन के लिए अलग बजट बनाएँ।
+
+## जाँच
+
+किट वर्कस्पेस में `stackkit status --json` चलाएँ और पुष्टि करें कि Vault सेवा स्वस्थ बताती है। होस्ट या कंटेनर रीस्टार्ट के बाद Web Vault में साइन इन करें, अपने मास्टर पासवर्ड से अनलॉक करें और मौजूदा परीक्षण प्रविष्टि खोलें। हरा `/alive` जवाब केवल यह साबित करता है कि सर्वर प्रक्रिया चालू है, क्लाइंट डिक्रिप्शन या सिंक की सफलता नहीं।
+
+[सेवा स्थिति](/hi/stackkits/reference/cli/status) · [Vaultwarden संदर्भ](/hi/stackkits/apps/vaultwarden)
+
+[तकनीक](/hi/guides/stackkits/use-cases/vault/architecture) · [वॉल्ट](/hi/guides/stackkits/use-cases/vault)

@@ -1,0 +1,34 @@
+---
+title: "नेटवर्किंग"
+description: "Traefik आपके AI पते को Open WebUI या AnythingLLM तक कैसे रूट करता है, Ollama निजी क्यों रहता है और वैकल्पिक आउटबाउंड कनेक्टर कैसे काम करता है।"
+sidebarTitle: "नेटवर्किंग"
+icon: network-wired
+---
+
+## घटक
+
+आपका किट `ai.<domain>` को **Traefik** पर रिज़ॉल्व करता है, जो पोर्ट `443` पर HTTPS खत्म करता है, **Access Gate** और **TinyAuth** फ़ॉरवर्ड-ऑथ लागू करता है (सभी किट पर डिफ़ॉल्ट `remote-private`—TLS, Pocket ID, पासकी और नामांकित डिवाइस, बिना VPN ऐप; वैकल्पिक `local-only` मोड; ऑप्ट-इन `public`), और आपके सक्रिय चैट इंटरफ़ेस तक आंतरिक रूप से HTTP आगे भेजता है। `example.org` को अपने [Node Hub](/hi/guides/stackkits/node-hub) में दिख रहे डोमेन से बदलें।
+
+![पोर्ट 443 पर इनबाउंड HTTPS ट्रैफ़िक Traefik और Access Gate तक पहुँचता है, जो ai.example.org को पोर्ट 8080 पर Open WebUI या पोर्ट 3001 पर AnythingLLM तक रूट करता है। दोनों private-ai-internal के भीतर http://ollama:11434 पर Ollama से बात करते हैं, जिसका कोई होस्ट-प्रकाशित पोर्ट नहीं है। Ollama आउटबाउंड एग्रेस केवल माँगे गए मॉडल पुल के लिए उपयोग करता है। private-ai पर वैकल्पिक kombify AI कनेक्टर Cloudflare Tunnel से आउटबाउंड डायल करता है और केवल मॉडल सूची और चैट कम्प्लीशन पथ आगे भेजता है।](/images/guides/personal-ai/ai-routes.svg)
+
+| सेवा | एक्सपोज़र | आंतरिक पोर्ट / URL | आउटबाउंड एक्सेस |
+| --- | --- | --- | --- |
+| **Open WebUI** (`private-ai`) | किट लॉगिन के पीछे रूटेड HTTPS `ai.<domain>` | `:8080` → `http://ollama:11434` | ऑफ़लाइन फ़्लैग चालू (`OFFLINE_MODE=true`, `HF_HUB_OFFLINE=1`) |
+| **AnythingLLM** (`anythingllm`) | किट लॉगिन के पीछे रूटेड HTTPS `ai.<domain>` | `:3001` → `http://ollama:11434` | टेलीमेट्री बंद (`DISABLE_TELEMETRY=true`) |
+| **Ollama** | **अप्रकाशित** (केवल `private-ai-internal`) | `:11434` | ओनर-माँगे मॉडल डाउनलोड के लिए आउटबाउंड ब्रिज |
+| **kombify AI कनेक्टर** (वैकल्पिक, `private-ai`) | **कोई इनबाउंड पोर्ट या रूट नहीं**; मेट्रिक्स `127.0.0.1:20241` पर | `http://ollama:11434` से जुड़ता है | kombify AI तक आउटबाउंड Cloudflare Tunnel (केवल सूची, विवरण और चैट कम्प्लीशन) |
+| **आंतरिक ऐड-ऑन** (`SearXNG`, `Tika`, `Docling`, `Qdrant`) | **कोई प्रारंभिक रूट नहीं**। डिफ़ॉल्ट रूप से आंतरिक, वैकल्पिक `local` या `remote-private` एक्सेस के साथ। | `:8080`, `:9998`, `:5001`, `:6333` | केवल `SearXNG` वेब-खोज क्वेरी आउटबाउंड भेजता है; `Qdrant` का कोई एग्रेस नहीं |
+| **LiteLLM** (`ai-gateway`) | निजी HTTPS (`local` या `remote-private`)। ऐप सीधे LiteLLM से उसकी मास्टर कुंजी से प्रमाणीकरण करते हैं। | `:4000` | कोई आउटबाउंड एक्सेस नहीं |
+| **ब्राउज़र ऐड-ऑन** (`ComfyUI`, `Hermes`, `OpenHands`, `Paperclip`) | चुने जाने पर किट साइन-इन के पीछे निजी HTTPS रूट | `:8188`, `:9119`, `:8000`, `:3100` | Paperclip का कोई आउटबाउंड एक्सेस नहीं। ComfyUI बाहरी API नोड डिफ़ॉल्ट रूप से बंद रखता है। |
+
+### Ollama अप्रकाशित क्यों रहता है
+
+Ollama के HTTP API में कोई बिल्ट-इन यूज़र प्रमाणीकरण नहीं है। इसे सख़्ती से `private-ai-internal` पर बिना होस्ट-प्रकाशित पोर्ट रखने से आपके LAN या इंटरनेट के दूसरे डिवाइस `:11434` सीधे नहीं बुला सकते। यदि आपको अपने नेटवर्क के लोकल टूल के लिए प्रमाणीकृत OpenAI-संगत API एंडपॉइंट चाहिए, तो Ollama प्रकाशित करने की जगह कस्टडी मास्टर कुंजी से सुरक्षित अलग से चुने जाने वाले **LiteLLM** (`ai-gateway`) ऐड-ऑन का मूल्यांकन करें।
+
+## जाँच
+
+अपने होम नेटवर्क पर `https://ai.<domain>` खोलें और बिना प्रमाणपत्र ओवरराइड के मान्य HTTPS पैडलॉक सत्यापित करें। अपने LAN के दूसरे डिवाइस से पुष्टि करें कि होस्ट पर पोर्ट `11434` पहुँच योग्य नहीं है। अगर आपने वैकल्पिक kombify AI कनेक्टर चालू किया है, तो आउटबाउंड टनल स्थिति सत्यापित करने के लिए **Settings → AI access** में **Check connection** उपयोग करें।
+
+[एक्सेस सीमाएँ](/hi/guides/stackkits/use-cases/personal-ai/architecture/access) · [रोज़मर्रा का उपयोग और लोकल भरोसा](/hi/guides/stackkits/daily-use#use-it-from-a-phone-or-another-computer)
+
+[तकनीक](/hi/guides/stackkits/use-cases/personal-ai/architecture) · [Personal AI](/hi/guides/stackkits/use-cases/personal-ai)

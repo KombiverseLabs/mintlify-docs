@@ -1,0 +1,43 @@
+---
+title: "तकनीक"
+description: "ब्राउज़र आपके Linux Docker होस्ट पर Open WebUI या AnythingLLM तक कैसे पहुँचते हैं, दोनों आंतरिक Ollama कैसे साझा करते हैं और डेटा कहाँ रहता है।"
+sidebarTitle: "तकनीक"
+icon: layer-group
+---
+
+![ब्राउज़र Linux Docker होस्ट पर Traefik से HTTPS द्वारा जुड़ते हैं, Access Gate और TinyAuth से सुरक्षित। Traefik ai.example.org को पोर्ट 8080 पर डिफ़ॉल्ट Open WebUI या पोर्ट 3001 पर वैकल्पिक AnythingLLM तक आगे भेजता है। दोनों private-ai-internal पर साझा आंतरिक Ollama कंटेनर पोर्ट 11434 पर पहुँचते हैं, बिना होस्ट-प्रकाशित Ollama पोर्ट के। चैट और वर्कस्पेस वॉल्यूम Kopia के लिए घोषित बैकअप स्रोत हैं, जबकि ollama-models बैकअप से बाहर है। private-ai पर वैकल्पिक केवल-आउटबाउंड kombify AI कनेक्टर बिना इनबाउंड पोर्ट खोले kombify AI को आउटबाउंड डायल करता है; वैकल्पिक ऐड-ऑन अलग-अलग चुने जाते हैं।](/images/guides/personal-ai/ai-deployment.svg)
+
+## डिप्लॉयमेंट
+
+आपके होम नेटवर्क के ब्राउज़र आपके Linux Docker होस्ट पर **Traefik** से HTTPS द्वारा जुड़ते हैं। Traefik ट्रैफ़िक भीतर आगे भेजने से पहले **Access Gate** और **TinyAuth** LAN ब्राउज़र रूट की रक्षा करते हैं:
+
+- **डिफ़ॉल्ट `private-ai` विकल्प (ठोस बॉक्स):** Traefik `ai.<domain>` को आंतरिक पोर्ट `8080` पर **Open WebUI `v0.11.3`** तक आगे भेजता है। चैट इतिहास और सेटिंग्स `open-webui-data` (`/app/backend/data`, घोषित बैकअप स्रोत) में रहते हैं।
+- **वैकल्पिक `anythingllm` चयन (धराशायी बॉक्स):** `ai=anythingllm` चुनने पर `ai.<domain>` पर Open WebUI की जगह आंतरिक पोर्ट `3001` पर **AnythingLLM `1.16.2`** आता है। वर्कस्पेस, पार्स फ़ाइलें और LanceDB इंडेक्स `anythingllm-storage` (`/app/server/storage`, घोषित बैकअप स्रोत) में रहते हैं।
+- **साझा आंतरिक इन्फ़रेंस रनटाइम:** दोनों विकल्प निजी `private-ai-internal` नेटवर्क पर आंतरिक पोर्ट `11434` पर **Ollama `0.34.0`** से जुड़ते हैं। Ollama कोई होस्ट पोर्ट प्रकाशित नहीं करता और आउटबाउंड नेटवर्क एक्सेस केवल माँगे गए मॉडल पुल के लिए उपयोग करता है। मॉडल वेट `ollama-models` (`/root/.ollama`) में रहते हैं, जो बैकअप से बाहर है।
+- **वैकल्पिक आउटबाउंड कनेक्टर और ऐड-ऑन (धराशायी बॉक्स):** `private-ai` पर वैकल्पिक `kombify-ai-connector` (`cloudflared`) बिना कोई इनबाउंड पोर्ट खोले kombify AI तक केवल-आउटबाउंड टनल खोलता है। अलग वैकल्पिक ऐड-ऑन (SearXNG, Apache Tika, Docling, Qdrant, LiteLLM, ComfyUI, Hermes Agent, OpenHands, Paperclip) आपके होस्ट पर केवल स्पष्ट रूप से चुने जाने पर चलते हैं।
+- **किट और होस्ट बुनियाद (L1 और L2):** Linux Docker होस्ट पर Standalone Compose को कम से कम 4 CPU कोर, 12 GiB RAM और 40 GiB डिस्क चाहिए (`standard` या `high` प्रोफ़ाइल; `low` बाहर है)। **Kopia** आपकी बैकअप नीति के अंतर्गत घोषित चैट/वर्कस्पेस वॉल्यूम कवर करता है; स्वचालित AI लाइफ़साइकल सत्यापन अभी लंबित है।
+
+Open WebUI और AnythingLLM के बीच बदलने पर `ollama-models` बना रहता है, पर दोनों ऐप के बीच चैट इतिहास या वर्कस्पेस कभी माइग्रेट नहीं होते।
+
+## घटक
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/hi/guides/stackkits/use-cases/personal-ai/architecture/applications"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /></svg><span><strong>ऐप्लिकेशन</strong><small>Open WebUI, AnythingLLM, Ollama और वैकल्पिक ऐड-ऑन</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/personal-ai/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>रनटाइम</strong><small>कंटेनर, मेमोरी सीमाएँ और GPU प्रोफ़ाइल</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/personal-ai/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>कॉन्फ़िगरेशन</strong><small>StackSpec चयन, सीक्रेट और लागू करने का प्रवाह</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/personal-ai/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>नेटवर्किंग</strong><small>HTTPS रूट, आंतरिक Ollama और आउटबाउंड टनल</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/personal-ai/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>एक्सेस</strong><small>ओनर कस्टडी, साइन-इन और रद्दीकरण</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/personal-ai/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>एजेंट</strong><small>MCP स्थिति, कनेक्टर दायरा और एजेंट ऐड-ऑन</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/personal-ai/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>क्लाइंट</strong><small>ब्राउज़र एक्सेस और अपस्ट्रीम डाउनलोड</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/personal-ai/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>डैशबोर्ड</strong><small>Cloud टाइल, बजट और Companion बार</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/personal-ai/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>स्टोरेज</strong><small>अलग वॉल्यूम, बैकअप कवरेज और सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/personal-ai/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>रखरखाव</strong><small>अपग्रेड, माइग्रेशन सीमाएँ और निदान</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## जाँच
+
+ब्राउज़र में `ai.<domain>` खोलें, ओनर के रूप में साइन इन करें, पुष्टि करें कि स्पष्ट रूप से डाउनलोड किया एक छोटा मॉडल एक सुरक्षित प्रॉम्प्ट का जवाब देता है, और रीलोड करके पुष्टि करें कि चैट बनी रहती है। इससे चल रहे कंटेनर जाँचे जाते हैं; [बैकअप और रिकवरी सीमाएँ अलग से देखें](/hi/guides/stackkits/use-cases/personal-ai/architecture/storage)।
+
+[Personal AI](/hi/guides/stackkits/use-cases/personal-ai)

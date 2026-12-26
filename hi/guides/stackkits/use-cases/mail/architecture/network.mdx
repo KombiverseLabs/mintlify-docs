@@ -1,0 +1,42 @@
+---
+title: "नेटवर्किंग"
+description: "Roundcube के केवल-HTTPS फ़ुटप्रिंट की तुलना Stalwart के प्रकाशित मेल पोर्ट, स्थिर IPv4, रिवर्स DNS, TLS-ALPN-01 पासथ्रू और आउटबाउंड रिले से करें।"
+sidebarTitle: "नेटवर्किंग"
+icon: network-wired
+---
+
+## घटक
+
+Private Mail और Own Mail Server के बीच नेटवर्किंग सबसे स्पष्ट सीमा है। Roundcube को केवल सामान्य HTTPS वेब रूट और अपने बाहरी प्रोवाइडर तक आउटबाउंड कनेक्शन चाहिए; Stalwart को सीधे सार्वजनिक मेल लिसनर, मिलते फ़ॉरवर्ड और रिवर्स DNS, और साफ़ आउटबाउंड SMTP पथ वाला समर्पित Cloud नोड चाहिए।
+
+| सीमा | Private Mail (`mail` / Roundcube) | Own Mail Server (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| वेब रूट (HTTPS) | `https://mail.<domain>` → Traefik → HTTP `80` (`mail-internal`) | `https://mail-server.<domain>` → Traefik → HTTP `8080` (`mail-server-internal`) |
+| प्रकाशित मेल पोर्ट | **कोई नहीं** | TCP `25` (SMTP), `465` (SMTPS), `587` (Submission/STARTTLS), `993` (IMAPS), `4190` (ManageSieve) |
+| प्रमाणपत्र पथ | Traefik के ज़रिए मानक किट HTTPS | Traefik के ज़रिए वेब एडमिन; Let’s Encrypt **TLS-ALPN-01** के ज़रिए मेल TLS (Traefik TCP `443` पर केवल `acme-tls/1` Stalwart तक भेजता है) |
+| IP पता आवश्यकता | होम NAT या Cloud IP के पीछे काम करता है | **स्थिर सार्वजनिक IPv4 आवश्यक**; केवल-IPv6 अस्वीकृत ताकि केवल-IPv4 प्रेषक न छूटें |
+| होम किट पात्रता | समर्थित (`local`, `remote-private`, `public`) | **अस्वीकृत** (होम किट एक्सेस फ़ैब्रिक से आउटबाउंड प्रकाशित करते हैं और उनके पास सीधा आवक MX IPv4 + TLS-ALPN-01 पासथ्रू नहीं है) |
+| आउटबाउंड ट्रैफ़िक | आपके प्रोवाइडर तक आउटबाउंड IMAP (`993`/`143`) और SMTP (`465`/`587`) | सीधा आउटबाउंड SMTP (`25`) **या** वैकल्पिक सत्यापित TLS रिले (`587` STARTTLS / `465` SSL) |
+| DNS और PTR रिकॉर्ड | **कोई नहीं** | ओनर `A`, `MX`, `SPF`, `DKIM`, `DMARC`, वैकल्पिक `SRV`, और सर्वर प्रोवाइडर पर IPv4 `PTR` प्रकाशित करता है |
+
+### Roundcube द्वारा दिए गए Autoconfig एंडपॉइंट
+
+ओनर सेटअप IMAP और SMTP एंडपॉइंट सेव करने के बाद `https://mail.<domain>` तीन सीक्रेट-मुक्त डिवाइस सेटअप एंडपॉइंट परोसता है (सभी `Cache-Control: no-store` और `X-Content-Type-Options: nosniff` के साथ भेजे जाते हैं):
+
+- `/mail/config-v1.1.xml?emailaddress=<address>` (और `/.well-known/autoconfig/mail/config-v1.1.xml`) — Thunderbird और FairEmail संदर्भ के लिए Mozilla autoconfig XML।
+- `/mail.mobileconfig?email=<address>` — iPhone, iPad और Mac के लिए अहस्ताक्षरित Apple कॉन्फ़िगरेशन प्रोफ़ाइल।
+- `/autodiscover/autodiscover.xml` — Outlook POX autodiscover एंडपॉइंट।
+
+चूँकि मेल ऐप autoconfig आपके बाहरी प्रोवाइडर के डोमेन पर खोजते हैं, आपके किट के डोमेन पर नहीं, DNS-आधारित स्वचालित खोज Private Mail के दायरे से बाहर है; आप प्रोफ़ाइल लिंक सीधे खोलते हैं या सेटिंग्स हाथ से कॉपी करते हैं।
+
+### प्रबंधित IONOS Cloud नोट्स और आउटबाउंड पोर्ट 25
+
+जब Homelab kombify-प्रबंधित IONOS Cloud मेल नोड प्रोविज़न करता है, तो वह आरक्षित सार्वजनिक IPv4, IONOS DNS reverse-record API से रिवर्स DNS (`PTR`) और NIC फ़ायरवॉल कॉन्फ़िगर करता है जो TCP `25`, `465`, `587`, `993`, `4190` और `443` खोलता है। किसी दिए गए क्लाउड प्रोवाइडर या प्रबंधित नोड पर आउटबाउंड पोर्ट `25` खुला है या नहीं, यह लाइव प्रोवाइडर नीति पर निर्भर करता है; पोर्ट `25` ब्लॉक हो तो सेटअप में सत्यापित TLS स्मार्टहोस्ट रिले जोड़ें और अपने डोमेन के SPF रिकॉर्ड में रिले प्रोवाइडर शामिल करें।
+
+## जाँच
+
+Roundcube के लिए पुष्टि करें कि `https://mail.<domain>` TLS पर लोड होता है और autoconfig एंडपॉइंट आपके सेव किए IMAP और SMTP होस्टनाम बिना कोई पासवर्ड उजागर किए लौटाता है। Stalwart के लिए सत्यापित करें कि बाहरी `A` और `PTR` लुकअप दोनों `mail-server.<domain>` से मेल खाते हैं, पुष्टि करें कि TCP `25`, `465`, `587`, `993`, `4190` और `443` Cloud नोड तक पहुँचते हैं, और MX रिकॉर्ड बदलने से पहले पुष्टि करें कि Let’s Encrypt प्रमाणपत्र प्रारंभिक स्व-हस्ताक्षरित मेल प्रमाणपत्र की जगह लेता है।
+
+[DNS और सर्वर ज़रूरतें](/hi/guides/stackkits/use-cases/mail/dns) · [क्लाइंट](/hi/guides/stackkits/use-cases/mail/architecture/interfaces)
+
+[तकनीक](/hi/guides/stackkits/use-cases/mail/architecture) · [मेल](/hi/guides/stackkits/use-cases/mail)

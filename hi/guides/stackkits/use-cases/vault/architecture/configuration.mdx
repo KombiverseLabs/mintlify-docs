@@ -1,0 +1,39 @@
+---
+title: "कॉन्फ़िगरेशन"
+description: "अपने StackSpec में Vaultwarden चालू करें, लोकल admin-token कस्टडी स्थापित करें, प्लान जाँचें और रोलआउट सत्यापित करें।"
+sidebarTitle: "कॉन्फ़िगरेशन"
+icon: sliders
+---
+
+## घटक
+
+यह रेसिपी मौजूदा, सत्यापित [Basement Kit](/hi/stackkits/kits/basement-kit) या [Cloud Kit](/hi/stackkits/kits/cloud-kit) वर्कस्पेस में **Standalone Compose पर Vaultwarden** डिप्लॉय करती है। यह केवल Passwords इंस्टॉल करती है—नियोजित सेवा-सीक्रेट या Bitcoin एक्सटेंशन में से कोई चुनने योग्य नहीं है।
+
+| चरण | StackKits क्या तैयार करता है | आपको क्या दिखना चाहिए |
+| --- | --- | --- |
+| **1 · चयन** | `stack-spec.yaml` में `alternative: vaultwarden` और `secretRefs.admin-token` के साथ `vault` दर्ज करता है | अपारदर्शी `secret://workloads/vault/admin-token` संदर्भ; स्पेक में कोई सादा टोकन नहीं। |
+| **2 · कस्टडी** | लोकल पर ओनर-बद्ध `admin-token` बनाता या दोबारा उपयोग करता है, उसे छापे बिना | कस्टडी पुष्टि; अमान्य या बाहरी कस्टडी पर बंद होकर रुकता है। |
+| **3 · जनरेट और प्लान** | `vaultwarden`, उसका Traefik रूट, Pocket ID क्लाइंट और `vaultwarden-data` वॉल्यूम हल करता है | केवल अपेक्षित बदलाव; असंबंधित वर्कलोड और स्टोरेज पथ अक्षुण्ण रहते हैं। |
+| **4 · लागू करें और सत्यापित करें** | कंटेनर शुरू करता है, हेल्थ जाँच चलाता है और HTTPS रूट सत्यापित करता है | Passwords पता Node Hub में दिखता है और HTTP सत्यापन पास करता है। |
+| **5 · ओनर सेटअप** | `SIGNUPS_ALLOWED=false` रखते हुए ओनर निमंत्रण तैयार करता है | ओनर क्लाइंट में खाता पंजीकरण और मास्टर पासवर्ड बनाना पूरा करता है। |
+
+### Vaultwarden चालू करें और डिप्लॉय करें
+
+1. अपने मौजूदा `stack-spec.yaml` में `workloads` में `vault` चुनें, `alternative: vaultwarden` और `runtimeAdapterRef: standalone-compose` के साथ। `secretRefs.admin-token` को अपारदर्शी संदर्भ `secret://workloads/vault/admin-token` पर सेट करें। अपनी साइट का मौजूदा स्टोरेज और प्लेसमेंट रखें। [StackSpec कॉन्फ़िगर करें](/hi/guides/stackkits/configure-stack-spec) की संरचना अपनाएँ (या `vault` के साथ [उपयोग केस जोड़ें](/hi/stackkits/reference/cli/use-cases#stackkit-use-cases-add))।
+2. जनरेट करने से पहले चयन सत्यापित करें और `admin-token` की कस्टडी स्थापित करें। रिलीज़ किया [`stackkit secrets materialize`](/hi/stackkits/reference/cli/secrets) लोकल ओनर-बद्ध सीक्रेट बनाता या दोबारा उपयोग करता है, उसे छापे बिना। `stackkit validate`, फिर `stackkit secrets materialize`, फिर `stackkit generate` और `stackkit plan --json` इसी क्रम में चलाएँ।
+
+   किसी भी सत्यापन, कस्टडी या तैयारी त्रुटि पर रुकें। `stack-spec.yaml` में कभी सादा टोकन न लिखें और न ही प्लान पास कराने के लिए अमान्य या बाहरी कस्टडी बदलें।
+3. प्लान का `vault` प्लेसमेंट, रूट और स्थायी `/data` वॉल्यूम जाँचें, फिर `stackkit apply` और उसके बाद `stackkit verify --http --json` चलाएँ।
+4. [Node Hub](/hi/guides/stackkits/node-hub) से जनरेट किया Passwords पता खोलें और [Vaultwarden का पहला उपयोग](/hi/stackkits/apps/vaultwarden) पूरा करें (या [CLI सेटअप कमांड](/hi/stackkits/reference/cli/setup) से निमंत्रण और Pocket ID ईमेल सत्यापन तैयार करें)। पुष्टि करें कि पंजीकरण केवल-निमंत्रण बना है (`SIGNUPS_ALLOWED=false`), एक व्यक्ति को आमंत्रित करें, और Web Vault या Bitwarden क्लाइंट में व्यक्तिगत खाता पंजीकरण तथा मास्टर पासवर्ड सेटअप पूरा करें।
+
+लक्ष्य होस्ट पर जनरेट किए Docker Compose या एनवायरनमेंट फ़ाइलें संपादित न करें—बदलाव `stack-spec.yaml` और StackKits लाइफ़साइकल कमांड से करें।
+
+## जाँच
+
+नए होस्ट पर शुरू करने से पहले [पूर्वापेक्षाएँ जाँचें](/hi/stackkits/reference/cli/prepare)। `stackkit verify --http --json` पास होने के बाद एक खाता पंजीकृत करें, फेंकने योग्य परीक्षण लॉगिन (जैसे **Example Shop**) सेव करें, वॉल्ट लॉक और अनलॉक करें, और पुष्टि करें कि यह सिंक होता है। अकेला निमंत्रण काम करता वॉल्ट नहीं है।
+
+**सत्यापन दायरा:** [एप्लिकेशन डिलीवरी संगतता](/hi/stackkits/reference/application-delivery-compatibility) और [OS संगतता](/hi/stackkits/reference/os-compatibility) में Vaultwarden सहित स्टैंडअलोन `vault` को ताज़ी वर्चुअल-मशीन लाइफ़साइकल रनों में `supported` ग्रेड है (install, init, generate, apply, setup-vault, verify, owner-activation, vault-email-verification, vault-restart, backup और restore)। वे स्वचालित रन Bitwarden क्लाइंट पंजीकरण, रिकवरी के बाद क्लाइंट डिक्रिप्शन/सिंक, Passbolt CE, `coolify` एडाप्टर, होम-नेटवर्क VM या अलग [Cloud Kit](/hi/stackkits/kits/cloud-kit) इंस्टॉलेशन सत्यापित **नहीं** करते।
+
+[Vaultwarden संदर्भ](/hi/stackkits/apps/vaultwarden) · [नेटवर्किंग](/hi/guides/stackkits/use-cases/vault/architecture/network) · [Day-two संचालन](/hi/stackkits/reference/day-2-operations)
+
+[तकनीक](/hi/guides/stackkits/use-cases/vault/architecture) · [वॉल्ट](/hi/guides/stackkits/use-cases/vault)

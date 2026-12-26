@@ -1,0 +1,37 @@
+---
+title: "नेटवर्किंग"
+description: "देखें कि Traefik Smart Home और वैकल्पिक ऐड-ऑन को HTTPS पर कैसे रूट करता है, MQTT और notify.kombify निजी क्यों रहते हैं, और बाहरी इंस्टेंस कहाँ जुड़ते हैं।"
+sidebarTitle: "नेटवर्किंग"
+icon: network-wired
+---
+
+## घटक
+
+DNS आपके किट के होस्टनाम को आपके [Basement Kit](/hi/stackkits/kits/basement-kit) पर रिज़ॉल्व करता है। [Traefik](/hi/stackkits/apps/traefik) HTTPS (`TLS 1.2+`) खत्म करता है और ब्राउज़र तथा API ट्रैफ़िक को केवल लूपबैक से बद्ध आंतरिक कंटेनर पोर्ट पर आगे भेजता है। `example.org` को अपने [Node Hub](/hi/guides/stackkits/node-hub) में दिख रहे डोमेन से बदलें (डिफ़ॉल्ट `<base>.kombify.me` नामांकित डिवाइस पर `remote-private` एक्सेस के साथ, आपका अपना डोमेन, या स्पष्ट `--local-only` मोड में `lab.home` जो बिना निजी VPN के केवल LAN पर रहता है)।
+
+![Traefik आपके होम डोमेन पर HTTPS खत्म करता है और Access Gate तथा TinyAuth के पीछे smart-home को आंतरिक पोर्ट 8123 पर Home Assistant तक, वैकल्पिक smart-home-zigbee को पोर्ट 8080 पर Zigbee2MQTT तक, और वैकल्पिक smart-home-esphome को पोर्ट 6052 पर ESPHome तक रूट करता है। Eclipse Mosquitto बिना HTTPS रूट के निजी MQTT पोर्ट 1883 पर रहता है। वैकल्पिक kombify notify पोर्ट 18741 पर होस्ट नोड एजेंट तक निजी कंटेनर गेटवे ब्रिज उपयोग करता है। बाहरी HAOS, मौजूदा और इम्पोर्ट किए इंस्टेंस अपना बद्ध पता रखते हैं।](/images/guides/smart-home/smart-home-network.svg)
+
+| गंतव्य या पथ | आंतरिक पोर्ट और प्रोटोकॉल | एक्सपोज़र और नोट्स |
+| --- | --- | --- |
+| `https://smart-home.example.org` | HTTP `8123` (Home Assistant Container) | मुख्य वेब UI, REST (`/api`), WebSocket (`/api/websocket`), नेटिव MCP (`/api/mcp`) और OIDC कॉलबैक (`/auth/oidc/callback`)। क्लाइंट URL से `:8123` हटाएँ। |
+| `https://smart-home-zigbee.example.org` | HTTP `8080` (वैकल्पिक Zigbee2MQTT) | केवल `smart-home-zigbee` चुने जाने पर बनता है। Access Gate और TinyAuth से सुरक्षित। |
+| `https://smart-home-esphome.example.org` | HTTP `6052` (वैकल्पिक ESPHome) | केवल `smart-home-esphome` चुने जाने पर बनता है। Access Gate और TinyAuth से सुरक्षित। |
+| निजी MQTT लिसनर | TCP `1883` (वैकल्पिक Mosquitto) | डिफ़ॉल्ट रूप से अपने आंतरिक Docker नेटवर्क तक निजी। `home-assistant-link: true` सेट करने पर LAN पर TCP `1883` प्रकाशित किए बिना Home Assistant के निजी नेटवर्क से जुड़ता है। LAN लिसनर उजागर करना अलग स्पष्ट सेटिंग है। **HTTPS रूट MQTT ट्रांसपोर्ट एन्क्रिप्ट नहीं करते।** |
+| ऑप्ट-इन `notify.kombify` ब्रिज | निजी होस्ट गेटवे TCP `18741` | केवल `kombify-notify: true` चालू होने पर बनता है। केवल कंटेनर रूटिंग गेटवे पता बाइंड करता है (कभी वाइल्डकार्ड या सार्वजनिक नहीं), लोकल बियरर टोकन के साथ। |
+| बाहरी HAOS / मौजूदा / इम्पोर्ट किया | इंस्टेंस का अपना बद्ध पता | कोई StackKits रिवर्स-प्रॉक्सी ओरिजिन प्रकाशित नहीं करता और कभी `smart-home.<domain>` दोबारा उपयोग नहीं करता। |
+
+### लोकल खोज और नेटवर्क सीमाएँ
+
+- Home Assistant Container अपने जनरेट किए बेसलाइन कॉन्फ़िगरेशन के ज़रिए Traefik से `X-Forwarded-*` हेडर पर भरोसा करता है और डिलीवरी होस्ट ज्ञात होने पर `external_url` सेट करता है।
+- स्वचालित लोकल डिवाइस खोज (mDNS/LAN खोज) और भौतिक USB रेडियो को [Basement Kit](/hi/stackkits/kits/basement-kit) के लोकल होस्ट नेटवर्क की ज़रूरत है; [Cloud Kit](/hi/stackkits/kits/cloud-kit) आपके होम LAN के डिवाइस तक नहीं पहुँच सकता।
+- अलग Compose प्रोजेक्ट स्वीकृत नेटवर्क लिंक के बिना `mosquitto` होस्टनाम नहीं मान सकता।
+
+## जाँच
+
+1. होम Wi-Fi पर ब्राउज़र में अपना Smart Home HTTPS पता खोलें। किसी भी प्रमाणपत्र चेतावनी पर तुरंत रुकें और [डिवाइस DNS और लोकल भरोसा](/hi/guides/stackkits/daily-use#use-it-from-a-phone-or-another-computer) सत्यापित करें।
+2. स्वीकृत [स्थिति संदर्भ](/hi/stackkits/reference/cli/status) से इंस्टॉल रूट और HTTP स्वास्थ्य पुष्टि करें और सक्रिय रूट की तुलना अपने ब्राउज़र या फ़ोन ऐप में सेव पते से करें।
+3. पुष्टि करें कि `smart-home.<domain>` खोलने से कच्चा पोर्ट `8123` या निजी MQTT पोर्ट `1883` सार्वजनिक रूप से उजागर नहीं होता।
+
+[क्लाइंट और पते](/hi/guides/stackkits/use-cases/smart-home/architecture/interfaces) · [एक्सेस सीमाएँ](/hi/guides/stackkits/use-cases/smart-home/architecture/access)
+
+[तकनीक](/hi/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/hi/guides/stackkits/use-cases/smart-home)

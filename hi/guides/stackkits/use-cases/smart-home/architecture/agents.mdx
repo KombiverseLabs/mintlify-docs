@@ -1,0 +1,52 @@
+---
+title: "एजेंट"
+description: "StackKits लाइफ़साइकल MCP को Home Assistant के नेटिव /api/mcp सर्वर, स्पष्ट एंटिटी एक्सपोज़र, मंज़ूरी-बद्ध क्रियाओं और ऑप्ट-इन सूचनाओं से अलग रखें।"
+sidebarTitle: "एजेंट"
+icon: plug
+---
+
+import { UseCaseGuide } from "/snippets/use-case-guide.jsx";
+
+## घटक
+
+Smart Home **किट संचालन** को **Home Assistant एंटिटी एक्सेस** से सख़्ती से अलग रखता है। StackKits कभी दूसरा Home Assistant MCP सर्वर नहीं बनाता; Home Assistant खुद अपनी नेटिव MCP सतह का मालिक है।
+
+| अनुरोध या क्षमता | सतह और एंडपॉइंट | प्राधिकरण और सीमा |
+| --- | --- | --- |
+| जाँचें कि Smart Home चल रहा है या किट स्थिति देखें | **StackKits MCP** (`/mcp`, टोकन-प्रमाणीकृत) | किट लाइफ़साइकल, स्थिति और सेटअप प्रमाण पढ़ता है। Home Assistant एंटिटी नहीं पढ़ता न डिवाइस नियंत्रित करता है। |
+| वॉइस डिवाइस पर Companion से बात करें, स्टेट पढ़ें और रोज़मर्रा डिवाइस बदलें | **[kombify for Home Assistant](/hi/apps/companion/home-assistant)** (Home Assistant के अंदर चलता है, आउटबाउंड कनेक्शन) | आप एक बार कोड पुष्टि करते हैं; कोई Home Assistant टोकन घर से बाहर नहीं जाता। ताले, अलार्म, सायरन, गैरेज और गेट केवल-स्थिति रहते हैं। |
+| एक्सपोज़ एंटिटी, क्षेत्र पढ़ें या दूसरे एजेंट के साथ ऑटोमेशन योजना का ड्राफ़्ट बनाएँ | **Home Assistant नेटिव MCP** (`/api/mcp`, Streamable HTTP) | केवल पढ़ें। ओनर को आधिकारिक [Home Assistant MCP Server इंटीग्रेशन](https://www.home-assistant.io/integrations/mcp_server/) चालू करना और तय करना होगा कि कौन-सी एंटिटी एक्सपोज़ हों। |
+| स्वास्थ्य, स्टेट स्नैपशॉट या लाइव घटनाएँ पढ़ें | **Home Assistant REST** (`/api`) और **WebSocket** (`/api/websocket`) | Home Assistant प्रमाणीकरण से केवल-पढ़ने वाली स्थिति और लाइव स्टेट। |
+| एक्सपोज़ एंटिटी पर ऑडिट की गई सेवा कॉल चलाएँ | **Home Assistant नेटिव MCP** (`/api/mcp`) या सीमित प्रोडक्ट API | **गेटेड राइट—स्पष्ट मंज़ूरी चाहिए** उस खास लक्ष्य और क्रिया के लिए। अकेली लोडेड MCP इंटीग्रेशन राइट प्राधिकरण, ऑटोमेशन संपादन, Supervisor एक्सेस या बैकअप क्षमता नहीं देती। |
+| Companion Feed को छोटी ऑटोमेशन सूचना भेजें | ऑप्ट-इन **`notify.kombify`** (निजी होस्ट ब्रिज `:18741`) | डिफ़ॉल्ट रूप से बंद (`kombify-notify: true`)। केवल **लेखक का छोटा टेक्स्ट** ले जाता है (अधिकतम 280 अक्षर, प्रति नोड 30 सूचनाएँ/घंटा)—कभी एंटिटी स्टेट, ताले, कैमरे, उपस्थिति या सेंसर इतिहास नहीं जोड़ता। |
+
+### टोकन कस्टडी और सीमाएँ
+
+- नेटिव Container रोलआउट के लिए StackKits क्लाइंट कनेक्शन टेम्पलेट (`.stackkit/agent/home-assistant.mcp.json`) लिखता है जो `https://smart-home.<domain>/api/mcp` की ओर इशारा करता है। बाहरी या HAOS इंस्टेंस इसके बजाय अपना बद्ध पता उपयोग करते हैं।
+- `/api/mcp` पर प्रमाणीकरण Home Assistant OAuth/IndieAuth या ओनर-बनाए लंबे समय तक चलने वाले टोकन का उपयोग करता है। जब Home Assistant [kombify for Home Assistant](/hi/apps/companion/home-assistant) से जुड़ा हो तो Companion को इनमें से किसी की ज़रूरत नहीं। **StackKits कभी `HOMEASSISTANT_TOKEN` को `.stackkit/` फ़ाइलों में नहीं लिखता**, और सेटअप क्रेडेंशियल केवल निजी लोकल कस्टडी में रहते हैं।
+- एजेंट प्रमाणीकरण, एंटिटी एक्सपोज़र और अनुमत क्रियाएँ **तीन अलग अनुमतियाँ** हैं। हर Home Assistant सेवा या पेयरिंग चरण को MCP पर उपलब्ध मानने की जगह गायब क्षमताएँ स्पष्ट रूप से बताएँ।
+- डिवाइस ऑटोमेशन का स्वामी Smart Home ही रहता है; सामान्य ऑटोमेशन वर्कफ़्लो को उसके शेड्यूल की नकल नहीं करनी चाहिए।
+
+## जाँच
+
+किसी Home Assistant एंटिटी एक्सेस दिए बिना पहले केवल-पढ़ने वाली किट दृश्यता जाँचें:
+
+<div id="sh-agents-check" className="uc not-prose">
+<UseCaseGuide id="sh-agents-check" />
+
+<div className="uc-prompt">
+<img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="Kubi" width="40" height="40" />
+
+<div>
+<div className="uc-prompt-head"><strong>Companion से पूछें</strong><button type="button" data-uc-copy="" data-done="कॉपी हो गया" data-manual="उद्धरण चुनें और कॉपी करें"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 8h11v13H9z M15 5V3H4v13h2" /></svg>प्रॉम्प्ट कॉपी करें</button><small role="status"></small></div>
+<div><p className="uc-quote">हमारे Smart Home वर्कलोड की स्थिति दिखाएँ और बताएँ कि कोई वैकल्पिक MQTT, Zigbee या ESPHome ऐड-ऑन चालू हैं या नहीं। कोई बदलाव न करें और किसी डिवाइस को न छुएँ।</p></div>
+<div><small>इसे Companion में खुद पेस्ट करें। यहाँ से कुछ भी नहीं भेजा जाता।</small></div>
+</div>
+</div>
+</div>
+
+जवाब की तुलना अपने [Node Hub](/hi/guides/stackkits/node-hub) और [किट स्थिति](/hi/stackkits/reference/cli/status) से करें। यह जाँच कोई Home Assistant एंटिटी एक्सेस नहीं देती और कोई डिवाइस कमांड नहीं भेजती।
+
+[MCP कनेक्ट करें](/hi/stackkits/reference/mcp-connector) · [Home Assistant MCP इंटीग्रेशन](https://www.home-assistant.io/integrations/mcp_server/) · [और Smart Home प्रॉम्प्ट](/hi/guides/stackkits/use-cases/smart-home/companion)
+
+[तकनीक](/hi/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/hi/guides/stackkits/use-cases/smart-home)

@@ -1,0 +1,62 @@
+---
+title: "स्टोरेज"
+description: "देखें कि डिफ़ॉल्ट content बैकअप में कौन-से Cloudreve और Paperless-ngx वॉल्यूम शामिल हैं, कौन-से बाहर रहते हैं और रिकवरी कैसे सत्यापित करें।"
+sidebarTitle: "स्टोरेज"
+icon: database
+---
+
+## घटक
+
+Photos के विपरीत—जहाँ मूल तस्वीरों को `media` कवरेज चाहिए—StackKits **Cloudreve** के फ़ाइल स्टोर (`user-content`) और **Paperless-ngx** के आर्काइव (`documents`, `config`, `database`) को डिफ़ॉल्ट **`content`** बैकअप कवरेज में रखता है। आपको फिर भी होस्ट के बाहर कॉन्फ़िगर Kopia रिपॉज़िटरी और सत्यापित स्नैपशॉट चाहिए।
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo" src="/images/guides/files/marks/cloudreve.png" alt="" width="40" height="40" /><div><strong>cloudreve-data</strong><small>फ़ाइलें, कॉन्फ़िग और SQLite DB</small></div><span>user-content</span></div>
+<div><img noZoom className="uc-logo uc-kombify" src="/images/guides/files/marks/paperless-ngx.png" alt="" width="40" height="40" /><div><strong>Paperless आर्काइव + DB</strong><small>media, consume, data और Postgres</small></div><span>documents · database</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Kopia स्नैपशॉट (डिफ़ॉल्ट content)</strong><small>पुष्टि करें कि सभी ज़रूरी वॉल्यूम दिखते हैं और ऑफ़-होस्ट गंतव्य रखें</small></div></div>
+</div>
+</div>
+
+### वॉल्यूम कवरेज और बहिष्करण
+
+| ऐप्लिकेशन | वॉल्यूम (माउंट पथ) | बैकअप वर्ग | डिफ़ॉल्ट `content` कवरेज | नोट्स |
+| --- | --- | --- | --- | --- |
+| **Cloudreve** | `cloudreve-data` (`/cloudreve/data`) | `user-content` | शामिल | अपलोड फ़ाइलें, कॉन्फ़िग और एम्बेडेड SQLite DB रखता है। स्नैपशॉट के दौरान quiesce-stop हुक उपयोग करता है ताकि SQLite और फ़ाइल बाइट्स सुसंगत रहें। |
+| **Paperless-ngx** | `paperless-postgres-database` (`/var/lib/postgresql`) | `database` | शामिल | उपयोगकर्ता, टैग, प्रेषक, अनुमतियाँ और दस्तावेज़ मेटाडेटा। |
+| **Paperless-ngx** | `paperless-data` (`/usr/src/paperless/data`) | `config` | शामिल | सर्च इंडेक्स, वर्गीकरण डेटा और रनटाइम स्टेट। |
+| **Paperless-ngx** | `paperless-media` (`/usr/src/paperless/media`) | `documents` | शामिल | मूल फ़ाइलें, बनाई गई आर्काइव PDF और थंबनेल। |
+| **Paperless-ngx** | `paperless-consume` (`/usr/src/paperless/consume`) | `documents` | शामिल | उपभोग की प्रतीक्षा वाले दस्तावेज़ों का इनटेक फ़ोल्डर। |
+| **Paperless-ngx** | `paperless-export` (`/usr/src/paperless/export`) | — (`backup: false`) | **बाहर** | हाथ से एक्सपोर्ट की जगह; अपना एकमात्र बैकअप यहाँ कभी न रखें। |
+| **Paperless-ngx** | `paperless-valkey-cache` (`/data`) | — (`backup: false`) | **बाहर** | अस्थायी ब्रोकर/कैश; स्टार्टअप पर दोबारा बनता है। |
+| **Nextcloud** (विकल्प) | `nextcloud-html`, `nextcloud-postgres-database` | `user-content`, `database` | शामिल | `nextcloud-valkey-cache` बाहर है। |
+| **OpenCloud** (विकल्प) | `opencloud-config`, `opencloud-data` | `config`, `user-content` | शामिल | दोनों स्थायी वॉल्यूम कवर; कोई SQL कंटेनर नहीं। |
+| **Euro-Office** (ऐड-ऑन) | `euro-office-data` | `documents` | शामिल | एडिटर लॉग बाहर हैं। |
+
+Cloudreve और Paperless-ngx कभी वॉल्यूम साझा नहीं करते। वर्कलोड हटाने पर उसके स्थायी डेटा वॉल्यूम डिफ़ॉल्ट रूप से रहते हैं; वॉल्यूम मिटाना अलग स्पष्ट चयन है।
+
+## जाँच
+
+`stackkit backup status --json`
+
+अगर Kopia रिपॉज़िटरी अभी कॉन्फ़िगर नहीं है, तो [बैकअप और रीस्टोर](/hi/guides/stackkits/back-up-and-restore) से शुरू करें।
+
+- पुष्टि करें कि `data.ready` `true` है और शेड्यूल पर भरोसा करने से पहले कोई भी `data.warning` सुलझाएँ।
+- `data.coverage` जाँचें: Cloudreve के लिए पुष्टि करें कि `cloudreve-data` दिखता है; Paperless-ngx के लिए पुष्टि करें कि `paperless-postgres-database`, `paperless-data`, `paperless-media` और `paperless-consume` सभी दिखते हैं और कोई भी बहिष्करण में सूचीबद्ध नहीं है।
+- जाँचें कि बैकअप रिपॉज़िटरी प्राथमिक डेटा वाले होस्ट के बाहर रहती है। बैकअप नीति बदलने से केवल भविष्य के स्नैपशॉट प्रभावित होते हैं—अगला पूरा स्नैपशॉट सत्यापित करें।
+
+<span id="recovery"></span>
+
+## रिकवरी
+
+[रीस्टोर अभ्यास](/hi/guides/stackkits/back-up-and-restore) फेंकने योग्य डेटा वाले **अलग टेस्ट किट** पर करें—कभी लाइव पारिवारिक सर्वर पर नहीं।
+
+1. टेस्ट किट पर Cloudreve में **Restore-Test** नाम के फ़ोल्डर में एक सुरक्षित फ़ाइल अपलोड करें (या Paperless-ngx में **Restore-Test** टैग वाली एक परीक्षण PDF संग्रहीत करें)। मूल फ़ाइल की स्वतंत्र प्रति कहीं और रखें।
+2. नया स्नैपशॉट लें, फिर ऐप में फ़ोल्डर (या टैग) का नाम बदलें और पुष्टि करें कि नया नाम दिखता है।
+3. पहले रीस्टोर को स्टेज करें ताकि निष्कर्षण सत्यापित हो—स्टेज करते समय नाम बदला फ़ोल्डर अब भी लाइव दिखना चाहिए।
+4. स्टेज किया रीस्टोर केवल टेस्ट किट पर सक्रिय करें (सक्रियण उस किट के हर कवर वॉल्यूम को बदलता है, अन्य ऐप सहित)। सक्रियण के बाद फिर साइन इन करें, पुष्टि करें कि **Restore-Test** वापस है, फ़ाइल डाउनलोड करें और उसकी तुलना अपनी स्वतंत्र प्रति से बाइट-दर-बाइट करें।
+
+[प्रकाशित संगतता परिणामों](/hi/stackkits/reference/application-delivery-compatibility) में स्टैंडअलोन Files (Cloudreve) लाइफ़साइकल रन ने ताज़ी VM में बैकअप और रीस्टोर पास किए; Paperless-ngx, Nextcloud और OpenCloud की अभी कोई स्वचालित रीस्टोर रसीद नहीं है। अभ्यास केवल उसी किट, वर्शन और स्नैपशॉट के लिए रिकवरी साबित करता है जिसे जाँचा गया।
+
+[Cloudreve बैकअप जाँच](/hi/guides/stackkits/use-cases/documents-and-files/cloudreve#cloudreve-backup) · [Paperless-ngx बैकअप जाँच](/hi/guides/stackkits/use-cases/documents-and-files/paperless#paperless-backup) · [बैकअप और रीस्टोर](/hi/guides/stackkits/back-up-and-restore)
+
+[तकनीक](/hi/guides/stackkits/use-cases/documents-and-files/architecture) · [Files](/hi/guides/stackkits/use-cases/documents-and-files)

@@ -1,0 +1,47 @@
+---
+title: "तकनीक"
+description: "Git क्लाइंट और वेब ब्राउज़र आपके सर्वर पर Gitea, Forgejo और प्रायोगिक Workbench host तक कैसे पहुँचते हैं।"
+sidebarTitle: "तकनीक"
+icon: layer-group
+---
+
+## डिप्लॉयमेंट
+
+आपके डिवाइस पर क्या चलता है, किट L2 पर क्या देता है, और **Standalone Compose** पर कौन-से L3 वर्कलोड इंस्टॉल या वैकल्पिक हैं:
+
+- **सर्वर के बाहर (आपके डिवाइस):** नेटिव Git क्लाइंट, IDE और वेब ब्राउज़र HTTPS (`TLS 1.2+`) पर जुड़ते हैं और होस्ट के लोकल CA प्रमाणपत्र पर भरोसा करते हैं।
+- **L2 · किट एज और बैकअप:** **Traefik** TLS खत्म करता है और **Access Gate** रूट नीति के साथ होस्टनाम (`dev.<domain>`, वैकल्पिक `dev-workbench.<domain>`) से रूट करता है। **Kopia** कवर किए स्थायी वॉल्यूम के लिए quiesce-stop स्नैपशॉट चलाता है।
+- **L3 · मुख्य `dev` वर्कलोड:** **Gitea** (डिफ़ॉल्ट) या **Forgejo** (विकल्प) आंतरिक पोर्ट `3000` पर एकल रूटलेस कंटेनर के रूप में SQLite, डिफ़ॉल्ट-निजी रिपॉज़िटरी, केवल-HTTPS Git (कोई SSH नहीं) और बिना CI रनर के चलता है।
+- **L3 · वैकल्पिक `dev-workbench` ऐड-ऑन:** **Workbench host** (`:3773`) प्रायोगिक, केवल-Linux `amd64` स्टैंडर्ड ऐड-ऑन है जो `local` या `remote-private` एक्सपोज़र तक सीमित है और हाथ से Connect नामांकन माँगता है।
+- **L1 · होस्ट बुनियाद:** Docker होस्ट CPU, RAM, लोकल डिस्क और स्थायी वॉल्यूम (`gitea/data` + `gitea/config` Gitea के लिए, `forgejo/data` Forgejo के लिए, वैकल्पिक `workbench-host/state`) देता है।
+
+| अगर आप चाहते हैं… | क्या बदलता है |
+| --- | --- |
+| [ऐप और ऐड-ऑन की तुलना करें](/hi/guides/stackkits/use-cases/development/architecture/applications) | Forgejo `dev.<domain>` पर Gitea की जगह लेता है। Workbench host (`dev-workbench`) अलग से चुना जाता है। |
+| [होस्ट का आकार और कंप्यूट टियर तय करें](/hi/guides/stackkits/use-cases/development/architecture/runtime) | Gitea और Forgejo को Standard या High चाहिए; Workbench host को Linux `amd64` और केवल Standard चाहिए। |
+| [रोलआउट चुनें और समीक्षा करें](/hi/guides/stackkits/use-cases/development/architecture/configuration) | हर वर्कलोड के लिए एक रूट रखें और पासवर्ड `stack-spec.yaml` से बाहर रखें। |
+| [DNS, TLS और पोर्ट जाँचें](/hi/guides/stackkits/use-cases/development/architecture/network) | Git केवल HTTPS पर चलता है (कोई SSH नहीं); क्लाइंट को होस्टनाम रिज़ॉल्व करना और आंतरिक CA पर भरोसा करना होगा। |
+| [बैकअप और रीस्टोर सत्यापित करें](/hi/guides/stackkits/use-cases/development/architecture/storage) | Gitea को साथ कैप्चर किए दो वॉल्यूम चाहिए, Forgejo को एक। |
+
+## घटक
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/hi/guides/stackkits/use-cases/development/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/development/marks/gitea.png" alt="" width="40" height="40" /><span><strong>ऐप्लिकेशन</strong><small>Gitea, Forgejo और Workbench host</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/development/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>रनटाइम</strong><small>कंटेनर, प्रोब, टियर और आकार</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/development/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>कॉन्फ़िगरेशन</strong><small>StackSpec, चयन और सेटअप</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/development/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>नेटवर्किंग</strong><small>HTTPS Git, CA भरोसा और पोर्ट</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/development/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>एक्सेस</strong><small>निजी रिपॉज़िटरी और टोकन</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/development/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>एजेंट</strong><small>MCP स्थिति, Companion और Workbench सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/development/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8 M12 18v3" /></svg><span><strong>क्लाइंट</strong><small>Git टूल, ब्राउज़र और पते</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/development/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z" /></svg><span><strong>डैशबोर्ड</strong><small>Node Hub, ऐप लिंक और दृश्यता</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/development/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>स्टोरेज</strong><small>वॉल्यूम और रिकवरी</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/development/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>रखरखाव</strong><small>अपग्रेड, लक्षण और सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## जाँच
+
+`garden-sensors` जैसी एक फेंकने योग्य निजी रिपॉज़िटरी HTTPS पर क्लोन करें, एक कमिट पुश करें और दूसरे कंप्यूटर पर पुल करें। इससे चल रहा डिप्लॉयमेंट जाँचा जाता है। [बैकअप रिकवरी अलग से जाँचें](/hi/guides/stackkits/use-cases/development/architecture/storage#recovery)।
+
+[Dev](/hi/guides/stackkits/use-cases/development)

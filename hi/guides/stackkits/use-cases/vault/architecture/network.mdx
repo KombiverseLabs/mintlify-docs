@@ -1,0 +1,35 @@
+---
+title: "नेटवर्किंग"
+description: "Vault HTTPS पता, Traefik TLS टर्मिनेशन, आंतरिक पोर्ट और remote-private एक्सेस नियम समझें।"
+sidebarTitle: "नेटवर्किंग"
+icon: network-wired
+---
+
+## घटक
+
+आपका किट आपके Vault होस्टनाम (जैसे डिफ़ॉल्ट `vault.<base>.kombify.me` या `vault.example.org`, या वैकल्पिक `local-only` मोड में `vault.lab.home`) को **Traefik** पर रिज़ॉल्व करता है, जो L2 पर HTTPS (`TLS 1.2+`) खत्म करता है और किट के Docker रूटिंग नेटवर्क पर आंतरिक रूप से सादा HTTP आगे भेजता है। `example.org` को हमेशा अपने [Node Hub](/hi/guides/stackkits/node-hub) में दिख रहे सटीक पते से बदलें।
+
+| सेवा | बाहरी HTTPS रूट | आंतरिक पोर्ट | आंतरिक Docker नेटवर्क | होस्ट पोर्ट एक्सपोज़र |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `https://vault.<domain>` | `80` (HTTP) | `stackkit-routing`, `vaultwarden-internal` | केवल लूपबैक `127.0.0.1` (LAN या WAN पर सीधे उजागर नहीं) |
+| **Passbolt CE** | `https://vault.<domain>` | `8080` (HTTP) | `stackkit-routing`, `passbolt-internal` | केवल लूपबैक `127.0.0.1` |
+| **Passbolt MariaDB** | कोई नहीं (केवल आंतरिक) | `3306` (SQL) | `passbolt-internal` | कोई नहीं |
+
+आंतरिक कंटेनर पोर्ट (`80` या `8080`) हर ब्राउज़र बुकमार्क और Bitwarden **Server URL** से बाहर रखें—क्लाइंट हमेशा Traefik के ज़रिए `https://vault.<domain>` से बात करते हैं।
+
+### डिफ़ॉल्ट remote-private एक्सेस और वैकल्पिक मोड
+
+- **सभी किट (Basement Kit, Cloud Kit, Modern Homelab):** TLS प्रमाणपत्र, Access Gate, Pocket ID पहचान, पासकी और नामांकित डिवाइस (`*.kombify.me` या आपके अपने डोमेन के ज़रिए, बिना VPN ऐप के) से सुरक्षित `remote-private` एक्सेस मानक डिफ़ॉल्ट है। मौजूदा रिलीज़-विशिष्ट सत्यापन स्थिति के लिए [OS संगतता](/hi/stackkits/reference/os-compatibility) देखें।
+- **वैकल्पिक `local-only` मोड:** स्पष्ट रूप से चुनने पर `vault.lab.home` जैसा लोकल पता बिना टनल, `*.kombify.me` पंजीकरण या इंटरनेट एक्सेस के सख़्ती से आपके होम नेटवर्क पर रहता है, और उसे डिवाइस DNS तथा होम CA भरोसा चाहिए ([रोज़मर्रा का उपयोग](/hi/guides/stackkits/daily-use) देखें)।
+- **बिना प्रमाणीकरण वाला `public` एक्सपोज़र:** कभी डिफ़ॉल्ट नहीं; प्रति-सेवा स्पष्ट ऑप्ट-इन माँगता है।
+- **App-OIDC राउटर नियम (Vaultwarden):** Access Gate फ़ॉरवर्ड प्रमाणीकरण से सुरक्षित रूट पर Traefik `Stackkit-App-OIDC` हेडर वाले अनुरोधों के लिए उच्च-प्राथमिकता राउटर तय करता है। यह Vaultwarden तक आगे भेजने से पहले वह हेडर हटाता है (Vaultwarden का अपना `Authorization: Bearer` टोकन बनाए रखता है) और app-OIDC सत्रों पर `/admin` हमेशा अस्वीकार करता है।
+
+## जाँच
+
+1. नामांकित डिवाइस से (घर या बाहर अपने डिफ़ॉल्ट `remote-private` पते पर, या वैकल्पिक `local-only` मोड में अपने होम नेटवर्क पर), ब्राउज़र में `https://vault.<domain>` खोलें। ब्राउज़र प्रमाणपत्र चेतावनी दिखाए तो तुरंत रुकें—उसे क्लिक करके कभी पार न करें। `local-only` उपयोग कर रहे हों तो [डिवाइस DNS और भरोसा](/hi/guides/stackkits/daily-use) जाँचें।
+2. किट वर्कस्पेस में `stackkit status --http --json` चलाएँ और सक्रिय Vault रूट की तुलना अपने क्लाइंट में डाले पते से करें।
+3. सत्यापित करें कि आप साइन-इन स्क्रीन तक पहुँच सकते हैं और एक सिंक जाँच पूरी कर सकते हैं। अकेली पहुँच योग्य लॉगिन स्क्रीन यह पुष्टि नहीं करती कि नेटिव Bitwarden ऐप फ़ॉरवर्ड प्रमाणीकरण बायपास कर सकता है—[क्लाइंट](/hi/guides/stackkits/use-cases/vault/architecture/interfaces) देखें।
+
+[क्लाइंट](/hi/guides/stackkits/use-cases/vault/architecture/interfaces) · [एक्सेस](/hi/guides/stackkits/use-cases/vault/architecture/access)
+
+[तकनीक](/hi/guides/stackkits/use-cases/vault/architecture) · [Vault](/hi/guides/stackkits/use-cases/vault)

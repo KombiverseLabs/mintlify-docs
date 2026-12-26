@@ -1,0 +1,41 @@
+---
+title: "तकनीक"
+description: "वैकल्पिक AdGuard Home आपके Basement Kit के लोकल DNS रिज़ॉल्वर के बगल में कैसे बैठता है, Traefik और पोर्ट 53535 से लेकर config और work वॉल्यूम तक।"
+sidebarTitle: "तकनीक"
+icon: layer-group
+keywords: ["Network", "Technology", "AdGuard Home", "Traefik", "port 53535", "Standalone Compose", "Kopia"]
+---
+
+![केवल चुना गया डिवाइस DNS अनुरोध AdGuard Home को भेजता है। बाकी डिवाइस मूल DNS सेवा उपयोग करते रहते हैं।](/images/guides/network/network-deployment.svg)
+
+## डिप्लॉयमेंट
+
+आपके किट की नेटवर्किंग बेसलाइन और वैकल्पिक Network उपयोग केस तीन परतों में साफ़-साफ़ अलग रहते हैं:
+
+- **बाहरी डिवाइस (होस्ट के बाहर):** न चुने गए परिवार डिवाइस आपके राउटर का DHCP और किट का स्टैंडर्ड लोकल DNS पोर्ट `53` पर उपयोग करते रहते हैं। केवल एक निजी परीक्षण क्लाइंट जिसे आप स्पष्ट रूप से कॉन्फ़िगर करें—और `selectedClients` में सूचीबद्ध करें—`lan-listener=true` होने पर वैकल्पिक LAN पोर्ट `53535` (UDP/TCP) पर DNS क्वेरी भेजता है। ओनर एडमिन UI ब्राउज़र में HTTPS (`network.<domain>`) पर खोलता है।
+- **L2 किट बेसलाइन:** **Traefik** और **forward-auth** HTTPS खत्म करते हैं और ओनर एडमिन ट्रैफ़िक को आंतरिक HTTP पोर्ट `8080` पर आगे भेजते हैं। **किट लोकल DNS रिज़ॉल्वर** पोर्ट `53` पर `*.lab.home` का मालिक बना रहता है और AdGuard Home के लिए एकमात्र अपस्ट्रीम DNS सर्वर (`localResolver`) के रूप में काम करता है। **Kopia** लोकल बैकअप चलने पर केवल `config` वॉल्यूम का स्नैपशॉट लेता है।
+- **L3 · AdGuard Home:** होम नोड पर एक कंटेनर हर शुरुआत में StackSpec से नीति लोड करता है। यह केवल चुने क्लाइंट के लिए DNS फ़िल्टर करता है। वैकल्पिक LAN एंडपॉइंट पोर्ट 53535 उपयोग करता है।
+- **L1 होस्ट बुनियाद:** नीति की न्यूनतम सीमा (`2` CPU कोर, `4 GB` RAM, `20 GB` डिस्क) पूरा करने वाला Linux Docker होस्ट कंटेनर (`128m` मेमोरी आरक्षण, `256m` सीमा) चलाता है और `config` (बैकअप सहित) को `work` (बाहर) से अलग रखता है।
+
+## घटक
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/hi/guides/stackkits/use-cases/network/architecture/applications"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l8 3v6q0 7-8 11Q4 18 4 11V5z M8.7 11.6l2.4 2.4 4.7-5" /></svg><span><strong>ऐप्लिकेशन</strong><small>AdGuard Home, किट बेसलाइन और नियोजित कनेक्टिविटी</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/network/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>रनटाइम</strong><small>एकल कंटेनर, हेल्थ जाँच और कंप्यूट टियर</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/network/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>कॉन्फ़िगरेशन</strong><small>StackSpec dns-policy, सीमाएँ और स्टार्टअप रेंडरिंग</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/network/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>नेटवर्किंग</strong><small>HTTPS रूट, ऑप्ट-इन पोर्ट 53535 और NAT सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/network/architecture/access"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3" /></svg><span><strong>एक्सेस</strong><small>Forward-auth, एकल ओनर लॉगिन और शून्य क्वेरी लॉग</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/network/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>एजेंट</strong><small>लाइफ़साइकल MCP, dns-policy स्किल और मंज़ूरी सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/network/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>क्लाइंट</strong><small>एडमिन ब्राउज़र और पोर्ट-53535 DNS क्लाइंट की सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/network/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>डैशबोर्ड</strong><small>Node Hub दृश्यता, CLI प्रमाण और नियोजित स्थिति</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/network/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>स्टोरेज</strong><small>config और work वॉल्यूम तथा घोषणात्मक रीस्टोर व्यवहार</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/network/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>रखरखाव</strong><small>पिन किए अपडेट, ड्रिफ़्ट पहचान और सुरक्षित हटाव</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## जाँच
+
+[नीति जाँचें](/hi/guides/stackkits/use-cases/network/adguard-home#ag-policy)। फिर परीक्षण डिवाइस और अपरिवर्तित डिवाइस पर एक अनुमत साइट, एक फ़िल्टर की गई साइट और एक लोकल किट पता मिलाएँ।
+
+[नेटवर्क अवलोकन](/hi/guides/stackkits/use-cases/network) · [AdGuard Home गाइड](/hi/guides/stackkits/use-cases/network/adguard-home)

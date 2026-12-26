@@ -1,0 +1,30 @@
+---
+title: "रनटाइम"
+description: "अपने होस्ट का आकार तय करें, Roundcube और Stalwart के कंटेनर फ़ुटप्रिंट की तुलना करें, और Stalwart की अनन्य Cloud नोड आवश्यकता समझें।"
+sidebarTitle: "रनटाइम"
+icon: server
+---
+
+## घटक
+
+दोनों निष्पादन योग्य Mail वर्कलोड Standalone Compose के ज़रिए एकल-कंटेनर सेवाओं के रूप में चलते हैं (`beta`, लागू होने के लिए तैयार, लाइफ़साइकल अभी सत्यापित नहीं) और तीनों कंप्यूट टियर (`low`, `standard` और `high`) में शामिल हैं। दोनों में से कोई वर्कलोड टियर बदलने पर अपना कंटेनर आरक्षण नहीं बदलता; `high` टियर अपने आप मेल सर्वर नहीं जोड़ता।
+
+| वर्कलोड और मॉड्यूल | कंटेनर रनटाइम और स्टोर | मेमोरी आरक्षण / सीमा | होस्ट सीमा (`low` / `standard` और `high`) | नोड प्लेसमेंट नियम |
+| --- | --- | --- | --- | --- |
+| `mail` · `stackkits-roundcube-runtime` | Roundcube Apache + लोकल SQLite डेटाबेस | `128 MiB` / `256 MiB` | 2 कोर, 2 GB RAM, 10 GB डिस्क (`low`); 2 कोर, 4 GB RAM, 20 GB डिस्क (`standard`, `high`) | साझा Basement या Cloud नोड |
+| `mail-server` · `stackkits-stalwart-runtime` | एकल Rust Stalwart बाइनरी + एम्बेडेड RocksDB | `512 MiB` / `1 GiB` | 2 कोर, 2 GB RAM, 10 GB डिस्क (`low`); 2 कोर, 4 GB RAM, 20 GB डिस्क (`standard`, `high`) | **अनन्य Cloud नोड**; कोई अन्य ऐप वर्कलोड नहीं; होम नोड अस्वीकृत |
+
+### स्टार्टअप, हेल्थ जाँच और हार्डनिंग
+
+- **Roundcube (`mail-internal` पर `roundcube`):** नियंत्रित एंट्रीपॉइंट स्क्रिप्ट से शुरू होता है, कस्टडी-निकली सत्र एन्क्रिप्शन कुंजी पर्यावरण के ज़रिए माउंट करता है, आंतरिक HTTP पोर्ट `80` और HTTP `/` हेल्थ जाँच देता है, `noNewPrivileges` और `capDrop: ALL` के साथ चलता है, और ब्राउज़र अनुरोधों के बीच आइडल रहता है।
+- **Stalwart (`mail-server-internal` पर `stalwart`):** `/etc/stalwart/config.json` पर अपना पतला RocksDB पॉइंटर लिखता है, कस्टडी-रखा फ़ॉलबैक एडमिनिस्ट्रेटर सीक्रेट (`admin-password`) लोड करता है, पहली शुरुआत में अपने लोकल JMAP प्रबंधन API से stdout ट्रेसिंग और TCP `587` submission लिसनर सीड करता है, और आंतरिक पोर्ट `8080` पर `/healthz/ready` पर HTTP तैयारी देता है। यह `noNewPrivileges` और `capDrop: ALL` के साथ चलता है और RocksDB कैश तथा बिल्ट-इन स्पैम फ़िल्टरिंग के लिए `512 MiB` आरक्षित करता है।
+- **Stalwart के लिए अनन्य नोड अनुबंध:** मल्टी-नोड Cloud Kit में समर्पित वर्कर नोड—या एकल-नोड Cloud Kit जिसका एकमात्र ऐप्लिकेशन वर्कलोड `mail-server` है—अनन्य-नोड नियम पूरा करता है। कोर प्लेटफ़ॉर्म सेवाएँ (एज राउटर, मॉनिटरिंग, बैकअप) नोड पर रहती हैं, जबकि बाकी सभी ऐप्लिकेशन वर्कलोड अलग नोड पर रखने चाहिए।
+- **mailcow को क्यों बहुत अधिक मेमोरी चाहिए:** भले केवल दर्ज हो (निष्पादन योग्य नहीं), mailcow की मल्टी-कंटेनर आर्किटेक्चर (Nginx, Postfix, Dovecot, Rspamd, SOGo, PHP-FPM, MariaDB और Redis) 6 GB RAM होस्ट सीमा से शुरू होती है, जबकि Stalwart का आरक्षण `512 MiB` है।
+
+## जाँच
+
+ओनर मेलबॉक्स या डोमेन सेटअप चलाने से पहले पुष्टि करें कि कंटेनर स्वस्थ बताता है: Roundcube को अपने आंतरिक `/` प्रोब पर HTTP `200` देना चाहिए, और Stalwart को अनन्य Cloud नोड पर `/healthz/ready` (पोर्ट `8080`) पर तैयार जवाब देना चाहिए, साथ में अपेक्षित मेलबॉक्स वृद्धि और Kopia स्नैपशॉट के लिए पर्याप्त मुफ़्त डिस्क स्थान हो। होस्ट स्थिति अपने [Day-2 संचालन](/hi/stackkits/reference/day-2-operations) वर्कफ़्लो से जाँचें।
+
+[कॉन्फ़िगरेशन](/hi/guides/stackkits/use-cases/mail/architecture/configuration) · [नेटवर्किंग](/hi/guides/stackkits/use-cases/mail/architecture/network)
+
+[तकनीक](/hi/guides/stackkits/use-cases/mail/architecture) · [मेल](/hi/guides/stackkits/use-cases/mail)

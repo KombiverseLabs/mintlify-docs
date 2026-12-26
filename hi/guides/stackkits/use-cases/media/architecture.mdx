@@ -1,0 +1,49 @@
+---
+title: "तकनीक"
+description: "टीवी, फ़ोन और ब्राउज़र आपके होम सर्वर पर Jellyfin, Emby, Navidrome और Audiobookshelf तक कैसे पहुँचते हैं, Traefik और पहचान से लेकर रीड-ओनली स्टोरेज तक।"
+sidebarTitle: "तकनीक"
+icon: layer-group
+---
+
+![Standalone Compose वाले Basement Kit पर Media डिप्लॉयमेंट: परिवार के टीवी, फ़ोन और ब्राउज़र HTTPS (TLS 1.2+) पर L2 पर Traefik से जुड़ते हैं, Access Gate और TinyAuth से सुरक्षित, Jellyfin ब्राउज़र SSO और Audiobookshelf के लिए Pocket ID OIDC के साथ। L1 Docker नेटवर्क के भीतर Traefik media.domain को पोर्ट 8096 पर Jellyfin (डिफ़ॉल्ट) या Emby तक, वैकल्पिक media-music.domain को पोर्ट 4533 पर Navidrome तक, और वैकल्पिक media-audiobooks.domain को पोर्ट 80 पर Audiobookshelf तक आगे भेजता है। ऐप कॉन्फ़िग, डेटा और मेटाडेटा वॉल्यूम Kopia स्नैपशॉट से कवर हैं, जबकि रीड-ओनली मीडिया लाइब्रेरी StackKits बैकअप के बाहर ओनर-कस्टडी में रहती हैं।](/images/guides/media/media-deployment.svg)
+
+## डिप्लॉयमेंट
+
+आरेख को ऊपर से नीचे पढ़ें ताकि दिखे कि आपके डिवाइस पर क्या चलता है, किट L2 पर क्या देता है, और **Standard** या **High** होस्ट पर L1 Docker नेटवर्क के भीतर क्या चलता है:
+
+- **सर्वर के बाहर (पारिवारिक डिवाइस):** टीवी, स्ट्रीमिंग बॉक्स, मोबाइल प्लेयर और वेब ब्राउज़र HTTPS (`TLS 1.2+`) पर जुड़ते हैं। कोडेक डिकोडिंग और प्लेबैक हर क्लाइंट पर होता है, जब तक सर्वर स्पष्ट रूप से ट्रांसकोड न करे।
+- **L2 · किट एज और पहचान:** **Traefik** TLS खत्म करता है और होस्टनाम (`media.<domain>`, `media-music.<domain>`, `media-audiobooks.<domain>`) से रूट करता है, LAN ब्राउज़र रूट पर **Access Gate** और **TinyAuth** फ़ॉरवर्ड प्रमाणीकरण से सुरक्षित। **Pocket ID** Jellyfin (उसके बंडल SSO प्लगइन के ज़रिए) और Audiobookshelf के लिए OIDC ब्राउज़र साइन-इन देता है; Emby और Navidrome ऐप-लोकल खाते उपयोग करते हैं।
+- **L3 · मुख्य `media` वर्कलोड (ठोस बॉक्स):** **Jellyfin** (डिफ़ॉल्ट) या **Emby** (विकल्प) आंतरिक रूप से HTTP पोर्ट `8096` पर सुनता है। Media चालू करने पर स्पष्ट रूप से Emby न चुनने तक Jellyfin चुना जाता है।
+- **L3 · वैकल्पिक ऐड-ऑन (धराशायी बॉक्स):** **Navidrome** (`media-music`, आंतरिक पोर्ट `4533`) और **Audiobookshelf** (`media-audiobooks`, आंतरिक पोर्ट `80`) अलग-अलग चुने जाते हैं; Media चालू करने से वे कभी अपने आप इंस्टॉल नहीं होते।
+- **L1 · स्टोरेज और बैकअप सीमा:** ऐप्लिकेशन स्टेट वॉल्यूम (`jellyfin-config` या `emby-config`, `navidrome-data`, `audiobookshelf-config` और `audiobookshelf-metadata`) quiesce-stop हुक के साथ **Kopia** स्नैपशॉट में शामिल हैं। मीडिया डायरेक्टरी (`/media`, `/music`, `/audiobooks`) **रीड-ओनली (`:ro`)** माउंट होती हैं और Jellyfin के फेंकने योग्य `/cache` के साथ StackKits बैकअप से बाहर रहती हैं।
+
+| अगर आप चाहते हैं… | क्या बदलता है |
+| --- | --- |
+| [ऐप और ऐड-ऑन की तुलना करें](/hi/guides/stackkits/use-cases/media/architecture/applications) | Emby `media.<domain>` पर Jellyfin की जगह लेता है। Navidrome और Audiobookshelf अलग रूट और कंटेनर जोड़ते हैं। |
+| [होस्ट का आकार तय करें](/hi/guides/stackkits/use-cases/media/architecture/runtime) | Media को Standard या High कंप्यूट प्रोफ़ाइल चाहिए; Low प्रोफ़ाइल Media को छोड़ देती है। |
+| [स्टोरेज और रोलआउट कॉन्फ़िगर करें](/hi/guides/stackkits/use-cases/media/architecture/configuration) | लागू करने से पहले `storage.mediaRoot` को मौजूदा होस्ट डायरेक्टरी पर इंगित करें या प्रबंधित लाइब्रेरी वॉल्यूम रखें। |
+| [क्लाइंट पर प्लेबैक जाँचें](/hi/guides/stackkits/use-cases/media/architecture/interfaces) | नेटिव TV, फ़ोन और ब्राउज़र डाउनलोड तथा सटीक HTTPS पते सत्यापित करें। |
+| [अपना संग्रह सुरक्षित करें](/hi/guides/stackkits/use-cases/media/architecture/storage) | Kopia कॉन्फ़िग बैकअप के साथ मीडिया फ़ाइलों की स्वतंत्र ऑफ़-होस्ट प्रति रखें। |
+
+## घटक
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/hi/guides/stackkits/use-cases/media/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/media/marks/jellyfin.svg" alt="" width="40" height="40" /><span><strong>ऐप्लिकेशन</strong><small>Jellyfin, Emby, Navidrome और Audiobookshelf</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/media/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>रनटाइम</strong><small>कंटेनर, हेल्थ प्रोब और आकार</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/media/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>कॉन्फ़िगरेशन</strong><small>StackSpec, मीडिया पथ और ओनर सेटअप</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/media/architecture/network"><img noZoom className="uc-logo" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>नेटवर्किंग</strong><small>होस्टनाम, TLS, पोर्ट और क्लाइंट</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/media/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>एक्सेस</strong><small>TinyAuth, Pocket ID और परिवार उपयोगकर्ता</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/media/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>एजेंट</strong><small>MCP स्थिति, लोकल स्किल और सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/media/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>क्लाइंट</strong><small>टीवी, फ़ोन, डेस्कटॉप और वेब ऐप</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/media/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>डैशबोर्ड</strong><small>Media पेज, टाइल और परिवार स्क्रीन</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/media/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>स्टोरेज</strong><small>बैकअप कवरेज, बहिष्करण और रिकवरी</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/media/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>रखरखाव</strong><small>अपग्रेड, लक्षण और रोलबैक सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## जाँच
+
+असली पारिवारिक क्लाइंट से एक छोटा वीडियो (या चालू ऐड-ऑन के लिए ऑडियो ट्रैक) चलाएँ, बीच में रोकें, और पुष्टि करें कि रिज़्यूम स्थिति दूसरे डिवाइस पर दिखती है। इससे लाइव रूट और स्टोरेज माउंट जाँचे जाते हैं। [बैकअप रिकवरी अलग से जाँचें](/hi/guides/stackkits/use-cases/media/architecture/storage#recovery)।
+
+[Media](/hi/guides/stackkits/use-cases/media)

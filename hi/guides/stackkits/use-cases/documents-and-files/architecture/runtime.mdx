@@ -1,0 +1,44 @@
+---
+title: "रनटाइम"
+description: "होस्ट का आकार तय करें और समझें कि Cloudreve का एकल कंटेनर Paperless-ngx के मल्टी-सर्विस स्टार्टअप से कैसे अलग है।"
+sidebarTitle: "रनटाइम"
+icon: server
+---
+
+## घटक
+
+**Standalone Compose** पर **Cloudreve** एम्बेडेड SQLite डेटाबेस वाले एक कंटेनर के रूप में चलता है और उसे कोई बाहरी डेटाबेस कंटेनर नहीं चाहिए। जब आप वैकल्पिक **Paperless-ngx** `documents` वर्कलोड भी चालू करते हैं, तो आंतरिक `paperless-internal` नेटवर्क पर पहले **PostgreSQL 18** और **Valkey 9** शुरू होते हैं, और **Paperless-ngx 3.1.3** वेब UI, OCR वर्कर और सर्च इंडेक्स परोसने से पहले दोनों पर निर्भर करता है।
+
+![Standalone Compose पर Cloudreve एम्बेडेड SQLite और cloudreve-data वाले एकल कंटेनर के रूप में चलता है। वैकल्पिक Documents ऐड-ऑन चालू होने पर वेब UI, OCR कतार और खोज के लिए पोर्ट 8000 पर Paperless-ngx शुरू होने से पहले PostgreSQL 18 और Valkey 9 शुरू होते हैं।](/images/guides/files/paperless-runtime.svg)
+
+| सेवा | वर्कलोड | सामान्य उपयोग में | विफल होने पर क्या जाँचें |
+| --- | --- | --- | --- |
+| Cloudreve (`4.18.0`) | `files` (डिफ़ॉल्ट) | पोर्ट `5212` पर वेब UI, REST API, SQLite डेटाबेस और अपलोड फ़ाइलें परोसता है | कंटेनर दोबारा बनाने से पहले `cloudreve-data` माउंट, मुफ़्त डिस्क स्थान और `/` पर HTTP स्वास्थ्य जाँचें। |
+| Paperless-ngx (`3.1.3`) | `documents` (वैकल्पिक) | पोर्ट `8000` पर वेब UI, API, OCR प्रोसेसिंग और फ़ुल-टेक्स्ट सर्च परोसता है | अगर अपलोड कतार में रुके रहें, तो Paperless रीस्टार्ट करने से पहले Valkey स्वास्थ्य और मेमोरी दबाव जाँचें। |
+| PostgreSQL (`18`) | `documents` (वैकल्पिक) | Paperless उपयोगकर्ता, टैग, प्रेषक, अनुमतियाँ और दस्तावेज़ मेटाडेटा रखता है | `pg_isready` स्वास्थ्य, `paperless-postgres-database` स्थान और `database-password` कस्टडी जाँचें। |
+| Valkey (`9-alpine`) | `documents` (वैकल्पिक) | Paperless इनजेशन और OCR के लिए टास्क कतार ब्रोकर और कैश चलाता है | `valkey-cli ping` स्वास्थ्य जाँचें; Valkey डाउन हो तो Paperless पेज लोड कर सकता है जबकि पृष्ठभूमि OCR रुक जाता है। |
+
+### आकार
+
+नीचे की तालिका [StackKits कैटलॉग](/hi/stackkits/reference/use-case-catalog) में घोषित होस्ट सीमाओं और कंपोनेंट आरक्षणों को दर्शाती है।
+
+| चयन | होस्ट सीमा (CPU, RAM, डिस्क) | मॉड्यूल मेमोरी आरक्षण / कंटेनर सीमा | सेवाएँ |
+| --- | --- | --- | --- |
+| Cloudreve · `low` | 2 कोर, 2 GB RAM, 10 GB डिस्क | ~192 MB मापा आरक्षण (1 GB सीमा) | `cloudreve` (`standard` और `high` जैसी ही सुविधाएँ) |
+| Cloudreve · `standard` या `high` | 2 कोर, 4 GB RAM, 20 GB डिस्क | 128 MB मापा आरक्षण (1 GB सीमा) | `cloudreve` (`high` चुनने से Nextcloud या OCR नहीं जुड़ता) |
+| Paperless-ngx · `standard` या `high` | 2 कोर, 4 GB RAM, 20 GB डिस्क | 1.25 GB आरक्षण (2 GB ऐप + 1 GB PostgreSQL + 512 MB Valkey सीमाएँ) | `paperless`, `paperless-postgres`, `paperless-valkey` |
+| Nextcloud · `standard` या `high` | 2 कोर, 4 GB RAM, 20 GB डिस्क | 768 MB आरक्षण (3 GB ऐप + 1 GB PostgreSQL + 256 MB Valkey सीमाएँ) | `nextcloud`, `nextcloud-postgres`, `nextcloud-valkey` |
+| OpenCloud · `standard` या `high` | 2 कोर, 4 GB RAM, 20 GB डिस्क | 1 GB आरक्षण (2 GB सीमा, 1 CPU सीमा) | `opencloud` (कोई SQL कंटेनर नहीं) |
+| Euro-Office · `standard` या `high` | 2 कोर, 4 GB RAM, 20 GB डिस्क | 2 GB आरक्षण (4 GB सीमा) | `euro-office` (Nextcloud के ऊपर जुड़ता है) |
+
+डिस्क सीमाएँ केवल प्लेटफ़ॉर्म कवर करती हैं। अपलोड फ़ाइलें, बनाई गई PDF/A आर्काइव कॉपियाँ, थंबनेल, सर्च इंडेक्स और बैकअप स्नैपशॉट के लिए अलग बजट बनाएँ। एक ही होस्ट पर Cloudreve और Paperless-ngx साथ चलाने से उनकी मेमोरी और स्टोरेज ज़रूरतें जुड़ जाती हैं।
+
+**उदाहरण।** Cloudreve में 100 GB पारिवारिक फ़ोल्डर और Paperless-ngx में 3,000 स्कैन PDF (हर एक मूल फ़ाइल, OCR आर्काइव PDF, थंबनेल और सर्च इंडेक्स रखता है) रखने के लिए दोनों वॉल्यूम की जगह, अस्थायी OCR काम के लिए मुफ़्त स्थान और अलग बैकअप गंतव्य चाहिए।
+
+## जाँच
+
+किट वर्कस्पेस में `stackkit status --json` चलाएँ। कंटेनर रीस्टार्ट के बाद Cloudreve से पहले अपलोड की गई एक फ़ाइल डाउनलोड करें; Paperless-ngx इंस्टॉल हो तो एक पुराना संग्रहीत दस्तावेज़ खोजें और पुष्टि करें कि नई अपलोड परीक्षण PDF का OCR प्रोसेसिंग पूरा होता है। अगर केवल नए अपलोड विफल हों, तो डिप्लॉयमेंट बदलने से पहले मुफ़्त डिस्क स्थान जाँचें।
+
+[सेवा स्थिति](/hi/stackkits/reference/cli/status) · [Cloudreve संदर्भ](/hi/stackkits/apps/cloudreve)
+
+[तकनीक](/hi/guides/stackkits/use-cases/documents-and-files/architecture) · [फ़ाइलें](/hi/guides/stackkits/use-cases/documents-and-files)

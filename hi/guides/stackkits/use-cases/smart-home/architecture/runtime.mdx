@@ -1,0 +1,42 @@
+---
+title: "रनटाइम"
+description: "Home Assistant Container निर्भरताएँ, वैकल्पिक ऐड-ऑन सीमाएँ, बाहरी उपकरण स्वामित्व और होस्ट आकार समझें।"
+sidebarTitle: "रनटाइम"
+icon: server
+---
+
+## घटक
+
+**Standalone Compose** पर **Home Assistant Container** `/config` के अंदर अपने बिल्ट-इन SQLite रिकॉर्डर वाले एकल हमेशा-चालू कंटेनर के रूप में चलता है—कोई अलग डेटाबेस या कैश कंटेनर नहीं चाहिए। वैकल्पिक ऐड-ऑन (**Eclipse Mosquitto**, **Zigbee2MQTT** और **ESPHome**) केवल स्पष्ट रूप से चुने जाने पर डिप्लॉय होते हैं।
+
+![Home Assistant Container अपने स्थायी /config वॉल्यूम के साथ स्टैंडअलोन चलता है। वैकल्पिक ऐड-ऑन अलग रहते हैं: Mosquitto home-assistant-link चालू होने पर ही Home Assistant के निजी नेटवर्क से जुड़ता है; Zigbee2MQTT /dev/zigbee पर असली USB स्टिक, MQTT ब्रोकर और साझा सीक्रेट कस्टडी पर निर्भर करता है; ESPHome ESP32 और ESP8266 फ़र्मवेयर के लिए स्वतंत्र रूप से चलता है।](/images/guides/smart-home/smart-home-bridges.svg)
+
+| सेवा | यह कब चलती है | हेल्थ जाँच और स्टोरेज | विफल होने पर क्या जाँचें |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | हमेशा जब `smart-home` डिफ़ॉल्ट `home-assistant` उपयोग करता है | आंतरिक पोर्ट `8123` पर HTTP `/`; स्थायी `/config` (`home-assistant-config`) | रीस्टार्ट से पहले Traefik रूट, `/config` माउंट और मुफ़्त डिस्क स्थान जाँचें। |
+| **Eclipse Mosquitto** | केवल तब जब `smart-home-mqtt` चुना हो | आंतरिक HTTP systree प्रोब (`:8080`) + प्रमाणीकृत MQTT (`:1883`); `/mosquitto/data` | `mqtt-password` के लिए नोड सीक्रेट कस्टडी और (अगर HA उस तक न पहुँचे) `home-assistant-link` की पुष्टि करें। |
+| **Zigbee2MQTT** | केवल तब जब `smart-home-zigbee` चुना हो | आंतरिक पोर्ट `8080` पर HTTP `/`; `/app/data` | असली USB एडाप्टर पथ (`/dev/zigbee`), MQTT ब्रोकर पहुँच और साझा ब्रोकर सीक्रेट की पुष्टि करें। |
+| **ESPHome** | केवल तब जब `smart-home-esphome` चुना हो | आंतरिक पोर्ट `6052` पर HTTP `/`; `/config` (`esphome-config`) | फ़र्मवेयर कंपाइल RAM और CPU में वृद्धि करते हैं; बिल्ड विफल हों तो उपलब्ध मेमोरी जाँचें। |
+| **HAOS / मौजूदा / इम्पोर्ट किया** | बाहरी विकल्प चुनने पर | कॉन्ट्रैक्ट जाँच (`home-assistant-instance`); गेस्ट/होस्ट बाहरी स्वामित्व में | सीधे बाहरी उपकरण या Proxmox होस्ट पर निदान करें; StackKits उसका गेस्ट रनटाइम प्रबंधित नहीं करता। |
+
+### आकार और संसाधन फ़ुटप्रिंट
+
+Home Assistant हमेशा-चालू, सक्रिय-निवासी वर्कलोड है। अपने किट की कोर सेवाओं और चुने वैकल्पिक ब्रिज के लिए होस्ट में जगह की योजना बनाएँ:
+
+| घटक | घोषित कंटेनर आरक्षण / सीमा | कंप्यूट प्रोफ़ाइल | नोट्स |
+| --- | --- | --- | --- |
+| **Home Assistant Container** | 512 MiB आरक्षण · 2 GiB सीमा | `low`, `standard`, `high` | बड़े इतिहास या इंटीग्रेशन जोड़ने से पहले 2-CPU वाले सीमित होस्ट पर मापी आइडल बेसलाइन लगभग ~420–440 MiB RAM है। |
+| **Eclipse Mosquitto** | 32 MiB आरक्षण · 128 MiB सीमा | `low`, `standard`, `high` | हल्का ब्रोकर; पर्सिस्टेंस फ़ाइल शालीन रीस्टार्ट में रिटेन संदेश रखती है। |
+| **Zigbee2MQTT** | 128 MiB आरक्षण · 512 MiB सीमा | `standard`, `high` | वर्कलोड तक पास किया असली होस्ट USB सीरियल डिवाइस चाहिए। |
+| **ESPHome** | 256 MiB आरक्षण · 2 GiB सीमा | `standard`, `high` | ESP32/ESP8266 बोर्ड के फ़र्मवेयर कंपाइलेशन में मेमोरी वृद्धि होती है। |
+| **Home Assistant OS VM** | समर्पित उपकरण गेस्ट (न्यूनतम 2 CPU कोर, 4 GiB RAM, 32 GiB डिस्क) | `standard` | बाहरी प्रोविज़निंग ओनर द्वारा आकार व होस्टिंग ([kombify पर Home Assistant](/hi/guides/stackkits/home-assistant-os) देखें)। |
+
+चूँकि `low` प्रोफ़ाइल होस्ट में सीमित RAM होती है, अतिरिक्त ब्रिज (`zigbee2mqtt`, `esphome`) और भारी इंटीग्रेशन `standard` या `high` होस्ट पर रखें।
+
+## जाँच
+
+स्वीकृत [स्थिति संदर्भ](/hi/stackkits/reference/cli/status) और [Node Hub](/hi/guides/stackkits/node-hub) से कंटेनर व रूट स्थिति जाँचें। नियोजित रीस्टार्ट के बाद भौतिक हार्डवेयर जाँचने की जगह सुरक्षित वर्चुअल [Toggle helper](/hi/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) की स्थिति बनी रहती है या नहीं, सत्यापित करें। Mosquitto के लिए प्रमाणीकृत publish/subscribe और अनाम अस्वीकृति अलग-अलग सत्यापित करें—अकेला HTTP हेल्थ प्रोब MQTT डिलीवरी साबित नहीं करता।
+
+[ऐप्लिकेशन](/hi/guides/stackkits/use-cases/smart-home/architecture/applications) · [OS संगतता](/hi/stackkits/reference/os-compatibility)
+
+[तकनीक](/hi/guides/stackkits/use-cases/smart-home/architecture) · [Smart Home](/hi/guides/stackkits/use-cases/smart-home)

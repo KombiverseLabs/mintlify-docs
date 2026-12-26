@@ -1,0 +1,52 @@
+---
+title: "स्टोरेज"
+description: "जाँचें कि कौन-से स्थायी वॉल्यूम वॉल्ट डेटा रखते हैं, Kopia स्नैपशॉट डिफ़ॉल्ट रूप से क्या कवर करते हैं, और क्या सर्वर के बाहर रहना चाहिए।"
+sidebarTitle: "स्टोरेज"
+icon: database
+---
+
+## घटक
+
+पासवर्ड वॉल्ट वापस पाने के लिए **दो अलग हिस्से** चाहिए: सर्वर के स्थायी वॉल्यूम का स्नैपशॉट **और** हर व्यक्ति की सर्वर के बाहर रखी अपनी डिक्रिप्शन सामग्री। अकेला सर्वर वॉल्यूम रीस्टोर करने से कोई भी मास्टर पासवर्ड (या Passbolt OpenPGP रिकवरी किट) के बिना वॉल्ट नहीं खोल सकता।
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo uc-vw" src="/images/guides/vault/marks/vaultwarden.svg" alt="" width="40" height="40" /><div><strong>vaultwarden-data</strong><small>/data · SQLite DB, RSA कुंजियाँ, अटैचमेंट</small></div><span>secret-material</span></div>
+<div><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3" /></svg><div><strong>सर्वर के बाहर</strong><small>मास्टर पासवर्ड, 2FA कोड, ऑफ़लाइन एक्सपोर्ट</small></div><span>user-held</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Kopia स्नैपशॉट</strong><small>डिफ़ॉल्ट content कवरेज में secret-material शामिल; ऑफ़-होस्ट प्रति भी रखें</small></div></div>
+</div>
+</div>
+
+| ऐप्लिकेशन | स्थायी वॉल्यूम | बैकअप वर्ग | डिफ़ॉल्ट `content` कवरेज में शामिल? | सर्वर बैकअप के बाहर क्या रहता है |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `vaultwarden-data` → `/data` (SQLite डेटाबेस, RSA कुंजियाँ, अटैचमेंट, कॉन्फ़िग) | `secret-material` | हाँ (`data.coverage` में पुष्टि करें) | हर व्यक्ति का मास्टर पासवर्ड, दो-चरणीय रिकवरी कोड और ऑफ़लाइन एन्क्रिप्टेड JSON एक्सपोर्ट; लोकल ओनर `admin-token` कस्टडी |
+| **Passbolt CE** | `passbolt-mariadb-database` (`/var/lib/mysql`), `passbolt-gpg` (`/etc/passbolt/gpg`), `passbolt-jwt` (`/etc/passbolt/jwt`) | `database` / `secret-material` | तीनों वॉल्यूम स्पष्ट रूप से पुष्टि करें | हर व्यक्ति की OpenPGP रिकवरी किट (`passbolt_private.asc`) और पासफ़्रेज़ |
+
+कवरेज सेटिंग्स नीति लागू होने के बाद **अगले** स्नैपशॉट पर लागू होती हैं। आपको फिर भी कॉन्फ़िगर बैकअप गंतव्य, पूरा स्नैपशॉट, और होस्ट के बाहर रखी स्वतंत्र प्रति चाहिए ताकि सर्वर हार्डवेयर जाने पर लाइव वॉल्ट और उसका एकमात्र बैकअप दोनों नष्ट न हों। वर्कलोड हटाने पर डेटा वॉल्यूम डिफ़ॉल्ट रूप से रहते हैं, जब तक स्पष्ट रूप से पर्ज न करें।
+
+## जाँच
+
+`stackkit backup status --json`
+
+अगर आपके किट पर Kopia रिपॉज़िटरी कभी कॉन्फ़िगर नहीं हुई, तो [बैकअप और रीस्टोर](/hi/guides/stackkits/back-up-and-restore) से शुरू करें।
+
+- आगे बढ़ने से पहले पुष्टि करें कि `data.ready` `true` है और कोई भी `data.warning` सुलझाएँ।
+- `data.coverage` (`managedVolumeNames`, `applicationVolumes` और `dataClasses`) जाँचें और सत्यापित करें कि `vaultwarden-data` (और `secret-material`) शामिल है और बहिष्करण में सूचीबद्ध नहीं है। Passbolt CE के लिए पुष्टि करें कि तीनों वॉल्यूम दिखते हैं।
+- जाँचें कि क्या `offHostRecovery` या `applicationRecovery` `unverified` बताता है—उसी डिस्क पर लोकल स्नैपशॉट होस्ट विफलता में नहीं बचता।
+
+<span id="recovery"></span>
+
+## रिकवरी
+
+[रीस्टोर अभ्यास](/hi/guides/stackkits/back-up-and-restore) फेंकने योग्य डेटा वाले **अलग टेस्ट किट** पर करें—विनाशकारी सक्रियण कभी अपने परिवार के लाइव वॉल्ट सर्वर पर अभ्यास न करें।
+
+1. **नीति जाँच बनाम स्नैपशॉट:** `stackkit backup status --json` से कवरेज पुष्टि करें, फिर टेस्ट वॉल्ट में सेव फेंकने योग्य **Example Shop** लॉगिन के साथ नया स्नैपशॉट बनाएँ।
+2. **स्टेज किया निष्कर्षण:** टेस्ट वॉल्ट में **Example Shop** बदलें या नाम बदलें, फिर अलग स्टेजिंग रीस्टोर चलाएँ। स्टेजिंग लाइव वॉल्यूम बदले बिना स्नैपशॉट निकालती है—सक्रियण तक नाम बदला आइटम अब भी लाइव दिखना चाहिए।
+3. **सक्रियण (केवल टेस्ट किट):** सक्रियण उस किट के हर कवर वॉल्यूम को बदलता और सेवाएँ रीस्टार्ट करता है, जिससे उसी किट के अन्य वर्कलोड भी प्रभावित होते हैं।
+4. **कार्यशील ऐप्लिकेशन जाँच:** सक्रियण के बाद Web Vault या Bitwarden क्लाइंट में साइन इन करें, मास्टर पासवर्ड से अनलॉक करें, और सत्यापित करें कि **Example Shop** अपने मूल मानों के साथ वापस है और लॉक/अनलॉक चक्र के बाद पठनीय है।
+
+**सत्यापन सीमा:** प्रकाशित लाइफ़साइकल जाँचें ताज़ी Ubuntu 24.04 वर्चुअल मशीन पर स्टैंडअलोन Vaultwarden के लिए install, apply, setup-vault, backup और restore कवर करती हैं ([एप्लिकेशन डिलीवरी संगतता](/hi/stackkits/reference/application-delivery-compatibility) देखें)। वे रन Bitwarden क्लाइंट पंजीकरण, साइन-इन या रिकवरी के बाद एन्क्रिप्टेड-प्रविष्टि सिंक जाँचते **नहीं** हैं—चरण 4 खुद पूरा करें और अपूरणीय सीक्रेट रखने से पहले ऑफ़लाइन एन्क्रिप्टेड एक्सपोर्ट रखें।
+
+[पारिवारिक बैकअप गाइड](/hi/guides/stackkits/use-cases/passwords) · [Vaultwarden बैकअप संदर्भ](/hi/stackkits/apps/vaultwarden) · [बैकअप और रीस्टोर](/hi/guides/stackkits/back-up-and-restore)
+
+[तकनीक](/hi/guides/stackkits/use-cases/vault/architecture) · [Vault](/hi/guides/stackkits/use-cases/vault)

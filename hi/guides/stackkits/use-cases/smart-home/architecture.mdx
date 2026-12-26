@@ -1,0 +1,47 @@
+---
+title: "तकनीक"
+description: "ब्राउज़र, Home Assistant Companion ऐप, Traefik, Pocket ID, Home Assistant Container और वैकल्पिक लोकल ब्रिज साथ कैसे काम करते हैं।"
+sidebarTitle: "तकनीक"
+icon: layer-group
+---
+
+![Standalone Compose वाले Basement Kit पर Smart Home डिप्लॉयमेंट: ब्राउज़र और Home Assistant Companion ऐप L2 पर Traefik से HTTPS द्वारा Access Gate, TinyAuth और Pocket ID OIDC के साथ जुड़ते हैं; पोर्ट 8123 पर आंतरिक HTTP L3 पर Home Assistant Container तक पहुँचता है जिसे /config पर home-assistant-config वॉल्यूम सहारा देता है; वैकल्पिक L3 ऐड-ऑन Mosquitto, Zigbee2MQTT और ESPHome चुने बिना बंद रहते हैं; HAOS, मौजूदा और इम्पोर्ट किए इंस्टेंस इस कंटेनर स्टैक के बाहर अपने बद्ध पते पर चलते हैं।](/images/guides/smart-home/smart-home-deployment.svg)
+
+## डिप्लॉयमेंट
+
+- **कंटेनर स्टैक के बाहर:** [Node Hub](/hi/guides/stackkits/node-hub) से खुले वेब ब्राउज़र और आधिकारिक Home Assistant Companion फ़ोन ऐप HTTPS पर जुड़ते हैं। अगर आप Container की जगह **Home Assistant OS**, **मौजूदा** इंस्टेंस या **इम्पोर्ट किया** उपकरण चुनते हैं, तो वह इंस्टेंस इस कंटेनर रूट के पीछे नहीं, अपने बाहरी होस्ट और बद्ध पते पर चलता है।
+- **L2 · किट एज और पहचान:** [Traefik](/hi/stackkits/apps/traefik) `smart-home.<domain>` (और चुने जाने पर वैकल्पिक `smart-home-zigbee.<domain>` तथा `smart-home-esphome.<domain>`) के लिए HTTPS (`TLS 1.2+`) खत्म करता है, Access Gate और [TinyAuth](/hi/stackkits/apps/tinyauth) फ़ॉरवर्ड प्रमाणीकरण लागू करता है, और बंडल `auth_oidc` साइन-इन के लिए [Pocket ID](/hi/stackkits/apps/pocketid) के साथ समन्वय करता है जबकि लोकल Home Assistant लॉगिन उपलब्ध रखता है।
+- **L3 · Smart Home ऐप्लिकेशन:** एक **Home Assistant Container** (`home-assistant`) आंतरिक रूप से पोर्ट `8123` पर सुनता है, वेब UI, REST API (`/api`), WebSocket API (`/api/websocket`) और प्रोडक्ट-स्वामित्व वाला नेटिव MCP सर्वर (`/api/mcp`, Home Assistant के अंदर स्पष्ट रूप से चालू) परोसता है।
+- **वैकल्पिक L3 लोकल ब्रिज (डिफ़ॉल्ट रूप से बंद):** **Eclipse Mosquitto** (पोर्ट `1883` पर निजी MQTT), **Zigbee2MQTT** (USB कोऑर्डिनेटर `/dev/zigbee`, पोर्ट `8080` पर फ़्रंटएंड) और **ESPHome** (पोर्ट `6052` पर फ़र्मवेयर डैशबोर्ड) अलग वैकल्पिक वर्कलोड हैं।
+- **L1 · होम सर्वर स्टोरेज और कस्टडी:** स्थायी Docker वॉल्यूम `home-assistant-config` `/config` पर माउंट (कॉन्फ़िगरेशन, SQLite रिकॉर्डर, एंटिटी रजिस्ट्री और ऑटोमेशन, quiesce-stop हुक के साथ Kopia स्नैपशॉट से कवर) केवल लूपबैक से बद्ध आइसोलेटेड Docker नेटवर्क पर, साथ में `.stackkit/setup/` के अंतर्गत लोकल केवल-ओनर सेटअप कस्टडी।
+
+| अगर आप चाहते हैं… | क्या बदलता है |
+| --- | --- |
+| [इंस्टॉलेशन विकल्पों की तुलना करें](/hi/guides/stackkits/use-cases/smart-home/architecture/applications) | Container आपके Basement Kit पर बिना Supervisor चलता है; HAOS, मौजूदा और इम्पोर्ट किए इंस्टेंस बाहरी स्वामित्व में रहते हैं। |
+| [होस्ट क्षमता या ऐड-ऑन की योजना बनाएँ](/hi/guides/stackkits/use-cases/smart-home/architecture/runtime) | Home Assistant डिफ़ॉल्ट रूप से अकेला चलता है; Mosquitto, Zigbee2MQTT और ESPHome अलग कंटेनर और हार्डवेयर ज़रूरतें जोड़ते हैं। |
+| [Smart Home कॉन्फ़िगर करें और लागू करें](/hi/guides/stackkits/use-cases/smart-home/architecture/configuration) | StackSpec, वैकल्पिक `home-assistant-link` और `kombify-notify` की समीक्षा करें, और स्वीकृत प्लान/लागू वर्कफ़्लो अपनाएँ। |
+| [डैशबोर्ड टाइल और गोपनीयता जाँचें](/hi/guides/stackkits/use-cases/smart-home/architecture/dashboard) | Security टाइल केवल-स्थिति रहती हैं, लोग रूम मैप से बाहर रहते हैं, और कैमरे लोकल होम-नेटवर्क डिलीवरी पसंद करते हैं। |
+| [कॉन्फ़िगरेशन और ब्रिज की रक्षा करें](/hi/guides/stackkits/use-cases/smart-home/architecture/storage) | पुष्टि करें कि `/config` और कोई भी ऐड-ऑन वॉल्यूम ऑफ़-होस्ट बैकअप हैं, और रिकवरी केवल अलग थान पर जाँचें। |
+
+## घटक
+
+<div className="uc not-prose">
+<div className="uc-index">
+<a href="/hi/guides/stackkits/use-cases/smart-home/architecture/applications"><img noZoom className="uc-logo" src="/images/guides/smart-home/marks/home-assistant.svg" alt="" width="40" height="40" /><span><strong>ऐप्लिकेशन</strong><small>Container, मौजूदा, HAOS, इम्पोर्ट और ऐड-ऑन</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/smart-home/architecture/runtime"><img noZoom className="uc-logo uc-docker" src="/images/guides/photos/marks/docker.svg" alt="" width="40" height="40" /><span><strong>रनटाइम</strong><small>कंटेनर, ऐड-ऑन लिंक और आकार</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/smart-home/architecture/configuration"><img noZoom className="uc-logo uc-kombify" src="/images/Icon.png" alt="" width="40" height="40" /><span><strong>कॉन्फ़िगरेशन</strong><small>StackSpec, ऐड-ऑन फ़्लैग और सेटअप</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/smart-home/architecture/network"><img noZoom className="uc-logo uc-traefik" src="/images/guides/photos/marks/traefik.svg" alt="" width="40" height="40" /><span><strong>नेटवर्किंग</strong><small>HTTPS रूट, आंतरिक MQTT और notify ब्रिज</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/smart-home/architecture/access"><img noZoom className="uc-logo uc-pocket-id" src="/images/guides/photos/marks/pocket-id.svg" alt="" width="40" height="40" /><span><strong>एक्सेस</strong><small>TinyAuth, Pocket ID OIDC और सत्र सीमाएँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/smart-home/architecture/agents"><img noZoom className="uc-logo uc-kubi" src="/images/guides/photos/marks/kubi.webp" alt="" width="40" height="40" /><span><strong>एजेंट</strong><small>StackKits MCP, नेटिव /api/mcp और मंज़ूरियाँ</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/smart-home/architecture/interfaces"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1z M11 18h2" /></svg><span><strong>क्लाइंट</strong><small>आधिकारिक ऐप, ब्राउज़र और kombify प्रवेश बिंदु</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/smart-home/architecture/dashboard"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h20v13H2z M8 21h8" /></svg><span><strong>डैशबोर्ड</strong><small>परिवार टाइल, गोपनीयता नियम और Home Graph</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/smart-home/architecture/storage"><img noZoom className="uc-logo uc-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><span><strong>स्टोरेज</strong><small>वॉल्यूम, बाहरी कस्टडी और अलग रीस्टोर</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+<a href="/hi/guides/stackkits/use-cases/smart-home/architecture/maintenance"><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" /></svg><span><strong>रखरखाव</strong><small>अपडेट, समस्या निवारण और कटओवर नियम</small></span><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg></a>
+</div>
+</div>
+
+## जाँच
+
+होम Wi-Fi पर दो ब्राउज़र में Home Assistant खोलें, शून्य भौतिक डिवाइस से बद्ध एक सुरक्षित वर्चुअल [Toggle helper](/hi/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) टॉगल करें, और पुष्टि करें कि असली हार्डवेयर छुए बिना स्थिति रीलोड के बाद बनी रहती है। [बैकअप और रिकवरी अलग थान पर जाँचें](/hi/guides/stackkits/use-cases/smart-home/architecture/storage#recovery)।
+
+[Smart Home](/hi/guides/stackkits/use-cases/smart-home)
