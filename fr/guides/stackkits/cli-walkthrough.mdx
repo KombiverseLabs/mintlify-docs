@@ -1,0 +1,102 @@
+---
+title: "Votre premier déploiement en CLI"
+description: "Suivre la CLI StackKits de la configuration locale jusqu’à la mise en service des applications et à la récupération"
+sidebarTitle: "Visite guidée CLI"
+icon: terminal
+---
+
+La CLI vous guide à travers des commandes distinctes : enregistrer vos choix, les vérifier, examiner le déploiement, l’appliquer et contrôler ce qui demande encore votre attention. Chaque commande dispose de sa propre aide. Elle n’enchaîne pas automatiquement tout le déploiement et ne choisit pas un kit à votre place.
+
+Cette visite guidée décrit la CLI native telle que publiée dans la [version publique actuelle](https://github.com/kombifyio/StackKits/releases/latest). Le mode standard fonctionne sans compte kombify ni Homelab. Les clés locales du propriétaire et les preuves de déploiement restent dans votre espace de travail.
+
+## Choisir votre point de départ
+
+| Point d’entrée | Ce qui se passe | Poursuivre avec |
+| --- | --- | --- |
+| [Programme d’installation de la chaîne d’outils](/fr/guides/stackkits/choosing-a-kit#install-only-the-toolchain) | Installe la CLI et le catalogue ; vous configurez et appliquez les services séparément. | Étape 1 ci-dessous. |
+| [Démarrage rapide Basement](/fr/stackkits/quickstart) | Sur un serveur utilisant un système listé dans [Compatibilité des systèmes d’exploitation](/fr/stackkits/reference/os-compatibility), installe les prérequis, initialise l’espace de travail et le propriétaire local, puis applique les services Basement par défaut. | Étape 5 ci-dessous, dans `~/my-homelab`. |
+
+N’exécutez l’amorçage Basement que sur l’hôte que vous souhaitez configurer. Pour découvrir la CLI sans installer de services, choisissez la chaîne d’outils. Les utilisateurs Windows peuvent obtenir la CLI depuis l’archive ZIP publique, mais Windows n’est pas une cible d’exécution native prise en charge pour Basement. Consultez la [référence de compatibilité des systèmes d’exploitation](/fr/stackkits/reference/os-compatibility) pour la cible d’installation.
+
+## 1. Vérifier la CLI et créer un espace de travail
+
+Après avoir installé la chaîne d’outils, ouvrez un terminal :
+
+```bash
+stackkit version
+stackkit --help
+mkdir my-homelab
+cd my-homelab
+```
+
+L’aide regroupe les commandes en installation, maintenance courante et référence ; la [référence CLI](/fr/stackkits/reference/cli/overview) liste chaque commande avec ses options et des exemples. Conservez le même dossier de déploiement tout au long de cette visite guidée. Utilisez un nouveau dossier pour un essai plutôt que d’écraser une configuration existante.
+
+## 2. Enregistrer vos choix
+
+Pour un Basement Kit avec ses valeurs par défaut du catalogue :
+
+```bash
+stackkit init basement-kit --catalog-defaults --owner-source=local --owner-email you@example.com
+```
+
+`init` crée `stack-spec.yaml` et les clés du propriétaire. L’adresse e-mail du propriétaire devient l’identifiant propriétaire de votre homelab. Sans `--domain` ni `--local-only`, `init` enregistre aussi une adresse sur `kombify.me` avec cet e-mail et attend que vous cliquiez sur le lien reçu dans votre boîte de réception ; un script exécuté avec `--non-interactive` doit transmettre `--owner-email`, car `init` refuse de s’exécuter sans cela. La commande affiche le chemin de configuration enregistré et les commandes `validate` et `generate` suivantes. Aucun service n’est encore installé.
+
+Les valeurs par défaut du catalogue sont consignées comme choix explicites. Les entrées obligatoires sont demandées lorsque le kit choisi les exige. Pour inclure la charge applicative photo du kit dans un nouvel espace de travail, utilisez cette commande **à la place de** la précédente :
+
+```bash
+stackkit init basement-kit --catalog-defaults --owner-source=local --owner-email you@example.com --use-case photos
+```
+
+À ce stade, la charge photo est simplement sélectionnée, pas encore en cours d’exécution. Vérifiez les chemins de stockage, le domaine, les applications choisies et les réglages de nœud dans le fichier enregistré. Voir [Configurer un StackSpec](/fr/guides/stackkits/configure-stack-spec).
+
+Pour les scripts, ajoutez `--non-interactive` à `init`. Toute entrée obligatoire manquante échoue alors au lieu d’ouvrir une invite. Cette option n’approuve pas les actions de déploiement ultérieures. `stackkit init --help` documente les choix disponibles ; les options marquées comme compatibilité héritée sortent du cadre de cette visite guidée native.
+
+## 3. Valider, générer et examiner
+
+```bash
+stackkit validate
+stackkit generate
+stackkit plan --json
+```
+
+La validation contrôle la configuration par rapport au contrat du kit. La génération écrit les artefacts de déploiement et les preuves. Le plan vous permet d’inspecter les charges sélectionnées, les chemins et l’état de préparation avant de modifier l’hôte.
+
+Vérifiez `readiness.generation.status` et `readiness.apply.status`, et lisez les éventuels blocages. Corrigez la configuration et générez de nouveau si nécessaire. Un plan prêt ne signifie pas que les applications tournent déjà.
+
+## 4. Vérifier la cible et appliquer
+
+Sur l’hôte cible pris en charge, depuis le même espace de travail :
+
+```bash
+stackkit prepare
+stackkit apply
+```
+
+Sur le parcours CLI natif, `prepare` contrôle les prérequis de l’hôte tels que Docker, Compose, le stockage et les ports. Elle n’installe pas les paquets système manquants. Résolvez les prérequis signalés avant d’appliquer.
+
+`apply` modifie l’hôte. Elle démarre immédiatement et ne redemande pas confirmation : lisez d’abord le plan. Suivez [Vérifier, appliquer et contrôler](/fr/guides/stackkits/review-plan-and-apply) pour le détail des contrôles de cycle de vie. Si vous avez utilisé l’amorçage Basement, l’application initiale a déjà été effectuée ; ne la répétez pas simplement pour terminer le tour d’horizon.
+
+## 5. Vérifier ce qui est utilisable
+
+```bash
+stackkit verify --http --json
+```
+
+`verify` contrôle la spécification de pile, l’état du déploiement, le démon Docker, les conteneurs StackKit et leur santé, ainsi qu’avec `--http` les routes issues du résumé d’accès généré. Chaque vérification en échec indique sa raison. Une adresse configurée ne prouve pas à elle seule qu’une application est joignable ; un contrôle HTTP réussi le prouve.
+
+Suivez le guide de configuration de l’application lorsqu’un compte doit encore être initialisé. Utilisez `stackkit setup --help` pour les actions de configuration prises en charge. Terminez en ouvrant l’application et en effectuant une petite action réelle, comme ajouter une photo de test dans votre photothèque. La seule réussite de l’installation en CLI ne garantit pas le fonctionnement de cette tâche.
+
+## 6. Reprendre et dépanner
+
+Revenez dans le même dossier de déploiement :
+
+```bash
+stackkit verify --json
+stackkit drift detect --json
+stackkit logs list --json
+stackkit logs get <run-id> --json
+```
+
+`drift detect` compare l’exécution Compose active au plan résolu, aux artefacts générés et aux preuves d’application signées sans rien modifier, et `logs get` lit le journal structuré d’une exécution listée par `logs list`. Appuyez-vous sur la raison signalée et l’action suivante pour continuer. Conservez l’espace de travail lorsqu’une opération échoue ; ne recommencez pas avec `init` et ne modifiez pas les fichiers générés pour contourner un blocage. Gardez les clés du propriétaire et les journaux d’accès privés, et relisez les sorties de diagnostic avant de les partager.
+
+Pour la maintenance courante, utilisez [Exploitation courante](/fr/stackkits/reference/day-2-operations) et [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore). La sélection de kit et l’expérience de configuration guidée dans Homelab constituent une suite facultative ; elles ne sont pas nécessaires pour ce flux CLI local.

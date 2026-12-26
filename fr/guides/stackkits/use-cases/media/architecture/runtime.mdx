@@ -1,0 +1,32 @@
+---
+title: "Exécution"
+description: "Topologie des conteneurs, sondes de santé, limites mémoire et prérequis de profil de calcul pour les charges Médias."
+sidebarTitle: "Exécution"
+icon: server
+---
+
+## Composants
+
+Sur **Standalone Compose**, chaque application Médias tourne dans un seul conteneur démon sur son propre réseau Docker interne isolé ainsi que sur le réseau partagé `stackkit-routing` afin que Traefik puisse atteindre son port HTTP interne. Aucun des quatre modules Médias ne déploie de conteneur SQL ou de cache externe ; chacun conserve sa base intégrée dans son volume applicatif persistant.
+
+| Service | Conteneur et réseau | Sonde de santé HTTP interne | Réservation / limite mémoire | Notes de démarrage et d’exécution |
+| --- | --- | --- | --- | --- |
+| **Jellyfin** | `jellyfin` sur `jellyfin-internal` | `GET /health` sur port `8096` | `512m` / `2g` | La bibliothèque reste peu gourmande au repos ; la lecture, les scans de bibliothèque et le transcodage logiciel génèrent des pics CPU et mémoire. |
+| **Emby** | `emby` sur `emby-internal` | `GET /emby/System/Ping` sur port `8096` | `512m` / `2g` | Même emplacement principal `media` que Jellyfin. La santé est vérifiée par la sonde HTTP StackKits sur `/emby/System/Ping`. |
+| **Navidrome** | `navidrome` sur `navidrome-internal` | `GET /ping` sur port `4533` | `128m` / `512m` | Serveur résident léger ; analyse les étiquettes audio intégrées depuis `/music`. |
+| **Audiobookshelf** | `audiobookshelf` sur `audiobookshelf-internal` | `GET /healthcheck` sur port `80` | `128m` / `1g` | Fait confiance au paquet CA domestique via `NODE_EXTRA_CA_CERTS` pour la découverte OIDC Pocket ID. |
+
+### Profils de calcul et limites matérielles
+
+- **Profil Standard ou High requis :** les quatre modules Médias déclarent uniquement les profils `standard` et `high`. Le profil `low` omet Médias car l’indexation vidéo et les pics de transcodage dépassent son enveloppe.
+- **Lecture directe vs transcodage :** la mémoire mesurée au repos pour Jellyfin est modeste (~210–230 Mio sur un hôte 4 cœurs / 8 Go), mais des flux simultanés ou du transcodage vidéo logiciel augmentent rapidement la charge CPU et remplissent le volume `/cache` de Jellyfin.
+- **Aucune configuration GPU automatique :** la configuration propriétaire StackKits ne détecte pas les GPU de l’hôte et ne configure pas le transcodage matériel. Testez d’abord la **lecture directe (Direct Play)** sur vos clients ; configurez l’accélération matérielle séparément uniquement si votre hôte et l’application choisie la prennent en charge.
+- **Adéquation hôte dédié :** le stockage média et le transcodage requièrent un serveur sous votre contrôle (Basement Kit ou Cloud Kit avec stockage attaché) ; Médias n’est pas éligible à l’hébergement serverless managé.
+
+## Vérification
+
+Vérifiez la santé des conteneurs et des routes HTTP avec la [commande d’état des services](/fr/stackkits/reference/cli/status). Après un redémarrage de l’hôte ou du conteneur, lisez une vidéo ou une piste audio sur un vrai client et confirmez que votre position de reprise persiste. Si le conteneur est sain mais qu’un fichier saccade, vérifiez le CPU hôte, l’espace libre sur `/cache` et si le client transcode au lieu d’utiliser la lecture directe.
+
+[État des services](/fr/stackkits/reference/cli/status) · [Référence Jellyfin](/fr/stackkits/apps/jellyfin)
+
+[Technique](/fr/guides/stackkits/use-cases/media/architecture) · [Médias](/fr/guides/stackkits/use-cases/media)

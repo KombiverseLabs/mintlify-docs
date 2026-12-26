@@ -1,0 +1,44 @@
+---
+title: "Exécution"
+description: "Dimensionner l’hôte et comparer le conteneur unique de Cloudreve avec le démarrage multi-services de Paperless-ngx."
+sidebarTitle: "Exécution"
+icon: server
+---
+
+## Composants
+
+Sur **Standalone Compose**, **Cloudreve** tourne dans un seul conteneur avec une base SQLite intégrée et sans conteneur de base de données externe. Lorsque vous activez en plus la charge optionnelle **Paperless-ngx** (`documents`), **PostgreSQL 18** et **Valkey 9** démarrent en premier sur le réseau interne `paperless-internal`, et **Paperless-ngx 3.1.3** dépend des deux avant de servir l’interface web, le worker OCR et l’index de recherche.
+
+![Sur Standalone Compose, Cloudreve tourne dans un seul conteneur avec SQLite intégré et cloudreve-data. Lorsque l’extension optionnelle Documents est activée, PostgreSQL 18 et Valkey 9 démarrent d’abord avant que Paperless-ngx ne démarre sur le port 8000 pour l’interface web, la file OCR et la recherche.](/images/guides/files/paperless-runtime.svg)
+
+| Service | Charge | En fonctionnement normal | Quoi vérifier en cas d’échec |
+| --- | --- | --- | --- |
+| Cloudreve (`4.18.0`) | `files` (par défaut) | Sert l’interface web, l’API REST, la base SQLite et les fichiers téléversés sur le port `5212` | Vérifiez le montage `cloudreve-data`, l’espace disque libre et la santé HTTP sur `/` avant de recréer le conteneur. |
+| Paperless-ngx (`3.1.3`) | `documents` (optionnel) | Sert l’interface web, l’API, le traitement OCR et la recherche plein texte sur le port `8000` | Si les envois restent en file d’attente, vérifiez la santé de Valkey et la pression mémoire avant de redémarrer Paperless. |
+| PostgreSQL (`18`) | `documents` (optionnel) | Stocke les utilisateurs, étiquettes, correspondants, droits et métadonnées documentaires de Paperless | Vérifiez la santé `pg_isready`, l’espace sur `paperless-postgres-database` et la garde de `database-password`. |
+| Valkey (`9-alpine`) | `documents` (optionnel) | Exécute le courtier de file de tâches et le cache pour l’ingestion et l’OCR de Paperless | Vérifiez `valkey-cli ping` ; Paperless peut charger des pages tandis que l’OCR en arrière-plan se fige si Valkey est arrêté. |
+
+### Dimensionnement
+
+Le tableau ci-dessous reflète les minimums matériels et réservations déclarés dans le [catalogue StackKits](/fr/stackkits/reference/use-case-catalog).
+
+| Sélection | Minimum hôte (CPU, RAM, disque) | Réservation mémoire / limites des conteneurs | Services |
+| --- | --- | --- | --- |
+| Cloudreve · `low` | 2 cœurs, 2 Go RAM, 10 Go disque | ~192 Mo réservation mesurée (limite 1 Go) | `cloudreve` (mêmes fonctionnalités que `standard` et `high`) |
+| Cloudreve · `standard` ou `high` | 2 cœurs, 4 Go RAM, 20 Go disque | 128 Mo réservation mesurée (limite 1 Go) | `cloudreve` (choisir `high` n’ajoute ni Nextcloud ni OCR) |
+| Paperless-ngx · `standard` ou `high` | 2 cœurs, 4 Go RAM, 20 Go disque | 1,25 Go réservation (limites 2 Go appli + 1 Go PostgreSQL + 512 Mo Valkey) | `paperless`, `paperless-postgres`, `paperless-valkey` |
+| Nextcloud · `standard` ou `high` | 2 cœurs, 4 Go RAM, 20 Go disque | 768 Mo réservation (limites 3 Go appli + 1 Go PostgreSQL + 256 Mo Valkey) | `nextcloud`, `nextcloud-postgres`, `nextcloud-valkey` |
+| OpenCloud · `standard` ou `high` | 2 cœurs, 4 Go RAM, 20 Go disque | 1 Go réservation (limite 2 Go, limite 1 CPU) | `opencloud` (pas de conteneur SQL) |
+| Euro-Office · `standard` ou `high` | 2 cœurs, 4 Go RAM, 20 Go disque | 2 Go réservation (limite 4 Go) | `euro-office` (s’ajoute au-dessus de Nextcloud) |
+
+Les minimums disque ne couvrent que la plateforme. Prévoyez séparément l’espace pour les fichiers téléversés, les copies d’archive PDF/A générées, les vignettes, les index de recherche et les instantanés de sauvegarde. Exécuter Cloudreve et Paperless-ngx ensemble sur un même hôte cumule leurs besoins en mémoire et en stockage.
+
+**Exemple.** Stocker 100 Go de dossiers du foyer dans Cloudreve plus 3 000 PDF numérisés dans Paperless-ngx (chacun conservant le fichier original, un PDF d’archive OCR, une vignette et un index de recherche) demande de la marge pour les deux volumes, de l’espace libre pour le travail OCR temporaire et une destination de sauvegarde séparée.
+
+## Vérification
+
+Exécutez `stackkit status --json` dans l’espace de travail du kit. Après un redémarrage de conteneur, téléchargez un fichier précédemment téléversé depuis Cloudreve ; si Paperless-ngx est installé, recherchez un ancien document archivé et confirmez qu’un nouveau PDF de test termine bien le traitement OCR. Si seuls les nouveaux envois échouent, vérifiez l’espace disque libre avant de modifier le déploiement.
+
+[État des services](/fr/stackkits/reference/cli/status) · [Référence Cloudreve](/fr/stackkits/apps/cloudreve)
+
+[Technique](/fr/guides/stackkits/use-cases/documents-and-files/architecture) · [Fichiers](/fr/guides/stackkits/use-cases/documents-and-files)

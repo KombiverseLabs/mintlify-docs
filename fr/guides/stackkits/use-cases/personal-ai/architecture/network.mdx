@@ -1,0 +1,34 @@
+---
+title: "Réseau"
+description: "Comment Traefik route votre adresse IA vers Open WebUI ou AnythingLLM, pourquoi Ollama reste privé et comment fonctionne le connecteur sortant optionnel."
+sidebarTitle: "Réseau"
+icon: network-wired
+---
+
+## Composants
+
+Votre kit résout `ai.<domain>` vers **Traefik**, qui termine le HTTPS sur le port `443`, applique l’authentification déléguée **Access Gate** et **TinyAuth** (`remote-private` par défaut sur tous les kits via TLS, Pocket ID, clé d’accès et appareil enrôlé, sans appli VPN ; mode `local-only` optionnel ; `public` sur choix explicite), et transmet le HTTP en interne vers votre interface de discussion active. Remplacez `example.org` par le domaine affiché dans votre [Node Hub](/fr/guides/stackkits/node-hub).
+
+![Le trafic HTTPS entrant sur le port 443 atteint Traefik et Access Gate, qui routent ai.example.org vers Open WebUI sur le port 8080 ou AnythingLLM sur le port 3001. Les deux dialoguent avec Ollama sur http://ollama:11434 dans private-ai-internal, qui n’a aucun port publié sur l’hôte. Ollama utilise le trafic sortant uniquement pour les téléchargements de modèles demandés. Le connecteur IA kombify optionnel sur private-ai initie un tunnel Cloudflare sortant et ne relaie que la liste des modèles et les chemins de complétion de discussion.](/images/guides/personal-ai/ai-routes.svg)
+
+| Service | Exposition | Port / URL interne | Accès sortant |
+| --- | --- | --- | --- |
+| **Open WebUI** (`private-ai`) | HTTPS routé `ai.<domain>` derrière la connexion du kit | `:8080` → `http://ollama:11434` | Indicateurs hors ligne activés (`OFFLINE_MODE=true`, `HF_HUB_OFFLINE=1`) |
+| **AnythingLLM** (`anythingllm`) | HTTPS routé `ai.<domain>` derrière la connexion du kit | `:3001` → `http://ollama:11434` | Télémétrie désactivée (`DISABLE_TELEMETRY=true`) |
+| **Ollama** | **Non publié** (`private-ai-internal` uniquement) | `:11434` | Pont sortant pour les téléchargements de modèles demandés par le propriétaire |
+| **Connecteur IA kombify** (optionnel, `private-ai`) | **Aucun port ni route entrants** ; métriques sur `127.0.0.1:20241` | Se connecte à `http://ollama:11434` | Tunnel Cloudflare sortant vers kombify AI (liste, détails et complétions de discussion uniquement) |
+| **Modules internes** (`SearXNG`, `Tika`, `Docling`, `Qdrant`) | **Aucune route initiale**. Internes par défaut, avec accès optionnel `local` ou `remote-private`. | `:8080`, `:9998`, `:5001`, `:6333` | Seul `SearXNG` envoie des requêtes de recherche web vers l’extérieur ; `Qdrant` n’a aucun trafic sortant |
+| **LiteLLM** (`ai-gateway`) | HTTPS privé (`local` ou `remote-private`). Les applications s’authentifient directement auprès de LiteLLM avec sa clé maîtresse. | `:4000` | Aucun accès sortant |
+| **Modules navigateur** (`ComfyUI`, `Hermes`, `OpenHands`, `Paperclip`) | Routes HTTPS privées derrière la connexion du kit lorsqu’ils sont sélectionnés | `:8188`, `:9119`, `:8000`, `:3100` | Paperclip n’a aucun accès sortant. ComfyUI désactive par défaut les nœuds API externes. |
+
+### Pourquoi Ollama reste non publié
+
+L’API HTTP d’Ollama ne possède aucune authentification utilisateur intégrée. La maintenir strictement sur `private-ai-internal` sans aucun port publié sur l’hôte empêche les autres appareils de votre LAN ou d’Internet d’appeler directement `:11434`. Si vous avez besoin d’un point de terminaison API authentifié compatible OpenAI pour des outils locaux de votre réseau, évaluez le module complémentaire sélectionnable séparément **LiteLLM** (`ai-gateway`), protégé par sa clé maîtresse sous garde, au lieu de publier Ollama.
+
+## Vérification
+
+Ouvrez `https://ai.<domain>` sur votre réseau domestique et vérifiez la présence d’un cadenas HTTPS valide sans contournement de certificat. Vérifiez depuis un autre appareil de votre LAN que le port `11434` n’est pas joignable sur l’hôte. Si vous avez activé le connecteur IA kombify optionnel, utilisez **Check connection** dans **Settings → AI access** pour vérifier l’état du tunnel sortant.
+
+[Limites d’accès](/fr/guides/stackkits/use-cases/personal-ai/architecture/access) · [Usage quotidien et confiance locale](/fr/guides/stackkits/daily-use#use-it-from-a-phone-or-another-computer)
+
+[Technologie](/fr/guides/stackkits/use-cases/personal-ai/architecture) · [IA personnelle](/fr/guides/stackkits/use-cases/personal-ai)

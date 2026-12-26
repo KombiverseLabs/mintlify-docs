@@ -1,0 +1,35 @@
+---
+title: "Maintenance"
+description: "Distinguer la disponibilité bêta du catalogue de la vérification du cycle de vie, isoler les pannes de remise mail et planifier sereinement mises à niveau ou transitions."
+sidebarTitle: "Maintenance"
+icon: wrench
+---
+
+## Composants
+
+Les deux charges `mail` (Roundcube) et `mail-server` (Stalwart) sont publiées dans le catalogue en `beta` et prêtes à être appliquées sur Standalone Compose, avec des **tests automatisés de cycle de vie encore à `not tested`** dans [compatibilité du déploiement d’applications](/fr/stackkits/reference/application-delivery-compatibility). Traitez les mises à niveau et transitions de domaine avec précaution et conservez une sauvegarde indépendante avant chaque changement.
+
+### Isoler les pannes par couche
+
+| Symptôme | Première couche à vérifier | Réponse sûre |
+| --- | --- | --- |
+| Roundcube refuse toute connexion avec un avis de configuration | Configuration propriétaire de la boîte (`roundcube-mailbox`) | Terminez la configuration propriétaire des points de terminaison ; ne modifiez pas manuellement les fichiers du conteneur |
+| Roundcube lit la boîte de réception, mais l’envoi échoue ensuite | Hôte SMTP, port (`587`/`465`), mode TLS ou mot de passe d’application du fournisseur externe | Vérifiez séparément le point de terminaison SMTP enregistré ; laissez IMAP et DNS intacts |
+| L’admin web Stalwart fonctionne, mais les clients mail ont des alertes TLS | Commande Let’s Encrypt **TLS-ALPN-01** sur le port `443` | Confirmez que l’enregistrement A `mail-server.<domain>` pointe vers le nœud Cloud et attendez la fin de l’émission en cours |
+| Stalwart reçoit le courrier, mais les messages sortants restent en file | Blocage du port TCP `25` sortant chez l’hébergeur Cloud/VPS | Demandez à l’hébergeur de débloquer le port `25` ou configurez un relais sortant TLS vérifié (`587`/`465`) et mettez à jour SPF |
+| Les fournisseurs destinataires rejettent ou classent en spam le courrier Stalwart | DNS inverse (`PTR`), `SPF`, sélecteurs `DKIM` et alignement `DMARC` | Vérifiez que le `PTR` IPv4 correspond à `mail-server.<domain>` et recopiez exactement chaque enregistrement TXT chez votre hébergeur DNS |
+| L’URL de configuration d’appareil sur Roundcube renvoie `404` | État de la configuration propriétaire de la boîte | Exécutez la configuration propriétaire afin que `mailbox.php` existe sur le volume persistant |
+
+### Mises à niveau et changement de fournisseur
+
+- **Avant une mise à niveau :** vérifiez qu’un instantané Kopia hors hôte récent existe (`roundcube-database` + `roundcube-mailbox` pour Roundcube ; `stalwart-data` pour Stalwart) et consultez votre flux de mise à niveau dans [Exploitation courante](/fr/stackkits/reference/day-2-operations).
+- **Changer de guide ne migre jamais les e-mails :** activer ou désactiver `mail` ne déplace jamais de messages hors d’un fournisseur externe, et activer `mail-server` n’importe jamais automatiquement des boîtes existantes. Gardez votre parcours de remise précédent actif tant que les vérifications entrantes et sortantes n’ont pas réussi sur une boîte de test.
+- **Remplacer des points de terminaison sans risque :** relancer la configuration Roundcube remplace les serveurs IMAP/SMTP enregistrés et revient automatiquement en arrière si la vérification de connexion échoue. Relancer la configuration Stalwart met à jour un relais sortant sans redémarrer le serveur et n’écrase jamais un mot de passe de boîte existant.
+
+## Vérification
+
+Après toute mise à jour ou tout redémarrage, vérifiez chaque couche dans l’ordre : d’abord la santé de la route web (`mail.<domain>` ou `mail-server.<domain>` `/healthz/ready`), ensuite la connexion IMAP et la visibilité des dossiers, puis pour Stalwart la santé de la file d’attente et la validité du certificat TLS mail avant de reprendre le trafic normal du domaine. Vérifiez [compatibilité du déploiement d’applications](/fr/stackkits/reference/application-delivery-compatibility) à chaque mise à niveau de StackKits.
+
+[Exploitation courante](/fr/stackkits/reference/day-2-operations) · [Dépannage](/fr/guides/stackkits/troubleshooting) · [Stockage](/fr/guides/stackkits/use-cases/mail/architecture/storage)
+
+[Technique](/fr/guides/stackkits/use-cases/mail/architecture) · [Messagerie](/fr/guides/stackkits/use-cases/mail)

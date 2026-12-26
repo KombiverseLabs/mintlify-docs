@@ -1,0 +1,34 @@
+---
+title: "Configuration"
+description: "Activer mail ou mail-server indépendamment dans votre StackSpec, matérialiser les secrets en garde et exécuter la configuration approuvée par le propriétaire sans stocker de mots de passe."
+sidebarTitle: "Configuration"
+icon: sliders
+---
+
+## Composants
+
+L’activation de Messagerie s’effectue en deux étapes distinctes : vous sélectionnez d’abord la charge (`mail`, `mail-server`, ou les deux) dans votre [StackSpec](/fr/guides/stackkits/configure-stack-spec) et vous [examinez le plan généré](/fr/guides/stackkits/review-plan-and-apply) ; puis vous exécutez l’action de configuration approuvée par le propriétaire pour cette charge à l’aide d’un fichier d’identifiants privé lisible uniquement par le propriétaire.
+
+| Étape | Private Mail (`mail` / Roundcube) | Own Mail Server (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| Charge StackSpec | `mail` (alternative par défaut `roundcube`) | `mail-server` (alternative par défaut `stalwart` ; Cloud Kit uniquement) |
+| Emplacement de secret en garde | `session-key` (dérive la clé de chiffrement de session de 24 caractères de Roundcube à l’exécution) | `admin-password` (administrateur de secours pour l’initialisation et l’API admin JMAP) |
+| Entrée privée de configuration propriétaire | Hôte IMAP et SMTP, port, mode de sécurité `ssl` ou `starttls`, identifiant et mot de passe de la boîte | Domaine, partie locale de la première boîte, mot de passe de boîte (12 caractères et plus), relais TLS optionnel (hôte, port, `starttls` ou `ssl`, utilisateur, mot de passe), option `requestCertificate: false` |
+| Ce que la configuration enregistre | Uniquement les URI des serveurs IMAP/SMTP sur `roundcube-mailbox` — **jamais le mot de passe** | Domaine, clés DKIM Ed25519 et RSA, première boîte et relais masqué dans Stalwart — StackKits ne journalise ni ne persiste jamais les mots de passe |
+| Ce que la configuration vérifie | Se connecte via le propre formulaire de connexion de Roundcube puis se déconnecte ; restaure les points de terminaison précédents en cas d’échec | Vérifie la connexion IMAPS sur `993` et `EHLO`/`STARTTLS`/`AUTH` sur `587` localement, affiche tous les enregistrements DNS, demande le certificat Let’s Encrypt TLS-ALPN-01 |
+| E-mails envoyés pendant la configuration | **Aucun** | **Aucun** |
+
+### Règles de configuration importantes
+
+- **Sécurité TLS explicite sur les ports non standards :** la configuration Roundcube choisit un mode TLS par défaut uniquement sur les ports enregistrés (IMAP `993` `ssl`, `143` `starttls` ; SMTP `465` `ssl`, `587` `starttls`) et exige un choix explicite `"ssl"` ou `"starttls"` sur tout autre port.
+- **Aucune invite serveur libre sur la page de connexion :** tant que la configuration propriétaire n’a pas écrit le fichier de points de terminaison de la boîte, Roundcube refuse toute connexion et en informe le visiteur plutôt que de laisser quiconque pointer le webmail vers des serveurs arbitraires.
+- **Relances sûres et mises à jour de relais :** relancer la configuration Roundcube remplace les points de terminaison IMAP/SMTP de façon atomique. Relancer la configuration Stalwart est idempotent : elle réutilise et revérifie les domaines et boîtes existants sans changer de mot de passe, et applique les changements de relais sans redémarrage.
+- **Réglages du catalogue vs état exécutable :** le catalogue consigne des réglages de synthèse (`hosting`, `mail-domain`) comme intention de planification, tandis que le déploiement exécutable est piloté par la sélection des charges `mail` et/ou `mail-server` et par l’exécution de leurs actions de configuration décrites dans la [référence CLI setup](/fr/stackkits/reference/cli/setup).
+
+## Vérification
+
+Examinez le plan généré avant de l’appliquer afin de confirmer la charge prévue (`mail` vs `mail-server`), le nœud cible (nœud Cloud exclusif pour `mail-server`), les emplacements de secrets en garde et les ports publiés. Une fois la configuration approuvée par le propriétaire terminée, confirmez que la sortie rapporte une connexion vérifiée (et les enregistrements DNS affichés pour Stalwart) tout en envoyant zéro e-mail réel.
+
+[Configurer le StackSpec](/fr/guides/stackkits/configure-stack-spec) · [Vérifier, appliquer et contrôler](/fr/guides/stackkits/review-plan-and-apply) · [Référence CLI setup](/fr/stackkits/reference/cli/setup)
+
+[Technique](/fr/guides/stackkits/use-cases/mail/architecture) · [Messagerie](/fr/guides/stackkits/use-cases/mail)

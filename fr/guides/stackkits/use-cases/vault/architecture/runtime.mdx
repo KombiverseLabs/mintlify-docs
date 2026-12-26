@@ -1,0 +1,38 @@
+---
+title: "Moteur d’exécution"
+description: "Dimensionner l’hôte et comprendre les conteneurs, l’ordre de démarrage et les contrôles de santé derrière Vaultwarden et Passbolt CE."
+sidebarTitle: "Moteur d’exécution"
+icon: server
+---
+
+## Composants
+
+Sur **Standalone Compose**, **Vaultwarden** s’exécute dans un unique conteneur toujours actif et résident au repos, avec une base SQLite intégrée dans `/data`. **Passbolt CE** exécute deux conteneurs : `passbolt-mariadb` démarre en premier sur `passbolt-internal`, et `passbolt` attend MariaDB sur le port `3306` avant de servir HTTP sur le port `8080`.
+
+![Comparaison des moteurs d’exécution : Vaultwarden fonctionne en un seul conteneur derrière Traefik sur le port 80 avec contrôle de santé /alive et un volume sur /data ; Passbolt CE exécute passbolt-mariadb sur le port 3306 avant passbolt sur le port 8080 avec trois volumes persistants.](/images/guides/vault/vault-runtime-compare.svg)
+
+- **Vaultwarden (`vaultwarden:1.37.2`) :** Dépend de Traefik (L2) pour le routage. Écoute en interne sur le port HTTP `80`, vérifie la disponibilité via `GET /alive`, réserve `64m` de RAM avec une limite de `512m` et conserve tout dans `vaultwarden-data` (`/data`).
+- **Passbolt CE (`passbolt:5.16.0-1-ce-non-root` + `mariadb:11.8`) :** `passbolt-mariadb` s’initialise en premier (contrôle de santé `healthcheck.sh --connect --innodb_initialized`, réservation `256m` / limite `1g`) avant le démarrage de `passbolt` (`wait-for.sh` sur `passbolt-mariadb:3306`, contrôle HTTP `/healthcheck/status.json` sur le port `8080`, réservation `256m` / limite `1g`) avec trois volumes (`passbolt-gpg`, `passbolt-jwt`, `passbolt-mariadb-database`).
+
+| Service | En usage normal | Que vérifier en cas d’échec |
+| --- | --- | --- |
+| `vaultwarden` | Sert le Web Vault, l’API client Bitwarden et la synchronisation TOTP via SQLite dans `/data` | Vérifiez l’état `GET /alive`, les journaux du conteneur, le montage `vaultwarden-data` et l’espace disque libre avant de redémarrer. |
+| `passbolt-mariadb` | Stocke les ressources Passbolt chiffrées, les utilisateurs et les autorisations | Vérifiez la santé d’InnoDB et l’espace libre sur `passbolt-mariadb-database` avant de déboguer `passbolt`. |
+| `passbolt` | Sert l’application web et l’API Passbolt derrière Traefik | Confirmez que `passbolt-mariadb` est sain et vérifiez les volumes `passbolt-gpg` et `passbolt-jwt`. |
+
+### Dimensionnement et profils de calcul
+
+| Sélection | Hôte minimum | Profils de calcul | Mémoire du conteneur | Remarques |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | 2 cœurs, 2 Go de RAM, 10 Go de disque | `low`, `standard`, `high` | 64 MiB réservés, limite 512 MiB | Mêmes fonctionnalités de coffre sur les trois profils ; la mémoire mesurée au repos lors d’exécutions standards est inférieure à 30 MiB. |
+| **Passbolt CE** | 2 cœurs, 4 Go de RAM, 20 Go de disque | `standard`, `high` | 256 MiB–1 GiB par conteneur (2 conteneurs) | Nécessite MariaDB à côté du service web ; non proposé sur le profil `low`. |
+
+Les minimums disque couvrent le socle plateforme. Prévoyez séparément de la marge pour les pièces jointes (si des membres du foyer joignent des documents à des entrées) et pour la rétention des sauvegardes Kopia.
+
+## Vérification
+
+Exécutez `stackkit status --json` dans l’espace de travail du kit et confirmez que le service Vault se déclare sain. Après un redémarrage de l’hôte ou du conteneur, connectez-vous au Web Vault, déverrouillez avec votre mot de passe principal et ouvrez une entrée de test existante. Une réponse `/alive` verte prouve que le processus serveur tourne, pas que le déchiffrement ou la synchronisation client a réussi.
+
+[État des services](/fr/stackkits/reference/cli/status) · [Référence Vaultwarden](/fr/stackkits/apps/vaultwarden)
+
+[Technologie](/fr/guides/stackkits/use-cases/vault/architecture) · [Coffre](/fr/guides/stackkits/use-cases/vault)

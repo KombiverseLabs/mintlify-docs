@@ -1,0 +1,36 @@
+---
+title: "Stockage"
+description: "Voir quels volumes d’IA personnelle conservent les discussions et espaces de travail, pourquoi les poids Ollama sont exclus des sauvegardes et quelle reprise reste non vérifiée."
+sidebarTitle: "Stockage"
+icon: database
+---
+
+## Composants
+
+L’IA personnelle sépare l’état créé par l’utilisateur des volumineux poids de modèles téléchargeables afin que les instantanés de sauvegarde restent compacts et que le changement d’application de discussion conserve les modèles téléchargés.
+
+| Volume | Point de montage | Contenu | Politique de sauvegarde |
+| --- | --- | --- | --- |
+| `open-webui-data` (`private-ai`) | `/app/backend/data` | Base SQLite Open WebUI (`webui.db` + WAL), `uploads/`, `vector_db/` et `cache/` | **Source de sauvegarde déclarée** (la restauration IA complète reste non vérifiée) |
+| `anythingllm-storage` (`anythingllm`) | `/app/server/storage` | Espaces de travail AnythingLLM, documents importés, vecteurs LanceDB et paramètres d’interface liés à `.env` | **Source de sauvegarde déclarée** (la restauration IA complète reste non vérifiée) |
+| `ollama-models` (partagé) | `/root/.ollama` | Poids et manifestes des modèles Ollama téléchargés | **Exclu des sauvegardes** ; survit au remplacement de conteneur et à la restauration du volume de discussions |
+| `qdrant-storage` (uniquement si `ai-vectors` est ajouté) | `/qdrant/storage` | Collections vectorielles Qdrant | **Source de sauvegarde déclarée** (uniquement lorsque le module Qdrant est activé) |
+
+<span id="recovery" />
+
+### Limites de récupération
+
+- **La persistance de conteneur ne vaut pas sauvegarde et récupération.** Les discussions et les modèles survivent à une recréation normale des conteneurs, mais une panne de disque de l’hôte ou une suppression accidentelle de volume détruit toute donnée non sauvegardée.
+- **Le statut de cycle de vie automatisé est en attente.** Sur la version actuelle, l’IA personnelle est au statut `available, not yet lifecycle-verified` ([tableau de compatibilité](/fr/stackkits/reference/application-delivery-compatibility)). Aucune exécution automatisée ne certifie encore la sauvegarde et la restauration de bout en bout.
+- **Comment les instantanés et exports d’urgence gèrent SQLite :** Les instantanés coordonnés arrêtent l’application de discussion et Ollama pendant la capture du volume de discussions, et l’activation de restauration remplace uniquement le volume de discussions sans toucher à `ollama-models`. Pour les exports d’urgence manuels, arrêtez d’abord la charge de travail `ai` afin de copier la base SQLite et son WAL au repos (le sous-arbre régénérable `cache/` est omis lors d’un export d’urgence).
+- **Prévoyez le retéléchargement des modèles.** Conservez séparément par écrit l’étiquette et le condensat exacts du modèle. En cas de perte du disque de l’hôte, vous devrez retélécharger les poids depuis la source amont, dont la disponibilité dépend du registre amont.
+
+## Vérification
+
+1. Conservez une copie de toute invite, ébauche ou document d’espace de travail important en dehors de votre conteneur IA tant que vous n’avez pas vérifié une sauvegarde et une restauration hors hôte sur une installation de test.
+2. Vérifiez votre configuration de sauvegarde et l’état du dépôt hors hôte à l’aide de [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore) et de la [référence CLI de sauvegarde](/fr/stackkits/reference/cli/backup).
+3. Relevez l’étiquette et le condensat de chaque modèle Ollama sur lequel vous vous appuyez.
+
+[Ce qui persiste et où](/fr/guides/stackkits/use-cases/personal-ai#what-persists-where) · [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore) · [Maintenance](/fr/guides/stackkits/use-cases/personal-ai/architecture/maintenance)
+
+[Technologie](/fr/guides/stackkits/use-cases/personal-ai/architecture) · [IA personnelle](/fr/guides/stackkits/use-cases/personal-ai)

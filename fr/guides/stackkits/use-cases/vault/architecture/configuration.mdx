@@ -1,0 +1,39 @@
+---
+title: "Configuration"
+description: "Activer Vaultwarden dans votre StackSpec, établir la garde locale du jeton administrateur, inspecter le plan et vérifier le déploiement."
+sidebarTitle: "Configuration"
+icon: sliders
+---
+
+## Composants
+
+Cette recette déploie **Vaultwarden sur Standalone Compose** dans un espace de travail [Basement Kit](/fr/stackkits/kits/basement-kit) ou [Cloud Kit](/fr/stackkits/kits/cloud-kit) existant et vérifié. Elle installe uniquement Mots de passe — aucune des extensions prévues pour les secrets de service ou Bitcoin n’est sélectionnable.
+
+| Étape | Ce que StackKits prépare | Ce que vous devez voir |
+| --- | --- | --- |
+| **1 · Sélection** | Enregistre `vault` avec `alternative: vaultwarden` et `secretRefs.admin-token` dans `stack-spec.yaml` | Référence opaque `secret://workloads/vault/admin-token` ; aucun jeton en clair dans la spécification. |
+| **2 · Garde** | Crée ou réutilise localement le `admin-token` lié au propriétaire sans l’afficher | Confirmation de garde ; arrêt sécurisé en cas de garde invalide ou étrangère. |
+| **3 · Générer et planifier** | Résout `vaultwarden`, sa route Traefik, le client Pocket ID et le volume `vaultwarden-data` | Uniquement les changements attendus ; les autres charges de travail et chemins de stockage restent intacts. |
+| **4 · Appliquer et vérifier** | Démarre le conteneur, exécute les contrôles de santé et vérifie la route HTTPS | L’adresse Mots de passe apparaît dans Node Hub et réussit la vérification HTTP. |
+| **5 · Configuration propriétaire** | Prépare l’invitation du propriétaire tout en maintenant `SIGNUPS_ALLOWED=false` | Le propriétaire termine l’inscription du compte et la création du mot de passe principal dans le client. |
+
+### Activer et déployer Vaultwarden
+
+1. Dans votre `stack-spec.yaml` existant, sélectionnez `vault` dans `workloads`, avec `alternative: vaultwarden` et `runtimeAdapterRef: standalone-compose`. Définissez `secretRefs.admin-token` sur la référence opaque `secret://workloads/vault/admin-token`. Conservez le stockage et le placement existants de votre site. Suivez la structure de [Configurer un StackSpec](/fr/guides/stackkits/configure-stack-spec) (ou [Ajouter un cas d’usage](/fr/stackkits/reference/cli/use-cases#stackkit-use-cases-add) avec `vault`).
+2. Validez la sélection et établissez la garde pour `admin-token` avant de générer. La commande publiée [`stackkit secrets materialize`](/fr/stackkits/reference/cli/secrets) crée ou réutilise le secret local lié au propriétaire sans l’afficher. Exécutez `stackkit validate`, puis `stackkit secrets materialize`, puis `stackkit generate` et `stackkit plan --json` dans cet ordre.
+
+   Arrêtez-vous en cas d’erreur de validation, de garde ou de préparation. N’écrivez jamais un jeton en clair dans `stack-spec.yaml` et ne remplacez jamais une garde invalide ou étrangère pour faire passer un plan.
+3. Examinez dans le plan le placement de `vault`, sa route et le volume persistant `/data`, puis exécutez `stackkit apply` suivi de `stackkit verify --http --json`.
+4. Ouvrez l’adresse Mots de passe générée depuis [Node Hub](/fr/guides/stackkits/node-hub) et terminez la [première utilisation de Vaultwarden](/fr/stackkits/apps/vaultwarden#première-utilisation) (ou préparez l’invitation et la vérification d’e-mail Pocket ID via la [commande CLI setup](/fr/stackkits/reference/cli/setup)). Confirmez que l’inscription reste sur invitation uniquement (`SIGNUPS_ALLOWED=false`), invitez une personne et terminez l’inscription personnelle et la définition du mot de passe principal dans le Web Vault ou le client Bitwarden.
+
+Ne modifiez pas manuellement les fichiers Docker Compose ou d’environnement générés sur l’hôte cible — passez par `stack-spec.yaml` et les commandes de cycle de vie StackKits.
+
+## Vérification
+
+Sur un hôte neuf, [vérifiez les prérequis](/fr/stackkits/reference/cli/prepare) avant de commencer. Une fois `stackkit verify --http --json` réussi, inscrivez un compte, enregistrez un identifiant de test jetable (tel que **Example Shop**), verrouillez puis déverrouillez le coffre et confirmez sa synchronisation. Une invitation seule ne constitue pas un coffre opérationnel.
+
+**Périmètre de vérification :** Dans la [Compatibilité de livraison des applications](/fr/stackkits/reference/application-delivery-compatibility) et la [Compatibilité des systèmes d’exploitation](/fr/stackkits/reference/os-compatibility), `vault` autonome avec Vaultwarden est noté `supported` sur la version qui y figure lors d’exécutions de cycle de vie sur machine virtuelle neuve (install, init, generate, apply, setup-vault, verify, owner-activation, vault-email-verification, vault-restart, backup et restore). Ces exécutions automatisées ne vérifient **pas** l’inscription d’un client Bitwarden, le déchiffrement/synchronisation client après reprise, Passbolt CE, l’adaptateur `coolify`, une VM sur réseau domestique ni une installation [Cloud Kit](/fr/stackkits/kits/cloud-kit) distincte.
+
+[Référence Vaultwarden](/fr/stackkits/apps/vaultwarden) · [Réseau](/fr/guides/stackkits/use-cases/vault/architecture/network) · [Opérations jour 2](/fr/stackkits/reference/day-2-operations)
+
+[Technologie](/fr/guides/stackkits/use-cases/vault/architecture) · [Coffre](/fr/guides/stackkits/use-cases/vault)

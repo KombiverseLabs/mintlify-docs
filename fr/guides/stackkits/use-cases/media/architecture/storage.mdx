@@ -1,0 +1,58 @@
+---
+title: "Stockage"
+description: "Voir quels volumes Médias sont couverts par les instantanés Kopia, pourquoi les fichiers médias originaux restent en lecture seule et exclus, et comment s’exercer à la restauration."
+sidebarTitle: "Stockage"
+icon: database
+---
+
+![Frontière de stockage et de garde des sauvegardes Médias : les volumes d’état applicatif (/config, /data, /metadata) sont couverts par les instantanés Kopia, /cache de Jellyfin est jetable et exclu, et les bibliothèques médias sous garde du propriétaire (/media, /music, /audiobooks) sont montées en lecture seule et exclues des sauvegardes StackKits.](/images/guides/media/media-storage.svg)
+
+## Composants
+
+Médias sépare l’**état de l’application** des **fichiers médias**. Un instantané Kopia préserve vos comptes, définitions de bibliothèques, listes de lecture, marque-pages et historiques de visionnage, mais **ne sauvegarde jamais vos films, musiques ou livres audio**.
+
+### Couverture des volumes et exclusions
+
+| Application | Volume (montage conteneur) | Couverture sauvegarde | Mode de montage | Contenu |
+| --- | --- | --- | --- | --- |
+| **Jellyfin** | `jellyfin-config` (`/config`) | **Inclus** (hook quiesce-stop) | Lecture-écriture | Comptes, métadonnées de bibliothèque, historique de lecture/reprise et configuration du plugin SSO |
+| **Jellyfin** | `jellyfin-cache` (`/cache`) | **Exclu** (cache) | Lecture-écriture | Segments de transcodage jetables et vignettes temporaires |
+| **Jellyfin** | `storage.mediaRoot` ou `jellyfin-library` (`/media`) | **Exclu** (garde propriétaire) | **Lecture seule (`:ro`)** | Films, séries et vidéos personnelles — conservez une copie indépendante hors hôte |
+| **Emby** | `emby-config` (`/config`) | **Inclus** (hook quiesce-stop) | Lecture-écriture | Comptes, réglages de bibliothèque et historique de visionnage |
+| **Emby** | `storage.mediaRoot` ou `emby-library` (`/media`) | **Exclu** (garde propriétaire) | **Lecture seule (`:ro`)** | Films, séries et vidéos personnelles — conservez une copie indépendante hors hôte |
+| **Navidrome** | `navidrome-data` (`/data`) | **Inclus** (hook quiesce-stop) | Lecture-écriture | Base SQLite, utilisateurs, favoris et listes de lecture |
+| **Navidrome** | `storage.mediaRoot` ou `navidrome-library` (`/music`) | **Exclu** (garde propriétaire) | **Lecture seule (`:ro`)** | Fichiers musicaux — conservez une copie indépendante hors hôte |
+| **Audiobookshelf** | `audiobookshelf-config` (`/config`) | **Inclus** (hook quiesce-stop) | Lecture-écriture | Utilisateurs, progression d’écoute, marque-pages et configuration OIDC |
+| **Audiobookshelf** | `audiobookshelf-metadata` (`/metadata`) | **Inclus** (hook quiesce-stop) | Lecture-écriture | Couvertures, caches de chapitres et métadonnées de livres analysées |
+| **Audiobookshelf** | `storage.mediaRoot` ou `audiobookshelf-library` (`/audiobooks`) | **Exclu** (garde propriétaire) | **Lecture seule (`:ro`)** | Fichiers de livres audio et podcasts — conservez une copie indépendante hors hôte |
+
+### Règles essentielles de garde
+
+- **Un dossier hôte manquant échoue en sécurité :** si vous définissez `storage.mediaRoot`, ce dossier absolu doit déjà exister et être lisible sur l’hôte Docker cible. StackKits ne crée jamais de dossier vide et ne modifie pas les permissions hôte.
+- **Supprimer une charge conserve les volumes par défaut :** retirer une charge Médias laisse ses volumes persistants sur disque sauf suppression explicite, et ne touche jamais à un dossier hôte monté par le propriétaire.
+- **Différences d’adaptateur :** sur Coolify, [Compatibilité du déploiement d’applications](/fr/stackkits/reference/application-delivery-compatibility) répertorie `media` sans sauvegarde ni restauration. Utilisez **Standalone Compose** si vous vous appuyez sur les sauvegardes de modules Kopia de StackKits.
+
+## Vérification
+
+Vérifiez l’état du dépôt et les volumes couverts via la [référence d’état des sauvegardes](/fr/stackkits/reference/cli/backup#stackkit-backup-status). Si Kopia n’est pas encore configuré, commencez par [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore).
+
+- Confirmez que `data.ready` vaut `true` et résolvez tout avertissement avant de vous fier à un calendrier.
+- Dans `data.coverage`, vérifiez la présence du volume d’état de chaque application activée (`jellyfin-config` ou `emby-config`, `navidrome-data`, ainsi que `audiobookshelf-config` et `audiobookshelf-metadata`).
+- Confirmez que votre dépôt Kopia réside **hors** de l’hôte hébergeant les données principales, et vérifiez séparément que votre sauvegarde indépendante de `/media`, `/music` et `/audiobooks` est à jour et lisible.
+
+<span id="recovery"></span>
+
+## Restauration
+
+Exercez-vous à la restauration sur un **kit de test séparé** avec des fichiers d’essai jetables — jamais sur le serveur de votre foyer en production. Suivez [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore) :
+
+1. Sur le kit de test, ajoutez une vidéo (ou une piste audio) de test sans enjeu, créez une liste de lecture ou un marque-page de test et vérifiez la lecture. Gardez une copie indépendante du fichier média hors du kit.
+2. Prenez un nouvel instantané Kopia, puis renommez la liste de lecture ou supprimez le marque-page de test dans l’application et confirmez que la modification apparaît en ligne.
+3. **Mettez en zone de transit** la restauration d’abord pour vérifier l’extraction — l’état modifié doit rester en ligne pendant la mise en transit.
+4. **Activez** la restauration en transit uniquement sur le kit de test (l’activation remplace chaque volume couvert sur ce kit, y compris d’autres applications). Après activation, reconnectez-vous, confirmez le retour de la liste de lecture ou du marque-page d’origine et vérifiez que le fichier média se lit toujours depuis son montage en lecture seule.
+
+**Périmètre de vérification :** Médias autonome est actuellement indiqué `unverified` dans [Compatibilité du déploiement d’applications](/fr/stackkits/reference/application-delivery-compatibility) en attente d’un reçu de cycle de vie de la version actuelle, et Emby, Navidrome et Audiobookshelf ne disposent pas encore de reçus automatisés de restauration. Un exercice de restauration ne prouve la récupération que pour le kit, l’instantané et la copie média exacts que vous avez testés.
+
+[Vérification sauvegarde Jellyfin](/fr/guides/stackkits/use-cases/media/jellyfin#jf-backup) · [Votre bibliothèque et vos sauvegardes](/fr/guides/stackkits/use-cases/media/library) · [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore)
+
+[Technique](/fr/guides/stackkits/use-cases/media/architecture) · [Médias](/fr/guides/stackkits/use-cases/media)

@@ -1,0 +1,34 @@
+---
+title: "Exécution"
+description: "Vérifier les dépendances de conteneurs, les sondes de santé, les prérequis matériels et les limites de profil pour Développement et Workbench host."
+sidebarTitle: "Exécution"
+icon: server
+---
+
+## Composants
+
+Chaque charge Développement tourne sur son propre réseau Docker isolé sous **Standalone Compose**. Gitea et Forgejo sont des services SQLite mono-conteneur, et l’hôte Workbench optionnel tourne dans un seul conteneur Linux `amd64`.
+
+| Service | Réseau et dépendance | Contrôle de santé | Quoi vérifier en cas d’échec |
+| --- | --- | --- | --- |
+| **Gitea** (`gitea`) | `gitea-internal` · conteneur autonome rootless | HTTP `GET /api/healthz` sur `:3000` | Vérifiez les deux montages `gitea/data` et `gitea/config`, l’espace disque libre et la réconciliation du propriétaire local avant de redémarrer. |
+| **Forgejo** (`forgejo`) | `forgejo-internal` · conteneur autonome rootless | HTTP `GET /api/healthz` sur `:3000` | Vérifiez le montage `forgejo/data`, l’espace disque libre et la réconciliation du propriétaire local. |
+| **Hôte Workbench** (`workbench-host`) | `workbench-host-internal` · optionnel, trafic sortant | Sonde HTTP sur `:3773` | Confirmez que le nœud est un Linux `amd64` en profil Standard et que la configuration Connect explicite a été achevée. |
+
+### Dimensionnement et profils de calcul
+
+| Charge / extension | Profils de calcul | Minimum hôte | Enveloppe mémoire | Notes d’exécution |
+| --- | --- | --- | --- | --- |
+| **Gitea** (`dev`) | Standard, High (`low` exclu) | 2 cœurs · 4 Go RAM · 20 Go disque | 256 Mo réservés · 2 Go limite | Mêmes fonctions d’exécution en Standard et High ; prévoyez le disque séparément pour les dépôts et Git LFS. |
+| **Forgejo** (`dev`) | Standard, High (`low` exclu) | 2 cœurs · 4 Go RAM · 20 Go disque | 256 Mo réservés · 2 Go limite | Même empreinte d’exécution que Gitea dans un seul volume. |
+| **Hôte Workbench** (`dev-workbench`) | **Standard uniquement** (`low` et `high` exclus) | 2 cœurs · 4 Go RAM · 20 Go disque · **`amd64` uniquement** | 512 Mo réservés · 4 Go limite | Expérimental ; validation d’exécution en attente ; configuration manuelle Connect et fournisseur requise. |
+
+**Exemple de dimensionnement.** Dix petits dépôts de code source occupent bien moins de 1 Go, tandis que des binaires firmware, des jeux de données ou des fichiers Git LFS peuvent croître rapidement. Prévoyez un budget disque séparé pour la croissance des dépôts et les instantanés hors hôte ; le minimum de 20 Go ne couvre que la base plateforme.
+
+## Vérification
+
+Vérifiez la santé des conteneurs en cours via la [référence d’état des services](/fr/stackkits/reference/cli/status). Une sonde HTTP prête prouve seulement qu’un processus répond : confirmez le bon fonctionnement réel en poussant un commit vers `garden-sensors` sur HTTPS.
+
+[Référence d’état des services](/fr/stackkits/reference/cli/status) · [Référence opérateur Gitea](/fr/stackkits/apps/gitea)
+
+[Technique](/fr/guides/stackkits/use-cases/development/architecture) · [Développement](/fr/guides/stackkits/use-cases/development)

@@ -1,0 +1,64 @@
+---
+title: "Exécuter kombify sur Proxmox VE"
+description: "Utiliser une installation Proxmox VE existante pour que Homelab y crée des machines virtuelles invitées pour votre homelab"
+sidebarTitle: "Proxmox VE"
+icon: "server"
+---
+
+<Warning>
+La prise en charge de Proxmox VE est implémentée, mais sa qualification vérifiée reste en attente. La page [Compatibilité des systèmes d’exploitation](/fr/stackkits/reference/os-compatibility) renvoie aux déploiements d’hyperviseur et à leurs preuves par version. Pour la version actuelle, le déploiement Proxmox ne dispose pas encore d’une exécution complète vérifiée : considérez donc ce parcours comme un aperçu.
+</Warning>
+
+Proxmox VE est un hyperviseur qui vous appartient déjà. kombify ne le loue pas, ne le facture pas et ne l’administre pas. Homelab l’utilise comme emplacement pour créer des machines virtuelles invitées, et le StackKit tourne à l’intérieur d’un invité.
+
+## Comment l’ensemble s’articule
+
+- Homelab crée les invités via l’API Proxmox.
+- Le StackKit tourne à l’intérieur de l’invité. Il ne tourne jamais sur l’hôte Proxmox.
+- [kombify Guard](/fr/homelab/guard/overview) tourne sur le nœud Proxmox et joint votre homelab via une connexion sortante. Aucun accès entrant vers le nœud n’est nécessaire.
+- Un invité créé par Homelab peut être décommissionné ensuite. Les invités déjà présents sur le nœud restent en dehors de ce périmètre de suppression.
+
+## Invités pris en charge
+
+| Invité | Statut |
+| --- | --- |
+| Images cloud Ubuntu 26.04 (par défaut) et Ubuntu 24.04 | Première livraison |
+| Invité dédié Home Assistant OS | Première livraison, voir [Home Assistant](/fr/guides/stackkits/home-assistant-os) |
+| Conteneurs LXC | Ultérieurement, non disponible |
+| Installation de Proxmox VE lui-même | Ultérieurement, non disponible |
+| Autres hyperviseurs | Ultérieurement, non disponible |
+
+Les invités Ubuntu nécessitent au moins 2 cœurs CPU, 2 Gio de mémoire et 32 Gio de disque. Homelab utilise des images fournisseurs épinglées et vérifiées par somme de contrôle et ne modifie jamais l’image d’un invité déjà existant.
+
+## Ce dont vous avez besoin
+
+- Une installation Proxmox VE que vous pouvez administrer.
+- Un stockage actif sur le nœud. Les disques invités et le stockage de transit sont distincts : le stockage de disques héberge les images des invités (par exemple `local-lvm`, ZFS, Ceph ou stockage répertoire), tandis que le stockage local de transit conserve les imports et extraits. Le pré-amorçage automatique décrit ci-dessous active les types de contenu `import`, `snippets` et `vztmpl` sur le stockage local de transit sans supprimer le contenu existant.
+- Un pont réseau LAN actif pour l’invité.
+- Un accès administrateur au shell de l’hôte Proxmox. La connexion du nœud crée un jeton API Proxmox strictement limité sur le nœud lui-même ; il est stocké dans un fichier protégé, Guard le lit localement et Homelab ne stocke jamais vos identifiants Proxmox.
+
+## Les étapes dans l’assistant
+
+1. À l’étape serveur de l’assistant de création, choisissez le système **Proxmox hypervisor**. La configuration Linux standard reste le choix par défaut pour tout autre appareil.
+2. Générez la commande de connexion et exécutez-la dans le shell de l’hôte Proxmox en tant qu’administrateur. Aucune commande Proxmox séparée n’est nécessaire : la commande de connexion habituelle détecte l’hôte Proxmox, ignore l’installation de Docker et du StackKit qu’un serveur normal recevrait, prépare le nœud via le pré-amorçage automatique, puis démarre seulement Guard. Guard démarre sur le nœud et se signale à votre homelab. Si l’étape de pré-amorçage échoue, l’hôte reste connecté et indique que la configuration locale est encore en attente ; corrigez le problème signalé, relancez `homelab substrate bootstrap` sur le nœud et redémarrez `homelab-agent`. Un nœud connecté comme serveur managé (loué) n’est jamais transformé ainsi en substrat Proxmox.
+3. Sélectionnez **Enable guest management** dans l’assistant et autorisez la connexion. Ce n’est qu’à partir de là que Homelab peut créer des invités sur ce nœud via Guard.
+4. À l’étape **Hypervisor**, choisissez le serveur Proxmox connecté, son stockage et son pont LAN, puis définissez le CPU, la mémoire et le disque du nouveau serveur.
+5. Terminez l’assistant. Homelab prépare l’invité, l’enrôle et exécute le StackKit sélectionné à l’intérieur. En cas d’interruption, la progression reprend avec la même opération.
+
+Sur le nœud lui-même, la même préparation idempotente peut être exécutée ou relancée manuellement : `homelab substrate bootstrap` (le binaire provient du programme d’installation de connexion) crée le jeton API restreint, épingle le certificat API local et active les types de contenu du stockage de transit. La commande de connexion ci-dessus exécute la même préparation pour vous.
+
+Les hôtes Proxmox et les machines virtuelles invitées que Homelab crée dessus sont remontés dans le Home Graph et la vue d’ensemble du foyer de votre homelab, ce qui vous permet de voir ce qui tourne sur le nœud sans ouvrir Proxmox.
+
+**Find Proxmox on my network** est un raccourci facultatif. Il ne fonctionne qu’avec un client Homelab local sur le même réseau. Sans client local, vous connectez le nœud manuellement. Un nœud détecté nécessite tout de même votre autorisation avant que Homelab puisse y gérer des invités.
+
+Si un cas d’usage sélectionné nécessite un GPU, l’assistant propose un GPU signalé par le nœud sans rien vous demander de saisir. Si le nœud n’en signale aucun, l’étape indique ce qui manque.
+
+## Ce qui reste en attente
+
+La prise en charge de Proxmox est implémentée, mais une exécution complète en conditions réelles sur une version courante n’est pas encore terminée ; le déploiement reste donc non vérifié tant qu’une vérification complète de bout en bout n’a pas réussi. Vérifiez [Compatibilité des systèmes d’exploitation](/fr/stackkits/reference/os-compatibility) pour connaître l’état actuel avant de vous appuyer dessus.
+
+## Étapes suivantes
+
+- [Modes de fonctionnement de Homelab](/fr/homelab/operating-modes)
+- [Rôles des nœuds](/fr/homelab/node-roles)
+- [Images](/fr/stackkits/images)

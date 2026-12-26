@@ -1,0 +1,293 @@
+---
+title: "Sauvegarder et restaurer un Basement Kit"
+description: "Vérifier ce que contient votre sauvegarde, tester une restauration sans toucher aux données en production et contrôler vos fichiers dans l’application."
+sidebarTitle: "Sauvegarder et restaurer"
+icon: clock-rotate-left
+---
+
+Utilisez un kit de test avec des données jetables pour vous entraîner. Conservez le dépôt de sauvegarde séparé des données qu’il protège. Gardez une copie indépendante de tout ce que vous ne pouvez pas remplacer.
+
+La sauvegarde fait partie de chaque homelab, y compris sur votre propre matériel, sans nécessiter d’abonnement. Un abonnement ajoute simplement une copie supplémentaire sur un autre emplacement.
+
+<span id="what-happens-by-itself"></span>
+
+## Ce qui se fait automatiquement
+
+Chaque serveur se sauvegarde lui-même. Chaque application réussie ou mise à niveau configure le dépôt local et son calendrier quotidien. Un serveur sans instantané en crée un premier environ dix minutes plus tard. Ensuite, il en crée un par jour, à 02 h 00 UTC par défaut.
+
+Un instantané arrête brièvement les applications puis les redémarre. La [commande status](/fr/stackkits/reference/cli/status) indique chaque état dans lequel le serveur n’est pas sauvegardé, ainsi que la commande permettant de le corriger.
+
+```bash
+# Relancer la configuration en cas d’échec
+stackkit backup ensure
+
+# Désactiver ou réactiver les instantanés planifiés
+stackkit backup schedule disable --owner-approve
+stackkit backup schedule enable --owner-approve
+```
+
+Un calendrier désactivé reste inactif jusqu’à ce que vous le réactiviez.
+
+<span id="keep-a-second-copy-on-a-drive"></span>
+
+## Conserver une seconde copie sur un disque
+
+La sauvegarde locale se trouve sur le même disque que vos données en production. Branchez un disque d’au moins 4 Go sur le serveur et exécutez ces commandes en tant que root depuis l’espace de travail.
+
+```bash
+sudo stackkit drive list
+sudo stackkit drive use <drive-id> --owner-approve
+sudo stackkit drive status
+```
+
+Copiez `<drive-id>` depuis la liste. La première copie démarre immédiatement et chaque exécution de sauvegarde ultérieure la met à jour. La copie est chiffrée. Elle contient vos données et vos photos, mais aussi les réglages et les clés du serveur, afin que [tout le foyer puisse être restauré](#restore-the-whole-home-from-a-drive) à partir d’elle.
+
+Les fichiers déjà présents sur le disque restent intacts. Un disque neuf et non formaté doit d’abord être formaté : ajoutez `--erase`. StackKits ne le fait que lorsqu’aucune donnée n’est détectée sur le disque. Cela ne garantit pas qu’il soit vide ; vous seul le savez. Un disque contenant déjà des fichiers n’est jamais formaté.
+
+```bash
+# Mettre à jour la copie maintenant
+sudo stackkit drive sync
+
+# Arrêter d’utiliser le disque ; tout ce qui s’y trouve reste intact
+sudo stackkit drive stop --owner-approve
+```
+
+### Vérifier la copie
+
+`sudo stackkit drive status` affiche l’état de la copie et la prochaine action à effectuer. La [commande status](/fr/stackkits/reference/cli/status) l’affiche également, avec le reste de la sauvegarde.
+
+| État | Signification |
+| --- | --- |
+| `current` | La copie est à jour. |
+| `outdated` | La copie n’est plus à jour. Exécutez `sudo stackkit drive sync`. |
+| `not-connected` | Le disque est débranché. Rebranchez-le ; la prochaine sauvegarde mettra la copie à jour. |
+| `waiting-for-first-copy` | La première copie n’est pas encore terminée. |
+| `failed` | La dernière copie a échoué. La sortie en précise la raison. |
+| `not-selected` | Aucun disque n’est sélectionné pour la sauvegarde. |
+
+L’état signale aussi l’absence de clé de récupération ou le fait qu’une copie ne contient que des fichiers. `sudo stackkit drive sync` ajoute les réglages et les clés.
+
+<span id="create-the-recovery-key"></span>
+
+### Créer la clé de récupération
+
+Sans clé de récupération, personne ne peut ouvrir la copie si le serveur disparaît. Dans Homelab, choisissez **Set up recovery** sur la [page du serveur](/fr/homelab/overview#backup). Ou créez la clé sur le serveur :
+
+```bash
+sudo stackkit break-glass setup --owner-approve
+sudo stackkit drive sync
+```
+
+La commande affiche une seule fois une clé de récupération et un code de récupération, puis vous demande de ressaisir un groupe du code. Conservez les deux à l’écart du serveur et du disque.
+
+<span id="several-servers"></span>
+
+### Un homelab comportant plusieurs serveurs
+
+Une seule clé de récupération suffit pour tous les serveurs. Configurez-la sur le serveur qui gère la connexion. Chaque serveur ayant rejoint le homelab scelle alors automatiquement la copie sur son propre disque de sauvegarde avec cette clé. Il ne reçoit que la partie publique, qui verrouille la copie mais ne peut pas l’ouvrir. Votre clé de récupération ouvre la copie sur disque de n’importe quel serveur du homelab.
+
+Si `drive status` sur un serveur rattaché continue ensuite de signaler une clé manquante, exécutez `sudo stackkit drive sync` sur ce serveur.
+
+### Disques formatés en exFAT, FAT32 ou NTFS
+
+Ces disques fonctionnent directement. Sous Ubuntu, StackKits installe automatiquement un pilote exFAT ou NTFS manquant lorsque le serveur est connecté à Internet. Laissez le disque branché pendant qu’une copie est en cours.
+
+- **NTFS :** si le disque a été débranché pendant une copie, ou si Windows l’a laissé ouvert, rien n’y est écrit. Branchez-le sur un ordinateur Windows, laissez Windows le vérifier et éjectez-le proprement. Rebranchez-le ensuite sur le serveur et exécutez `sudo stackkit drive sync`.
+- **FAT32 :** si le disque a été débranché pendant une copie, rebranchez-le. Le serveur le vérifie avant d’écrire à nouveau et n’écrit rien sur un disque endommagé. S’il signale une erreur, réparez le disque sous Windows ou macOS. FAT32 ne peut pas stocker un fichier unique de plus de 4 Go, ce qui compte pour les films.
+
+### Utiliser un disque pour les films, la musique et les livres audio
+
+Définissez `storage.mediaRoot` dans `stack-spec.yaml` sur le dossier affiché par la première commande ci-dessous, puis générez et appliquez. La sauvegarde ne copie pas les fichiers stockés sur un disque média.
+
+```bash
+# Après cette commande, définissez storage.mediaRoot, puis exécutez les deux suivantes
+sudo stackkit drive use <drive-id> --for media --owner-approve
+stackkit generate
+stackkit apply
+
+# Arrêter d’utiliser le disque média ; tout ce qui s’y trouve reste intact
+sudo stackkit drive stop <drive-id> --for media --owner-approve
+```
+
+<span id="restore-the-whole-home-from-a-drive"></span>
+
+## Restaurer tout le foyer sur un nouveau serveur
+
+Si le serveur est perdu, un nouveau serveur redevient le même foyer : avec ses applications, ses données, ses photos, ses adresses et ses comptes. Il vous faut :
+
+- un nouveau serveur équipé de Docker, connecté à votre réseau, sans homelab installé ;
+- le disque de sauvegarde du serveur qui hébergeait la connexion ;
+- le fichier `homelab-recovery.txt` téléchargé depuis Homelab. Utilisez-le tel quel. Un fichier texte contenant votre clé de récupération, la longue ligne commençant par `AGE-SECRET-KEY-`, fonctionne également.
+
+<Warning>
+  Ne restaurez que lorsque l’ancien serveur est perdu ou définitivement éteint. Sinon, le même foyer existerait en double.
+</Warning>
+
+Travaillez dans un nouveau dossier vide. Installez la commande, branchez le disque et placez `homelab-recovery.txt` dans ce dossier. L’aperçu affiche la date de la copie, les applications et photos qu’elle contient ainsi que ce qui manque. Il ne modifie rien.
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --preview --key-file homelab-recovery.txt
+```
+
+S’il s’agit bien du foyer attendu, restaurez-le et démarrez-le :
+
+```bash
+sudo stackkit drive restore <drive-id> --owner-approve --key-file homelab-recovery.txt
+sudo stackkit generate
+sudo stackkit apply
+```
+
+Si la restauration est interrompue, relancez la même commande. Pour utiliser une copie plus ancienne listée dans l’aperçu, ajoutez `--copy <copy-id>`.
+
+Après la restauration :
+
+- **Adresses :** les adresses locales du foyer pointent désormais vers le nouveau serveur. Si son adresse réseau diffère de l’ancienne, saisissez la nouvelle adresse comme serveur DNS sur votre routeur ou vos appareils.
+- **Vous :** connectez-vous avec votre clé d’accès (passkey) existante.
+- **Appareils :** tous sont déconnectés. Reconnectez chacun d’eux avec une clé d’accès (passkey).
+- **Autres personnes :** leurs comptes sont suspendus, car la copie ne peut pas savoir qui vous avez retiré après sa création. Réactivez chaque personne avec la première commande ci-dessous. Si vous n’avez retiré aucune personne ni aucun appareil depuis la copie, vous pouvez ajouter `--nothing-removed-since` lors de la restauration : tout reste alors en l’état.
+- **Code de récupération :** l’ancien code ne fonctionne plus. La seconde commande ci-dessous en crée un nouveau. Elle attend votre approbation avec votre clé d’accès sur un appareil connecté.
+
+```bash
+# Réactiver une personne
+sudo stackkit user activate <username> --owner-approve
+
+# Créer un nouveau code de récupération
+sudo stackkit break-glass code --owner-approve
+```
+
+Le nouveau serveur n’utilise pas encore le disque pour ses sauvegardes. Lancez une sauvegarde et sélectionnez de nouveau le disque, puis supprimez `homelab-recovery.txt` du serveur.
+
+```bash
+sudo stackkit backup run
+sudo stackkit drive use <drive-id> --owner-approve
+```
+
+<span id="read-the-backup-back-from-a-drive"></span>
+
+### Relire uniquement les fichiers depuis un disque
+
+Cette méthode fonctionne sur n’importe quel ordinateur Linux équipé de Docker et avec le disque de n’importe quel serveur du homelab. Elle écrit la copie la plus récente des fichiers et photos dans un dossier vide, sans toucher aux applications en cours d’exécution.
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+sudo stackkit drive list
+sudo stackkit drive restore <drive-id> --to /srv/restored --key-file homelab-recovery.txt
+```
+
+Utilisez aussi cette méthode pour le disque d’un serveur simplement rattaché au homelab ou pour une copie contenant uniquement des fichiers. Aucun des deux ne permet de reconstruire tout un foyer.
+
+<span id="photos-in-the-backup"></span>
+
+## Les photos dans la sauvegarde
+
+Les photos font partie de la sauvegarde de chaque serveur. Après chaque exécution de sauvegarde, chaque photothèque est copiée pendant que son application continue de tourner : sur le disque de sauvegarde s’il y en a un, sinon sur le disque du serveur tant qu’il reste de l’espace. Si l’espace manque, l’état indique la capacité manquante et demande un disque.
+
+```bash
+sudo stackkit backup photos status
+sudo stackkit backup photos copy
+sudo stackkit backup photos restore --to /srv/restored-photos --owner-approve
+```
+
+`status` indique où se trouve la copie, `copy` la met à jour immédiatement et `restore` écrit la copie la plus récente dans un dossier vide sans toucher à l’application en service.
+
+<span id="choose-what-to-protect"></span>
+
+## Choisir quoi protéger
+
+La couverture `content` par défaut vous permet de vous entraîner avec un document dans [Fichiers](/fr/stackkits/apps/cloudreve). Pour [Photos](/fr/guides/stackkits/use-cases/photos), l’instantané couvre la base de données, pas les originaux. Ceux-ci sont [copiés séparément](#photos-in-the-backup). Restaurer uniquement la base de données depuis un instantané peut désynchroniser la photothèque.
+
+Si vous disposez de suffisamment d’espace, vous pouvez vous entraîner avec Photos. Sinon, utilisez Fichiers. Pour un nouveau kit de test Photos, [configurez le StackSpec](/fr/guides/stackkits/configure-stack-spec) avant le premier déploiement.
+
+1. Définissez `backupPolicy.coverage` sur `media` dans `stack-spec.yaml`.
+2. Si `backupPolicy.dataClasses` liste des classes individuelles, vérifiez cette liste. Incluez `database` et `photos` une fois chacune. Conservez les autres classes nécessaires, comme `large-media` pour d’autres charges médias. Modifier uniquement le groupe laisse cette liste inchangée.
+3. Suivez les [étapes de configuration Photos](/fr/guides/stackkits/use-cases/photos#set-it-up) pour valider, générer, appliquer et vérifier le kit de test.
+
+Dans l’application, placez un document de test dans un dossier nommé ou une photo de test dans un album nommé. Notez le nom, le nombre d’éléments et la version de l’application. Conservez le fichier original ailleurs.
+
+## Vérifier ce que le prochain instantané inclura
+
+Vérifiez votre [version installée de StackKits](/fr/stackkits/reference/cli/version). Comparez-la avec la colonne **Lifecycle test** dans [Compatibilité du déploiement d’applications](/fr/stackkits/reference/application-delivery-compatibility). Le programme d’installation peut recommander une version antérieure. Si la version ou l’application diffère, considérez la restauration sur votre installation comme non vérifiée.
+
+Exécutez les commandes ci-dessous dans Bash depuis l’espace de travail du kit appliqué. L’application du kit a déjà configuré le dépôt Kopia local. Vérifiez son état avant de créer un instantané manuellement. Si le dépôt manque, voir [Ce qui se fait automatiquement](#what-happens-by-itself).
+
+```bash
+stackkit backup status --json
+```
+
+1. Vérifiez que `data.ready` vaut `true`. Si un champ `data.warning` apparaît, arrêtez-vous et vérifiez quel plan vous avez appliqué.
+2. Examinez `data.coverage`. Comparez `managedVolumeNames` et `applicationVolumes` avec les données dont vous avez besoin. Vérifiez `excludePaths` et, lorsqu’il est présent, `excludedDataClasses`. Arrêtez-vous si un volume requis manque ou est exclu.
+3. Pour Photos, confirmez que les volumes sélectionnés incluent à la fois la base de données et les fichiers originaux. Vérifiez la présence de `database` et `photos` dans `data.coverage.dataClasses`. Arrêtez-vous si vous ne pouvez pas confirmer les deux.
+
+La couverture décrit les sources sélectionnées. Si `applicationRecovery` ou `offHostRecovery` indique `unverified`, le rapport d’état ne peut pas confirmer que l’application sait lire les données restaurées ni que vous pouvez restaurer sur un autre hôte.
+
+## Prendre un nouvel instantané
+
+Choisissez un moment où les applications concernées peuvent être brièvement indisponibles pendant la sauvegarde.
+
+```bash
+stackkit backup run --json
+```
+
+Comparez `data.snapshot.createdAt` à l’heure de la sauvegarde. Enregistrez ensemble `data.id` et `data.operationId`. Le premier est l’ancre d’instantané. Copiez-le en entier, y compris son préfixe unique `sha256:`.
+
+<Warning>
+  Omettez `--operation-id` pour un nouvel instantané. StackKits génère un nouvel identifiant. Ne réutilisez un identifiant que pour réessayer la même opération. Une opération terminée peut renvoyer l’ancien instantané même si des fichiers ont changé depuis.
+</Warning>
+
+## Restaurer dans une zone de transit isolée
+
+Sur le **kit de test uniquement**, renommez le dossier ou l’album après la prise de l’instantané. Vérifiez que le nouveau nom apparaît dans l’application.
+
+En tant que propriétaire, collez l’ancre d’instantané lorsque vous y êtes invité.
+
+```bash
+read -r -p "Snapshot anchor including sha256: " snapshot_id
+stackkit backup restore "${snapshot_id:?Missing snapshot anchor}" --owner-approve --json
+```
+
+Vérifiez que `data.snapshotAnchorId` correspond à l’ancre choisie. Enregistrez le **nouveau** `data.id` comme résultat de restauration et `data.operationId` comme opération de mise en zone de transit. Si la commande échoue ou si les identifiants diffèrent, arrêtez-vous.
+
+La mise en zone de transit extrait l’instantané sans remplacer les volumes actifs. Les vérifications de service continuent de porter sur l’installation courante. Sur le kit de test, le nouveau nom doit encore être visible. **Arrêtez-vous ici** si vous souhaitez uniquement tester l’extraction.
+
+## Activer la restauration en transit
+
+<Warning>
+  Pour vous entraîner, activez uniquement sur le kit de test. L’activation remplace les données en production dans les volumes sélectionnés et redémarre les services. Les modifications intervenues depuis l’instantané peuvent disparaître de l’application. Avant de continuer, vérifiez la version de l’application et les emplacements de stockage, conservez à part les données plus récentes et assurez-vous d’utiliser le bon résultat de restauration.
+</Warning>
+
+Créez et notez un identifiant d’activation **avant** de lancer la modification. Vous en aurez besoin même si la commande s’interrompt avant d’afficher un résultat.
+
+```bash
+activation_id="activate-$(date -u +%Y%m%d-%H%M%S)-${RANDOM}"
+printf '%s\n' "$activation_id"
+```
+
+Dans le même shell, collez le résultat de restauration issu de la mise en zone de transit lorsque vous y êtes invité.
+
+```bash
+read -r -p "Restore result including sha256: " restore_id
+stackkit backup restore activate "${restore_id:?Missing restore result}" \
+  --owner-approve --operation-id "${activation_id:?Missing activation ID}" --json
+```
+
+Vérifiez que `data.status` vaut `activated` et que `data.restoreResultId` correspond au résultat de restauration. Enregistrez `data.safetySnapshotId`.
+
+## Récupérer une activation interrompue
+
+Si l’activation s’est arrêtée, utilisez l’identifiant d’activation enregistré avant la modification. Ne démarrez pas une seconde activation.
+
+```bash
+read -r -p "Saved activation ID: " saved_id
+stackkit backup restore recover "${saved_id:?Missing activation ID}" \
+  --owner-approve --rollback --json
+```
+
+Vérifiez `data.status`. Si l’interruption s’est produite avant la validation de la modification, `recovered` signifie que les volumes précédents ont été rétablis. Après validation, la récupération conserve les données activées et termine le travail restant : le résultat est alors `activated`.
+
+## Vérifier les données dans l’application
+
+Après une activation réussie, reconnectez-vous. Vérifiez un élément plus ancien ainsi que l’élément le plus récent attendu dans l’instantané. Sur le kit de test, le dossier ou l’album doit retrouver son **nom d’origine**. Comparez le nombre d’éléments, téléchargez le fichier original et vérifiez qu’il correspond à la copie conservée à part.
+
+Si l’application signale une erreur de base de données, si un compteur diffère ou si un original manque, conservez votre copie indépendante. Suspendez les imports et les mises à jour jusqu’à avoir expliqué l’écart. Répétez l’exercice après tout changement de stockage, d’application ou de version.

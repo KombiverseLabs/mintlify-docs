@@ -1,0 +1,53 @@
+---
+title: "DNS et prérequis serveur"
+description: "Choisir entre conserver votre fournisseur mail existant ou exploiter un nœud Cloud dédié, des enregistrements DNS, un DNS inverse et un relais sortant pour Stalwart."
+sidebarTitle: "DNS"
+icon: globe
+keywords: ["DNS", "MX", "SPF", "DKIM", "DMARC", "PTR", "DNS inverse", "port 25", "smarthost", "relais", "nœud Cloud"]
+---
+
+Conserver votre fournisseur mail existant avec [Roundcube](/fr/guides/stackkits/use-cases/mail/roundcube) ne nécessite **aucune modification DNS, aucune IPv4 publique fixe et aucun port mail ouvert**. Tout ce qui suit s’applique uniquement si vous choisissez séparément la charge optionnelle `mail-server` avec [Stalwart](/fr/guides/stackkits/use-cases/mail/stalwart).
+
+## Comparer les deux décisions
+
+| Question | Conserver votre fournisseur (`mail` / Roundcube) | Exploiter votre propre serveur mail (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| Où tourne le service ? | Basement Kit chez vous ou nœud Cloud | Nœud Cloud dédié uniquement ; les nœuds domestiques sont refusés |
+| Partagé avec d’autres applis ? | Oui, aux côtés d’autres charges du kit | Non ; `mail-server` requiert un nœud exclusif (les services plateforme restent) |
+| Modifications DNS ou MX nécessaires ? | Aucune ; StackKits ne touche à rien dans le DNS | Vous publiez A, MX, SPF, DKIM, DMARC et SRV optionnel chez votre fournisseur DNS |
+| Prérequis chez l’hébergeur | Accès Internet sortant normal vers IMAP/SMTP | IPv4 publique fixe (pas IPv6 seul), enregistrement PTR correspondant, TCP ouverts 25, 465, 587, 993, 4190, 443 |
+| Réputation d’envoi sortant | Gérée par votre fournisseur mail externe | SMTP direct sur port 25 (si débloqué) ou votre propre relais TLS vérifié |
+| Qui détient les e-mails faisant autorité ? | Votre fournisseur externe | Le volume RocksDB `stalwart-data` de Stalwart sur le nœud dédié |
+
+## Prérequis fournisseur pour Stalwart
+
+Avant d’activer `mail-server`, confirmez ces quatre points côté hébergeur :
+
+1. **Nœud Cloud dédié, jamais un kit domestique.** Les kits domestiques publient leurs routes en sortie via une trame d’accès externe ; un serveur domestique ne peut donc pas agir comme hôte MX entrant direct sur sa propre IPv4 publique fixe et ne dispose pas de relais TLS-ALPN-01 au routeur.
+2. **Adresse IPv4 publique fixe.** La configuration refuse un nom d’hôte mail dépourvu d’enregistrement `A` IPv4 public, car un hôte mail IPv6 uniquement perdrait les messages des expéditeurs IPv4 uniquement.
+3. **Contrôle du DNS inverse (PTR).** Votre fournisseur VPS ou cloud doit vous permettre de définir l’enregistrement PTR de l’IPv4 du nœud sur `mail-server.<domain>`. Sur les nœuds mail IONOS Cloud managés par kombify, Homelab provisionne automatiquement l’IPv4 réservée, l’enregistrement PTR via l’API IONOS DNS reverse-record et les règles de pare-feu réseau.
+4. **Politique sur le port 25 sortant.** De nombreux fournisseurs cloud bloquent le port 25 sortant sur les nouveaux nœuds tant que vous ne demandez pas d’exception — et l’autorisation du port 25 sortant sur les nœuds IONOS Cloud managés exige encore une confirmation en conditions réelles. Si le port 25 reste bloqué, configurez un **relais sortant TLS (smarthost)** sur le port 587 (`starttls`) ou 465 (`ssl`). Stalwart exige des certificats TLS vérifiés sur les relais, sans repli en clair.
+
+## Enregistrements DNS que vous publiez vous-même
+
+StackKits **ne modifie jamais votre zone DNS**. L’action de configuration de domaine approuvée par le propriétaire affiche les enregistrements exacts pour votre domaine afin que vous puissiez les relire et les publier dans l’ordre :
+
+| Enregistrement | Où le définir | Rôle |
+| --- | --- | --- |
+| `A` (`mail-server.<domain>`) | Fournisseur DNS (en premier, avant setup) | Associe l’hôte mail à l’IPv4 publique fixe du nœud pour que la configuration et Let’s Encrypt TLS-ALPN-01 réussissent |
+| `PTR` (IPv4 fixe du nœud) | Fournisseur serveur / VPS | Associe l’IPv4 en sens inverse à `mail-server.<domain>` afin que les serveurs destinataires acceptent votre courrier |
+| `MX` (`<domain>`) | Fournisseur DNS (après vérification boîte et certificat) | Dirige le courrier entrant du domaine vers `mail-server.<domain>` |
+| `SPF` (`TXT` sur domaine et hôte mail) | Fournisseur DNS | Liste les expéditeurs autorisés ; incluez le mécanisme SPF de votre relais si vous utilisez un smarthost |
+| `DKIM` (`TXT` par sélecteur imprimé) | Fournisseur DNS | Publie les clés de signature Ed25519 et RSA générées par Stalwart |
+| `DMARC` (`TXT` sur `_dmarc.<domain>`) | Fournisseur DNS | Indique aux destinataires comment vérifier l’alignement et traiter les messages en échec |
+| `SRV` (IMAPS, soumission, submissions) | Fournisseur DNS (optionnel) | Aide les clients mail à découvrir automatiquement les ports chiffrés |
+
+## Ordre de bascule sûr
+
+Ne faites pointer l’enregistrement `MX` d’un domaine actif vers Stalwart qu’une fois que :
+
+1. Les enregistrements `A`, DNS inverse (`PTR`), `SPF`, `DKIM` et `DMARC` sont en ligne.
+2. Stalwart indique un certificat Let’s Encrypt approuvé sur `mail-server.<domain>`.
+3. Vous avez testé une [sauvegarde Kopia](/fr/guides/stackkits/use-cases/mail/architecture/storage) de `stalwart-data` et vérifié un message de test manuel bidirectionnel sur un domaine jetable ou de test d’abord.
+
+[Guide Stalwart](/fr/guides/stackkits/use-cases/mail/stalwart#st-dns) · [Détails réseau](/fr/guides/stackkits/use-cases/mail/architecture/network) · [Aperçu Messagerie](/fr/guides/stackkits/use-cases/mail)

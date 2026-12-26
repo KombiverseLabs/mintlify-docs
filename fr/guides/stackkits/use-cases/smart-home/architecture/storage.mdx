@@ -1,0 +1,49 @@
+---
+title: "Stockage"
+description: "Comprendre quels volumes Maison connectée sont couverts par StackKits, ce que les instances externes et sauvegardes natives omettent, et comment tester la récupération en sécurité."
+sidebarTitle: "Stockage"
+icon: database
+---
+
+## Composants
+
+Ce que couvre la sauvegarde de votre kit dépend du fait que vous exécutiez **Home Assistant Container** ou une **alternative externe** (`home-assistant-haos`, `home-assistant-existing` ou `home-assistant-imported`), ainsi que des ponts optionnels sélectionnés.
+
+### Volumes Container déclarés
+
+| Charge de travail | Volume persistant et chemin | Contenu | Politique de sauvegarde |
+| --- | --- | --- | --- |
+| **`smart-home`** (`home-assistant`) | `home-assistant-config` (`/config`) | `configuration.yaml`, base SQLite de l’enregistreur, registres d’entités et d’appareils, intégrations, assistants et automatisations | Déclaré dans la sauvegarde Kopia du kit (hook `quiesce-stop`). |
+| **`smart-home-mqtt`** (`mosquitto`, optionnel) | `mosquitto-data` (`/mosquitto/data`) | Fichier de persistance du courtier (messages retenus) et fichier de mots de passe généré | Déclaré dans la sauvegarde du kit lorsque le module est sélectionné (hook `quiesce-stop`). |
+| **`smart-home-zigbee`** (`zigbee2mqtt`, optionnel) | `zigbee2mqtt-data` (`/app/data`) | Sauvegarde du coordinateur Zigbee, table des appareils appairés et configuration du pont | Déclaré dans la sauvegarde du kit lorsque le module est sélectionné (hook `quiesce-stop`). |
+| **`smart-home-esphome`** (`esphome`, optionnel) | `esphome-config` (`/config`) | Configurations YAML des appareils ESPHome et secrets | Déclaré dans la sauvegarde du kit lorsque le module est sélectionné (hook `quiesce-stop`). |
+
+### Garde externe et omissions courantes
+
+- **Instances HAOS, existantes et importées :** La garde des données reste chez le propriétaire de l’instance externe (par exemple votre VM d’appliance Home Assistant OS ou votre serveur existant). StackKits ne prend pas d’instantanés des disques de VM externes et ne gère pas leur stockage.
+- **Les sauvegardes natives Home Assistant ont des limites :** Une sauvegarde créée dans Home Assistant peut omettre des bases de données externes, des courtiers MQTT autonomes, des données Zigbee2MQTT séparées ou l’état du coordinateur radio USB physique. Tenez explicitement compte de chaque pont sélectionné.
+- **Garde locale de la configuration :** Les fichiers privés d’amorçage propriétaire dans `.stackkit/setup/` et les jetons optionnels `notify.kombify` résident uniquement sur l’hôte de l’espace de travail avec des droits réservés au propriétaire. Conservez une copie de sauvegarde chiffrée **hors de l’hôte** et stockez sa clé de récupération séparément.
+- **La couverture s’applique aux instantanés futurs :** Modifier les réglages de sauvegarde ou ajouter un pont n’affecte que les instantanés pris ensuite — vérifiez le premier nouvel instantané avant de vous y fier. Supprimer une application laisse son volume persistant intact par défaut.
+
+## Vérification
+
+Vérifiez l’état de préparation de la sauvegarde, la destination hors hôte configurée et les volumes couverts via [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore) et la [référence CLI de sauvegarde](/fr/stackkits/reference/cli/backup). Confirmez que :
+
+1. Votre dépôt de sauvegarde est configuré **hors de l’hôte** et se déclare prêt sans avertissement.
+2. `home-assistant-config` — ainsi que `mosquitto-data`, `zigbee2mqtt-data` et `esphome-config` pour tout pont optionnel sélectionné — figurent dans la liste de couverture active.
+3. Si vous exécutez une instance externe HAOS, existante ou importée, vous avez vérifié sa propre sauvegarde chiffrée hors hôte et stocké sa clé de récupération en dehors de l’appliance.
+
+<span id="recovery" />
+
+## Récupération
+
+Traitez la vérification de politique, un instantané terminé, une extraction préparée et un Home Assistant restauré fonctionnel comme **quatre étapes distinctes** :
+
+1. **Exercez-vous uniquement en isolation.** Exécutez un exercice de restauration selon [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore) sur un **kit de test distinct** sans contrôleur actif concurrent et sans radio USB active branchée. L’activation d’une restauration peut remplacer chaque volume couvert sur ce kit, y compris d’autres applications — gardez les exercices hors de votre serveur familial actif.
+2. **Utilisez un marqueur virtuel sans danger.** Sur le kit de test, créez un [assistant Toggle](/fr/guides/stackkits/use-cases/smart-home/home-assistant#ha-open) virtuel (lié à zéro matériel), prenez un instantané, renommez ou supprimez l’assistant, préparez la restauration pour vérifier l’extraction, puis activez la restauration.
+3. **Vérifiez l’application restaurée.** Confirmez que l’assistant virtuel réapparaît avec son état enregistré. N’oubliez pas que la qualification de restauration de Maison connectée autonome reste en attente dans la [Compatibilité de livraison des applications](/fr/stackkits/reference/application-delivery-compatibility) ; un test ne prouve donc la récupération que pour le kit et l’instantané précisément testés.
+4. **N’exécutez jamais deux contrôleurs actifs simultanément.** Lors de toute migration ou bascule réelle, arrêtez l’instance d’origine avant de transférer les appareils ou radios USB et d’activer la cible. Restaurer une sauvegarde ne réappaire **pas** automatiquement les appareils physiques et ne réapplique pas les accès révoqués — revalidez chaque liaison d’appareil et chaque autorisation active avant de reprendre les automatisations en direct.
+
+[Tâche de sauvegarde Home Assistant](/fr/guides/stackkits/use-cases/smart-home/home-assistant#ha-backup) · [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore)
+
+[Technologie](/fr/guides/stackkits/use-cases/smart-home/architecture) · [Maison connectée](/fr/guides/stackkits/use-cases/smart-home)

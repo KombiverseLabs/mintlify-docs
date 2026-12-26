@@ -1,0 +1,42 @@
+---
+title: "Réseau"
+description: "Comparer l’empreinte uniquement HTTPS de Roundcube avec les ports mail publiés, l’IPv4 fixe, le DNS inverse, le relais TLS-ALPN-01 et le relais sortant de Stalwart."
+sidebarTitle: "Réseau"
+icon: network-wired
+---
+
+## Composants
+
+Le réseau constitue la frontière la plus nette entre Private Mail et Own Mail Server. Roundcube n’a besoin que d’une route web HTTPS ordinaire et de connexions sortantes vers votre fournisseur externe ; Stalwart requiert un nœud Cloud dédié avec écouteurs mail publics directs, DNS direct et inverse cohérents et chemin SMTP sortant ouvert.
+
+| Périmètre | Private Mail (`mail` / Roundcube) | Own Mail Server (`mail-server` / Stalwart) |
+| --- | --- | --- |
+| Route web (HTTPS) | `https://mail.<domain>` → Traefik → HTTP `80` (`mail-internal`) | `https://mail-server.<domain>` → Traefik → HTTP `8080` (`mail-server-internal`) |
+| Ports mail publiés | **Aucun** | TCP `25` (SMTP), `465` (SMTPS), `587` (Soumission/STARTTLS), `993` (IMAPS), `4190` (ManageSieve) |
+| Parcours de certificat | HTTPS standard du kit via Traefik | Administration web via Traefik ; TLS mail via Let’s Encrypt **TLS-ALPN-01** (Traefik relaie uniquement `acme-tls/1` sur TCP `443` vers Stalwart) |
+| Exigence d’adresse IP | Fonctionne derrière un NAT domestique ou une IP Cloud | **IPv4 publique fixe requise** ; IPv6 seul refusé afin de ne pas rejeter les expéditeurs IPv4 uniquement |
+| Éligibilité kit domestique | Pris en charge (`local`, `remote-private`, `public`) | **Refusé** (les kits domestiques publient en sortie via une trame d’accès et ne disposent ni d’IPv4 MX entrante directe ni de relais TLS-ALPN-01) |
+| Trafic sortant | IMAP sortant (`993`/`143`) et SMTP (`465`/`587`) vers votre fournisseur | SMTP sortant direct (`25`) **ou** relais TLS vérifié optionnel (`587` STARTTLS / `465` SSL) |
+| Enregistrements DNS et PTR | **Aucun** | Le propriétaire publie `A`, `MX`, `SPF`, `DKIM`, `DMARC`, `SRV` optionnel, plus le `PTR` IPv4 chez l’hébergeur du serveur |
+
+### Points de terminaison autoconfig servis par Roundcube
+
+Une fois que la configuration propriétaire a enregistré les points de terminaison IMAP et SMTP, `https://mail.<domain>` sert trois points de terminaison de configuration d’appareils sans secrets (tous envoyés avec `Cache-Control: no-store` et `X-Content-Type-Options: nosniff`) :
+
+- `/mail/config-v1.1.xml?emailaddress=<address>` (et `/.well-known/autoconfig/mail/config-v1.1.xml`) — XML autoconfig Mozilla servant de référence pour Thunderbird et FairEmail.
+- `/mail.mobileconfig?email=<address>` — profil de configuration Apple non signé pour iPhone, iPad et Mac.
+- `/autodiscover/autodiscover.xml` — point de terminaison Outlook POX autodiscover.
+
+Comme les applications mail interrogent la découverte automatique sous le domaine de votre fournisseur externe plutôt que sous le domaine de votre kit, la découverte automatique basée sur DNS sort du périmètre de Private Mail : vous ouvrez directement le lien de profil ou recopiez manuellement les paramètres.
+
+### Notes IONOS Cloud managé et port 25 sortant
+
+Lorsque Homelab provisionne un nœud mail IONOS Cloud managé par kombify, il configure une IPv4 publique réservée, le DNS inverse (`PTR`) via l’API IONOS DNS reverse-record ainsi qu’un pare-feu réseau ouvrant TCP `25`, `465`, `587`, `993`, `4190` et `443`. L’ouverture du port `25` sortant sur un fournisseur cloud ou un nœud managé dépend de la politique en vigueur du fournisseur ; si le port `25` est bloqué, ajoutez un relais smarthost TLS vérifié lors de la configuration et incluez ce fournisseur de relais dans l’enregistrement SPF de votre domaine.
+
+## Vérification
+
+Pour Roundcube, confirmez que `https://mail.<domain>` se charge en TLS et que le point de terminaison autoconfig renvoie vos noms d’hôte IMAP et SMTP enregistrés sans exposer aucun mot de passe. Pour Stalwart, vérifiez que les résolutions externes `A` et `PTR` correspondent toutes deux à `mail-server.<domain>`, confirmez que TCP `25`, `465`, `587`, `993`, `4190` et `443` joignent le nœud Cloud, et confirmez que le certificat Let’s Encrypt remplace le certificat mail auto-signé initial avant de basculer les enregistrements MX.
+
+[DNS et prérequis serveur](/fr/guides/stackkits/use-cases/mail/dns) · [Clients](/fr/guides/stackkits/use-cases/mail/architecture/interfaces)
+
+[Technique](/fr/guides/stackkits/use-cases/mail/architecture) · [Messagerie](/fr/guides/stackkits/use-cases/mail)

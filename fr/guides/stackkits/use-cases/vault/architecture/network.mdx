@@ -1,0 +1,35 @@
+---
+title: "Réseau"
+description: "Comprendre l’adresse HTTPS de Vault, la terminaison TLS de Traefik, les ports internes et les règles d’accès remote-private."
+sidebarTitle: "Réseau"
+icon: network-wired
+---
+
+## Composants
+
+Votre kit résout le nom d’hôte de votre coffre (par exemple `vault.<base>.kombify.me` ou `vault.example.org` par défaut, ou `vault.lab.home` en mode optionnel `local-only`) vers **Traefik**, qui termine le HTTPS (`TLS 1.2+`) en L2 et transmet le HTTP en clair en interne sur le réseau de routage Docker du kit. Remplacez toujours `example.org` par l’adresse exacte affichée dans votre [Node Hub](/fr/guides/stackkits/node-hub).
+
+| Service | Route HTTPS externe | Port interne | Réseaux Docker internes | Exposition de port hôte |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `https://vault.<domain>` | `80` (HTTP) | `stackkit-routing`, `vaultwarden-internal` | Loopback `127.0.0.1` uniquement (non exposé directement sur le LAN ni le WAN) |
+| **Passbolt CE** | `https://vault.<domain>` | `8080` (HTTP) | `stackkit-routing`, `passbolt-internal` | Loopback `127.0.0.1` uniquement |
+| **Passbolt MariaDB** | Aucune (interne uniquement) | `3306` (SQL) | `passbolt-internal` | Aucune |
+
+Omettez les ports internes des conteneurs (`80` ou `8080`) dans tous vos favoris navigateur et dans **Server URL** de Bitwarden — les clients dialoguent toujours avec `https://vault.<domain>` via Traefik.
+
+### Accès remote-private par défaut et modes optionnels
+
+- **Tous les kits (Basement Kit, Cloud Kit, Modern Homelab) :** L’accès `remote-private` sécurisé par certificat TLS, Access Gate, identité Pocket ID, clé d’accès et appareil enrôlé (via `*.kombify.me` ou votre propre domaine, sans appli VPN) est le réglage standard par défaut. Consultez la [Compatibilité des systèmes d’exploitation](/fr/stackkits/reference/os-compatibility) pour le statut de vérification propre à la version actuelle.
+- **Mode optionnel `local-only` :** Lorsqu’il est explicitement sélectionné, une adresse locale telle que `vault.lab.home` reste strictement sur votre réseau domestique sans tunnel, ni enregistrement `*.kombify.me`, ni accès Internet, et requiert le DNS de l’appareil et la confiance CA domestique (voir [Usage quotidien](/fr/guides/stackkits/daily-use)).
+- **Exposition `public` non authentifiée :** Jamais activée par défaut ; exige une activation explicite par service.
+- **Règle de routeur App-OIDC (Vaultwarden) :** Sur les routes protégées par l’authentification déléguée Access Gate, Traefik définit un routeur de priorité supérieure pour les requêtes portant l’en-tête `Stackkit-App-OIDC`. Il retire cet en-tête avant de transmettre à Vaultwarden (tout en préservant le propre jeton `Authorization: Bearer` de Vaultwarden) et refuse toujours `/admin` sur les sessions app-OIDC.
+
+## Vérification
+
+1. Depuis un appareil enrôlé (à domicile ou à l’extérieur via votre adresse `remote-private` par défaut, ou sur votre réseau domestique en mode optionnel `local-only`), ouvrez `https://vault.<domain>` dans un navigateur. Arrêtez-vous immédiatement si le navigateur affiche un avertissement de certificat — ne le contournez jamais. Vérifiez [le DNS de l’appareil et la confiance](/fr/guides/stackkits/daily-use) si vous utilisez `local-only`.
+2. Dans l’espace de travail du kit, exécutez `stackkit status --http --json` et comparez la route Vault active avec l’adresse saisie dans votre client.
+3. Vérifiez que vous pouvez atteindre l’écran de connexion et effectuer un contrôle de synchronisation. Un écran de connexion joignable seul ne confirme pas qu’une application native Bitwarden peut passer l’authentification déléguée — consultez [Clients](/fr/guides/stackkits/use-cases/vault/architecture/interfaces).
+
+[Clients](/fr/guides/stackkits/use-cases/vault/architecture/interfaces) · [Accès](/fr/guides/stackkits/use-cases/vault/architecture/access)
+
+[Technologie](/fr/guides/stackkits/use-cases/vault/architecture) · [Coffre](/fr/guides/stackkits/use-cases/vault)

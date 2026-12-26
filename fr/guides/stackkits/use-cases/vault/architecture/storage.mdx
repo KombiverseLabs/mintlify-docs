@@ -1,0 +1,52 @@
+---
+title: "Stockage"
+description: "Vérifier quels volumes persistants contiennent les données du coffre, ce que les instantanés Kopia couvrent par défaut et ce qui doit rester en dehors du serveur."
+sidebarTitle: "Stockage"
+icon: database
+---
+
+## Composants
+
+Récupérer un coffre de mots de passe nécessite **deux moitiés distinctes** : l’instantané du volume persistant du serveur **et** le matériel de déchiffrement propre à chaque personne conservé en dehors du serveur. Restaurer le volume serveur seul ne permet jamais à quiconque d’ouvrir un coffre sans le mot de passe principal (ou le kit de récupération OpenPGP Passbolt).
+
+<div className="uc not-prose">
+<div className="pt-coverage">
+<div><img noZoom className="uc-logo uc-vw" src="/images/guides/vault/marks/vaultwarden.svg" alt="" width="40" height="40" /><div><strong>vaultwarden-data</strong><small>/data · base SQLite, clés RSA, pièces jointes</small></div><span>secret-material</span></div>
+<div><svg aria-hidden="true" className="uc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3" /></svg><div><strong>Hors du serveur</strong><small>Mot de passe principal, code 2FA, export hors ligne</small></div><span>user-held</span></div>
+<div><img noZoom className="uc-logo pt-kopia" src="/images/guides/photos/marks/kopia.svg" alt="" width="40" height="40" /><div><strong>Instantané Kopia</strong><small>La couverture de contenu par défaut inclut secret-material ; gardez aussi une copie hors hôte</small></div></div>
+</div>
+</div>
+
+| Application | Volumes persistants | Classe de sauvegarde | Inclus dans la couverture `content` par défaut ? | Ce qui reste encore hors des sauvegardes serveur |
+| --- | --- | --- | --- | --- |
+| **Vaultwarden** | `vaultwarden-data` → `/data` (base SQLite, clés RSA, pièces jointes, config) | `secret-material` | Oui (à confirmer dans `data.coverage`) | Mot de passe principal de chaque personne, code de récupération en deux étapes et export JSON chiffré hors ligne ; garde locale propriétaire de `admin-token` |
+| **Passbolt CE** | `passbolt-mariadb-database` (`/var/lib/mysql`), `passbolt-gpg` (`/etc/passbolt/gpg`), `passbolt-jwt` (`/etc/passbolt/jwt`) | `database` / `secret-material` | Confirmer explicitement les trois volumes | Kit de récupération OpenPGP (`passbolt_private.asc`) et phrase secrète de chaque personne |
+
+Les paramètres de couverture s’appliquent au **prochain** instantané après l’entrée en vigueur d’une politique. Vous avez toujours besoin d’une destination de sauvegarde configurée, d’un instantané terminé et d’une copie indépendante stockée hors de l’hôte afin qu’une panne matérielle du serveur ne détruise pas à la fois le coffre actif et sa seule sauvegarde. Supprimer la charge de travail conserve les volumes de données par défaut sauf purge explicite.
+
+## Vérification
+
+`stackkit backup status --json`
+
+Si le dépôt Kopia n’a jamais été configuré sur votre kit, commencez par [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore).
+
+- Confirmez que `data.ready` vaut `true` et résolvez tout `data.warning` avant de continuer.
+- Inspectez `data.coverage` (`managedVolumeNames`, `applicationVolumes` et `dataClasses`) et vérifiez que `vaultwarden-data` (et `secret-material`) est inclus et ne figure pas dans les exclusions. Pour Passbolt CE, confirmez que les trois volumes apparaissent.
+- Vérifiez si `offHostRecovery` ou `applicationRecovery` indique `unverified` — un instantané local sur le même disque ne survit pas à une panne d’hôte.
+
+<span id="recovery" />
+
+## Récupération
+
+Utilisez l’[exercice de restauration](/fr/guides/stackkits/back-up-and-restore) sur un **kit de test séparé** avec des données jetables — ne pratiquez jamais d’activation destructive sur le serveur de coffre actif de votre foyer.
+
+1. **Vérification de politique vs instantané :** Confirmez la couverture avec `stackkit backup status --json`, puis créez un nouvel instantané avec un identifiant jetable **Example Shop** enregistré dans le coffre de test.
+2. **Extraction préparée :** Modifiez ou renommez **Example Shop** dans le coffre de test, puis exécutez une restauration en zone de transit isolée. La préparation extrait l’instantané sans remplacer les volumes actifs — l’élément renommé doit toujours apparaître actif jusqu’à l’activation.
+3. **Activation (kit de test uniquement) :** L’activation remplace chaque volume couvert sur ce kit et redémarre les services, affectant aussi les autres charges de travail sur ce même kit.
+4. **Vérification de l’application opérationnelle :** Après activation, connectez-vous au Web Vault ou au client Bitwarden, déverrouillez avec votre mot de passe principal et vérifiez que **Example Shop** est revenu avec ses valeurs d’origine et reste lisible après un cycle verrouillage/déverrouillage.
+
+**Limite de vérification :** Les contrôles de cycle de vie publiés couvrent l’installation, l’application, setup-vault, la sauvegarde et la restauration pour Vaultwarden autonome sur une machine virtuelle Ubuntu 24.04 neuve (voir [Compatibilité de livraison des applications](/fr/stackkits/reference/application-delivery-compatibility)). Ces exécutions ne testent **pas** l’inscription client Bitwarden, la connexion ni la synchronisation d’entrées chiffrées après reprise — effectuez vous-même l’étape 4 et conservez un export chiffré hors ligne avant de stocker des secrets irremplaçables.
+
+[Guide de sauvegarde du foyer](/fr/guides/stackkits/use-cases/passwords#vw-backup) · [Référence de sauvegarde Vaultwarden](/fr/stackkits/apps/vaultwarden#ce-qui-est-sauvegardé) · [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore)
+
+[Technologie](/fr/guides/stackkits/use-cases/vault/architecture) · [Coffre](/fr/guides/stackkits/use-cases/vault)

@@ -1,0 +1,39 @@
+---
+title: "Stockage"
+description: "Vérifier quels volumes Kopia sauvegarde pour Roundcube et Stalwart, ce qui reste chez les fournisseurs externes et comment tester la restauration sereinement."
+sidebarTitle: "Stockage"
+icon: database
+---
+
+## Composants
+
+La responsabilité du stockage varie fortement selon que votre kit exécute uniquement le client webmail ou héberge aussi les boîtes mail de votre domaine :
+
+| Charge | Volume et chemin conteneur | Sauvegardé par Kopia | Contenu | Ce qui serait perdu en cas de disparition de l’hôte |
+| --- | --- | --- | --- | --- |
+| `mail` (Roundcube) | `roundcube-database` (`/var/roundcube/db`) | **Oui** (`quiesce-stop`) | Base SQLite locale : préférences utilisateurs, identités d’expédition et carnet d’adresses Roundcube | Préférences locales, identités et contacts propres à Roundcube (les messages de votre boîte externe restent chez votre fournisseur) |
+| `mail` (Roundcube) | `roundcube-mailbox` (`/var/roundcube/mailbox`) | **Oui** (`quiesce-stop`) | Points de terminaison IMAP et SMTP enregistrés par le propriétaire (sans mots de passe) | Fichier de points de terminaison (facile à recréer via la configuration propriétaire) |
+| `mail` (Roundcube) | `roundcube-config` (`/var/roundcube/config`) et `roundcube-temp` (`/tmp/roundcube-temp`) | **Non** | Fichiers statiques gouvernés et téléversements/cache temporaires | Recréés automatiquement lors d’une nouvelle application |
+| `mail-server` (Stalwart) | `stalwart-data` (`/var/lib/stalwart`) | **Oui** (`quiesce-stop`) | Stockage RocksDB faisant autorité : **toutes les boîtes hébergées, comptes utilisateurs, clés DKIM Ed25519/RSA et réglages serveur** | **Tous les e-mails hébergés, comptes et clés DKIM** sauf si une sauvegarde Kopia hors hôte vérifiée existe |
+| `mail-server` (Stalwart) | `stalwart-config` (`/etc/stalwart`) | **Non** | Pointeur minimal vers le stockage de données écrit au démarrage du conteneur | Recréé automatiquement au démarrage |
+
+### Ce qui reste hors des volumes de conteneurs
+
+- **Boîtes mail des fournisseurs externes (Roundcube) :** un instantané Kopia de Roundcube ne sauvegarde jamais les e-mails détenus par votre fournisseur externe. Vérifiez séparément l’exportation ou la couverture de sauvegarde côté fournisseur.
+- **Secrets en garde du propriétaire :** la `session-key` de Roundcube et le mot de passe de secours `admin-password` de Stalwart résident dans la garde des secrets du propriétaire et non dans les bundles applicatifs.
+- **DNS externe et DNS inverse :** vos enregistrements `A`, `MX`, `SPF`, `DKIM`, `DMARC` et `PTR` résident chez vos fournisseurs DNS et serveur et ne sont jamais sauvegardés ni modifiés par StackKits.
+
+## Vérification
+
+Les deux charges `mail` et `mail-server` déclarent la prise en charge des sauvegardes Kopia (hook `quiesce-stop`), mais **aucune exécution automatisée de cycle de vie ne couvre encore la restauration pour l’une ou l’autre**. Gardez quatre niveaux de preuve distincts :
+
+1. **Vérification de politique :** confirmez que `roundcube-database` et `roundcube-mailbox` (ou `stalwart-data`) apparaissent dans votre politique de sauvegarde.
+2. **Instantané hors hôte terminé :** vérifiez qu’un instantané s’est achevé sur un stockage hors hôte qui survit à la perte du serveur.
+3. **Extraction en transit :** extrayez un instantané de test de manière isolée avant de lui confier un domaine en production.
+4. **Application restaurée fonctionnelle :** réconciliez les identifiants et la file d’attente mail de manière isolée avant de reconnecter la remise externe afin qu’un ancien instantané ne renvoie jamais un ancien brouillon ni ne réactive un compte révoqué.
+
+Suivez [Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore) pour lancer et vérifier des instantanés sur votre installation.
+
+[Sauvegarder et restaurer](/fr/guides/stackkits/back-up-and-restore) · [Maintenance](/fr/guides/stackkits/use-cases/mail/architecture/maintenance)
+
+[Technique](/fr/guides/stackkits/use-cases/mail/architecture) · [Messagerie](/fr/guides/stackkits/use-cases/mail)

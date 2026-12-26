@@ -1,0 +1,34 @@
+---
+title: "Accès"
+description: "Séparer la protection des routes, l’identité du foyer, le chiffrement du coffre personnel et les collections partagées."
+sidebarTitle: "Accès"
+icon: lock
+---
+
+## Composants
+
+Vault maintient quatre limites de confiance strictement séparées. Se connecter à votre kit ou recevoir une invitation du foyer ne déverrouille jamais le coffre personnel d’une autre personne.
+
+![Quatre limites d’accès Vault en séquence : 1 Route et Access Gate au niveau de Traefik et TinyAuth, 2 Identité du foyer via Pocket ID ou comptes locaux OpenPGP Passbolt, 3 Coffre personnel chiffré localement avec le mot de passe principal de chaque utilisateur, et 4 Collections partagées n’exposant que les éléments explicitement choisis.](/images/guides/vault/vault-access-boundary.svg)
+
+1. **Route (Access Gate) :** Traefik, Access Gate et TinyAuth appliquent l’accès `remote-private` par défaut sur tous les kits (Basement Kit, Cloud Kit et Modern Homelab) : certificat TLS + identité Pocket ID + clé d’accès + session d’appareil Hub enrôlé (ou en-tête app-OIDC autorisé) sur `*.kombify.me` ou votre propre domaine sans aucune application VPN nécessaire. `local-only` (`*.lab.home`, sans tunnel, ni `*.kombify.me`, ni accès Internet) est un mode optionnel explicite, et l’exposition `public` non authentifiée requiert une activation explicite par service. Le chemin `/admin` exige une élévation par clé d’accès du propriétaire et est toujours refusé sur les sessions app-OIDC.
+2. **Identité (Compte) :** Vaultwarden maintient l’inscription ouverte désactivée (`SIGNUPS_ALLOWED=false`) et s’intègre à Pocket ID OIDC (`SSO_PKCE=true`, adresse e-mail vérifiée requise). Passbolt CE ne dispose pas de SSO natif ; TinyAuth protège la route externe tandis que Passbolt applique ses propres clés de compte OpenPGP.
+3. **Coffre personnel :** Chaque personne crée et détient son propre mot de passe principal (Vaultwarden) ou son kit de récupération OpenPGP et sa phrase secrète (Passbolt CE). Les éléments du coffre ne se déchiffrent que sur son appareil. Le `admin-token` de secours de Vaultwarden permet de gérer les invitations et politiques, mais il ne peut **pas** déchiffrer le coffre personnel d’un utilisateur.
+4. **Collection partagée :** Déplacer un élément dans une collection d’organisation Foyer (Vaultwarden) ou partager une ressource avec un groupe (Passbolt CE) ne partage que cet élément — jamais le reste de votre coffre personnel.
+
+| Limite | Ce qu’elle contrôle | Comment la vérifier |
+| --- | --- | --- |
+| **Route protégée** | Access Gate applique l’exposition de route (`remote-private` par défaut sur tous les kits, `local-only` optionnel ou `public` sur choix explicite), TLS, identité Pocket ID, clé d’accès, preuve d’appareil enrôlé et authentification déléguée TinyAuth. | La personne peut-elle atteindre la page de connexion Vault depuis son appareil enrôlé (chez elle ou à l’extérieur, sans appli VPN) sans avertissement de certificat ? |
+| **Identité applicative** | Admission sur invitation uniquement et vérification d’e-mail Pocket ID OIDC (Vaultwarden), ou enrôlement OpenPGP Passbolt. | Vérifiez que l’e-mail invité correspond au compte. Une invitation seule ne termine pas la configuration tant que l’utilisateur ne s’est pas inscrit dans le client. |
+| **Coffre personnel** | Déchiffrement côté client à l’aide du mot de passe principal de chaque personne (ou clé OpenPGP Passbolt). | Verrouillez et déverrouillez le client avec votre mot de passe principal. Confirmez qu’un autre compte du foyer ne peut pas voir vos éléments personnels. |
+| **Collection partagée** | Partage explicite d’éléments (**Can view** ou **Can edit**) dans une collection ou un groupe nommé. | Partagez un élément jetable (tel que **Example Shared Wi-Fi**), gardez un second élément personnel non partagé et vérifiez sur l’appareil de l’autre personne. |
+
+## Vérification
+
+Retirez le destinataire de test de la collection **Example Shared Wi-Fi** et demandez-lui de synchroniser son coffre. Confirmez que l’élément partagé disparaît de sa liste tandis que votre propre copie reste intacte.
+
+**Important :** révoquer l’accès supprime la synchronisation future, mais ne peut pas rappeler un mot de passe déjà copié ou enregistré. Chaque fois que vous révoquez l’accès à un vrai identifiant partagé, changez ensuite le mot de passe sur le service concerné.
+
+[Sécurité du coffre](/fr/guides/stackkits/use-cases/vault/safety) · [Partager dans Vaultwarden](/fr/guides/stackkits/use-cases/passwords#vw-share) · [Partager dans Passbolt](/fr/guides/stackkits/use-cases/vault/passbolt#pb-share)
+
+[Technologie](/fr/guides/stackkits/use-cases/vault/architecture) · [Coffre](/fr/guides/stackkits/use-cases/vault)

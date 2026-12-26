@@ -1,0 +1,39 @@
+---
+title: "Accès"
+description: "Comprendre comment Access Gate, TinyAuth, Pocket ID OIDC, les comptes Home Assistant locaux et les autorisations du tableau de bord du foyer fonctionnent ensemble."
+sidebarTitle: "Accès"
+icon: lock
+---
+
+## Composants
+
+Maison connectée sépare l’**accès à la route**, la **connexion à Home Assistant**, l’**utilisation des tableaux de bord des ponts optionnels** et la **consultation des tableaux de bord du foyer dans kombify**. Vérifiez chaque limite indépendamment.
+
+| Limite | Ce qu’elle contrôle | Règles et limites importantes |
+| --- | --- | --- |
+| **Portail de route (L2)** | Access Gate et [TinyAuth](/fr/stackkits/apps/tinyauth) appliquent `remote-private` par défaut sur tous les kits (TLS, Pocket ID, clé d’accès et preuve d’appareil enrôlé, sans appli VPN) sur les routes navigateur protégées (`smart-home`, `zigbee` et `esphome` optionnels) ; `local-only` est optionnel et `public` non authentifié exige une activation explicite. | Les interfaces optionnelles Zigbee2MQTT et ESPHome ne possèdent pas de base d’utilisateurs intégrée ; TinyAuth les protège donc. |
+| **Pocket ID OIDC (`auth_oidc`)** | Client PKCE public intégré (`stackkit-smart-home`, callback `/auth/oidc/callback`, sans secret client) restreint aux groupes Pocket ID `owners`, `admins` et `household`. | `admins` correspond aux administrateurs Home Assistant ; `household` correspond aux utilisateurs ordinaires. OIDC ne peut pas créer de comptes avant qu’une liaison propriétaire vérifiée n’existe, et la liaison automatique par nom d’utilisateur est désactivée. |
+| **Connexion locale Home Assistant** | Les propres comptes locaux de Home Assistant et l’indicateur propriétaire (`is_owner`). | Toujours conservée aux côtés d’OIDC — l’écran d’accueil ne force jamais une redirection OIDC. Les comptes locaux existants et les fichiers `configuration.yaml` ne sont jamais écrasés ni fusionnés par nom d’utilisateur. |
+| **Autorisation Cloud du foyer** | Capacité active `homelab.app.smart-home` du foyer dans kombify Cloud. | Contrôle qui voit l’état Maison connectée sur les tableaux de bord du foyer ; les serrures, alarmes et volets restent strictement en lecture seule. |
+| **Autorisation d’instance existante** | Autorisation distincte requise pour gérer une instance `home-assistant-existing` observée. | La connexion d’une instance existante démarre en mode **observé** ; sa déconnexion ne supprime jamais l’installation d’origine ni ses comptes. |
+
+### Liaison propriétaire et garde des identifiants
+
+- Lors d’un déploiement Container natif, StackKits crée ou vérifie le propriétaire Home Assistant à l’aide d’identifiants privés réservés au propriétaire stockés localement dans `.stackkit/setup/home-assistant-owner.json` et lie l’émetteur/sujet Pocket ID signé à ce propriétaire.
+- L’installation ne réinitialise jamais un mot de passe inconnu, ne contourne jamais l’authentification multifacteur (MFA) et ne régénère pas d’identifiants manquants pour un propriétaire dont l’installation est déjà terminée.
+- La MFA et les défis de connexion supplémentaires dans Home Assistant restent des actions manuelles du propriétaire.
+
+### Révocation de session et particularités des clients natifs
+
+- **Modifier l’appartenance à un groupe Pocket ID ne met pas immédiatement fin à une session Home Assistant ouverte.** La convergence des rôles (comme la rétrogradation d’un administrateur au rang d’utilisateur ordinaire du foyer) prend effet lors de la prochaine connexion OIDC vérifiée. Lorsqu’un retrait immédiat est nécessaire, révoquez directement les sessions actives et les jetons d’actualisation dans Home Assistant.
+- **La connexion SSO dans le navigateur ne prouve pas le bon fonctionnement de la connexion de l’application mobile native via TinyAuth.** Testez la connectivité de l’application mobile séparément et conservez l’accès navigateur en solution de secours.
+
+## Vérification
+
+1. Demandez à un membre ordinaire du foyer (groupe `household`) d’ouvrir Home Assistant avec son propre compte et vérifiez qu’il peut consulter les tableaux de bord autorisés sans accéder aux paramètres administrateur.
+2. Si vous retirez l’accès à une personne, retirez-la à la fois du groupe Pocket ID / de l’autorisation du foyer **et** révoquez ses sessions actives dans Home Assistant, puis vérifiez qu’elle ne peut plus recharger la vue d’ensemble.
+3. Sur tout écran mural partagé, vérifiez qu’il est connecté avec un compte dédié de membre du foyer (jamais le compte propriétaire) et que les limites de présence et de sécurité respectent [Sécurité Maison connectée](/fr/guides/stackkits/use-cases/smart-home/safety).
+
+[Sécurité Maison connectée](/fr/guides/stackkits/use-cases/smart-home/safety) · [Tâche d’accès Home Assistant](/fr/guides/stackkits/use-cases/smart-home/home-assistant#ha-access) · [Agents](/fr/guides/stackkits/use-cases/smart-home/architecture/agents)
+
+[Technologie](/fr/guides/stackkits/use-cases/smart-home/architecture) · [Maison connectée](/fr/guides/stackkits/use-cases/smart-home)

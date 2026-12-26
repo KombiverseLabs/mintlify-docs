@@ -1,0 +1,38 @@
+---
+title: "Moteur d’exécution"
+description: "Vérifier les planchers d’hôte, les limites mémoire des conteneurs, l’ordre de démarrage et les profils d’accélérateur GPU expérimentaux pour l’IA personnelle."
+sidebarTitle: "Moteur d’exécution"
+icon: server
+---
+
+## Composants
+
+Sous **Standalone Compose**, **Ollama `0.34.0`** démarre en premier dans le réseau privé `private-ai-internal` et signale sa disponibilité via `ollama list` (qui vérifie le démon sans télécharger aucun modèle). Votre application de discussion choisie — **Open WebUI `v0.11.3`** ou **AnythingLLM `1.16.2`** — attend Ollama avant de servir HTTP sur son port interne. Sur `private-ai`, le **connecteur IA kombify** optionnel (`cloudflared:2026.9.3`) attend également Ollama et place la charge de travail en mode dégradé sans interrompre la discussion locale si le tunnel ne peut pas joindre kombify.
+
+| Composant | Port interne et santé | Réservation / limite mémoire | Rôle |
+| --- | --- | --- | --- |
+| **Ollama** (`0.34.0`) | `:11434` · `ollama list` | `1 GiB` / `10 GiB` | Moteur local de modèles (`OLLAMA_KEEP_ALIVE=5m` ; `OLLAMA_CONTEXT_LENGTH=8192` sur `private-ai`) |
+| **Open WebUI** (`v0.11.3`) | `:8080` · `GET /health` | `512 MiB` / `2 GiB` | Interface de discussion navigateur par défaut (`private-ai`) |
+| **AnythingLLM** (`1.16.2`) | `:3001` · `GET /api/ping` | `512 MiB` / `2 GiB` | Discussion alternative par espaces de travail + LanceDB (`anythingllm`, `init: true`) |
+| **Connecteur IA kombify** (`cloudflared:2026.9.3`, optionnel) | Aucun port d’écoute · métriques loopback | `—` / `256 MiB` | Tunnel sortant uniquement sur `private-ai` lorsque `kombify-connector` est activé |
+
+### Capacité de l’hôte et profils d’accélérateur
+
+| Profil / option | Plancher déclaré | Recommandé | Remarques |
+| --- | --- | --- | --- |
+| Niveau de calcul `low` | **Non pris en charge** | — | Exclu : l’inférence CPU requiert le plancher matériel `standard`. |
+| `standard` / `high` (CPU) | 4 cœurs CPU, 12 GiB de RAM, 40 GiB de disque | 8 cœurs CPU, 16 GiB de RAM, 80 GiB de disque | Réservation déclarée de `1.5 GiB` pour la charge de travail ; `high` utilise le même moteur CPU que `standard`. |
+| Accélérateur `nvidia` (optionnel) | Distinct du niveau de calcul | Pilote 550+ avec CDI | Déclaré **expérimental** ; ajoute 1 CPU / 1 GiB de RAM / 1 GiB de disque à la réservation. |
+| Accélérateur `amd` (optionnel) | Distinct du niveau de calcul | ROCm `amdgpu` (`amd64` uniquement) | Déclaré **expérimental** ; utilise l’image `-rocm` d’Ollama et ajoute 1 CPU / 1 GiB de RAM / 6 GiB de disque à la réservation. |
+
+Prévoyez de l’espace disque pour les poids de modèles et les images de conteneurs. Les poids du modèle et le contexte actif doivent tenir dans la limite mémoire d’Ollama. Docling et OpenHands peuvent utiliser chacun jusqu’à 6 GiB supplémentaires.
+
+**ComfyUI** dispose d’une limite de conteneur de 28 GiB. Le traitement sur CPU est lent mais convient à la mise à l’échelle. Pour la génération texte-image sur CPU, prévoyez 32 Go de RAM hôte. Pour l’accélération NVIDIA, prévoyez 8 Go de VRAM pour les images ou 16 Go pour la vidéo. Le traitement externe nécessite d’activer explicitement les nœuds API et d’utiliser votre propre compte Comfy.org. Vérifiez quelles données quittent l’hôte et les tarifs du fournisseur avant de les activer.
+
+## Vérification
+
+Vérifiez la capacité de l’hôte avant d’appliquer via [Choisir un StackKit](/fr/guides/stackkits/choosing-a-kit) et contrôlez la santé des conteneurs en direct dans [Node Hub](/fr/guides/stackkits/node-hub) ou [kit status](/fr/stackkits/reference/cli/status). Si les réponses se bloquent ou si Ollama redémarre au chargement d’un modèle, choisissez un modèle quantifié plus petit ou une longueur de contexte plus courte.
+
+[Applications](/fr/guides/stackkits/use-cases/personal-ai/architecture/applications) · [Configuration](/fr/guides/stackkits/use-cases/personal-ai/architecture/configuration)
+
+[Technologie](/fr/guides/stackkits/use-cases/personal-ai/architecture) · [IA personnelle](/fr/guides/stackkits/use-cases/personal-ai)

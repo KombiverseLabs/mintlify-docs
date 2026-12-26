@@ -1,0 +1,140 @@
+---
+title: "Connecter votre propre agent IA"
+description: "Autoriser Claude Code, Codex ou Cursor à lire votre homelab via le serveur MCP local stackkit, et décider de ce qu’il peut modifier"
+sidebarTitle: "Connecter votre agent IA"
+icon: "robot"
+---
+
+Le programme `stackkit-mcp` est un serveur MCP local nommé `stackkit`. Votre agent IA le lance sur l’ordinateur qui héberge l’espace de travail de votre homelab. Par défaut, l’agent dispose d’un accès en lecture : il peut consulter la documentation et vérifier l’état, la validation, la dérive, les journaux et les sauvegardes. Il ne peut effectuer aucune modification tant que vous n’activez pas un mécanisme d’écriture, et vous continuez alors d’approuver ses actions.
+
+## Avant de commencer
+
+- Un homelab installé avec le programme d’installation StackKits, par exemple via [Installer votre premier homelab](/fr/stackkits/install-in-10-minutes). Dans ce guide, le dossier d’espace de travail est `~/my-homelab`.
+- `stackkit-mcp` présent à côté de `stackkit` dans votre `PATH`. Le programme d’installation place les deux au même endroit. Si vous n’avez besoin que des outils, installez-les depuis [Choisir un kit](/fr/guides/stackkits/choosing-a-kit) :
+
+```bash
+curl -sSL https://install.stackkit.cc | STACKKIT_CLI_ONLY=1 sh
+command -v stackkit-mcp
+```
+
+Les outils de cycle de vie (état, vérification, dérive, état des sauvegardes, journaux) n’apparaissent que lorsque `stackkit-mcp` se trouve à côté d’un binaire `stackkit` de la même version. Mettez les deux à jour ensemble.
+
+Pour afficher une configuration prête à coller pour votre client depuis la version installée :
+
+```bash
+stackkit agent mcp-config --client codex
+```
+
+Utilisez `claude` ou `cursor` à la place de `codex` pour ces clients.
+
+## Claude Code
+
+Ajoutez le serveur pour le projet courant et vérifiez-le :
+
+```bash
+claude mcp add --transport stdio stackkit -- stackkit-mcp --mode docs,local,server,actions
+claude mcp list
+```
+
+Dans Claude Code, la commande `/mcp` affiche l’état du serveur. La même entrée dans un fichier `.mcp.json` de projet :
+
+```json
+{
+  "mcpServers": {
+    "stackkit": {
+      "command": "stackkit-mcp",
+      "args": ["--mode", "docs,local,server,actions"]
+    }
+  }
+}
+```
+
+Source : [documentation MCP de Claude Code](https://code.claude.com/docs/en/mcp).
+
+## Codex
+
+Ajoutez ce bloc dans `~/.codex/config.toml`, ou dans `.codex/config.toml` pour un projet de confiance. La clé `cwd` définit l’espace de travail sur lequel agissent les outils :
+
+```toml
+[mcp_servers.stackkit]
+command = "stackkit-mcp"
+args = ["--mode", "docs,local,server,actions"]
+cwd = "/home/you/my-homelab"
+```
+
+Vérifiez avec `codex mcp list`, ou ouvrez `/mcp` dans l’interface terminal de Codex. Source : [documentation MCP de Codex](https://learn.chatgpt.com/docs/extend/mcp).
+
+## Cursor
+
+Ajoutez ce bloc dans `.cursor/mcp.json` dans le projet, ou dans `~/.cursor/mcp.json` pour tous les projets :
+
+```json
+{
+  "mcpServers": {
+    "stackkit": {
+      "type": "stdio",
+      "command": "stackkit-mcp",
+      "args": ["--mode", "docs,local,server,actions"]
+    }
+  }
+}
+```
+
+Si le serveur ne démarre pas, ouvrez le panneau Output et sélectionnez MCP Logs. Source : [documentation MCP de Cursor](https://cursor.com/docs/context/mcp).
+
+## Indiquer l’espace de travail
+
+Les outils agissent sur l’espace de travail situé dans le dossier où démarre le serveur. Seul Codex permet de définir ce dossier dans sa configuration. Pour Claude Code et Cursor, précisez le dossier dès votre premier prompt. Les outils de cycle de vie acceptent un paramètre `base_dir` à cet effet.
+
+## ChatGPT
+
+ChatGPT ajoute un serveur MCP personnalisé via un point de terminaison HTTPS public ou via Secure MCP Tunnel d’OpenAI, et non en lançant un programme local. `stackkit-mcp` ne peut donc pas être ajouté directement à ChatGPT comme dans les trois clients ci-dessus. OpenAI indique que le client tunnel peut atteindre un serveur stdio local. Ce guide ne couvre aucun de ces deux parcours et `stackkit-mcp` n’a pas été testé avec eux. N’exposez jamais un point de terminaison MCP StackKits directement sur l’Internet public. Voir les pages OpenAI [Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt) et [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
+
+## Essayer
+
+Démarrez votre agent et envoyez-lui ce prompt :
+
+```text
+Use the stackkit tools, read only. My workspace is ~/my-homelab. Tell me what is
+running on my server and what needs attention. Check status, verification,
+drift and backups, and list the problems first.
+```
+
+## Autoriser l’agent à modifier votre homelab
+
+Sans réglage supplémentaire, l’agent ne peut rien modifier sur votre homelab. Vous disposez de deux moyens pour autoriser les modifications. Privilégiez le second.
+
+**Autorisation globale d’écriture.** Définissez `STACKKIT_MCP_ALLOW_WRITE=true` dans l’environnement du serveur, par exemple avec l’option `--env` de Claude Code, la table `[mcp_servers.stackkit.env]` de Codex ou l’objet `env` de Cursor. Les outils de modification apparaissent alors. Chaque appel doit néanmoins nommer l’opération exacte et porter une approbation explicite du propriétaire : demandez donc à l’agent de vous consulter avant d’exécuter cet appel. Le serveur ne peut pas distinguer votre approbation de celle de l’agent, c’est pourquoi la seconde méthode est plus sûre.
+
+**Un identifiant par agent, avec votre approbation pour chaque changement.** Créez un identifiant pour cet agent depuis l’espace de travail, puis démarrez le serveur avec :
+
+```bash
+mkdir -p ~/.config/stackkit
+stackkit -C ~/my-homelab agent credential mint --name my-agent --token-file ~/.config/stackkit/my-agent.token
+```
+
+Définissez `STACKKIT_MCP_AGENT_CREDENTIAL_FILE` sur ce fichier et ajoutez `--agent-workspace` suivi du dossier d’espace de travail aux arguments du serveur. Dans Codex :
+
+```toml
+[mcp_servers.stackkit]
+command = "stackkit-mcp"
+args = ["--mode", "docs,local,server,actions", "--agent-workspace", "/home/you/my-homelab"]
+cwd = "/home/you/my-homelab"
+
+[mcp_servers.stackkit.env]
+STACKKIT_MCP_AGENT_CREDENTIAL_FILE = "/home/you/.config/stackkit/my-agent.token"
+```
+
+Avec un identifiant, `STACKKIT_MCP_ALLOW_WRITE` est ignoré. Chaque appel de modification est refusé avec une demande d’approbation jusqu’à ce que vous approuviez cet appel précis dans votre propre terminal :
+
+```bash
+stackkit -C ~/my-homelab agent approval list
+stackkit -C ~/my-homelab agent approval approve <approval-id>
+```
+
+Une approbation couvre cet agent, cette opération et ces arguments exacts, une seule fois, pendant 15 minutes. L’agent répète ensuite l’appel identique. Le serveur refuse de démarrer avec un identifiant inconnu ou révoqué, et un identifiant révoqué est refusé dès l’appel suivant. Gérez les identifiants avec les [commandes agent](/fr/stackkits/reference/cli/agent).
+
+## Pages associées
+
+- [Connecteur MCP StackKits](/fr/stackkits/reference/mcp-connector)
+- [Exploiter un StackKit](/fr/stackkits/reference/day-2-operations)

@@ -1,0 +1,30 @@
+---
+title: "Réseau"
+description: "Voir comment Traefik route les noms d’hôte HTTPS vers Cloudreve, Paperless-ngx en option et Euro-Office en option sur des ports internes privés."
+sidebarTitle: "Réseau"
+icon: network-wired
+---
+
+## Composants
+
+Votre kit résout chaque nom d’hôte de service vers **Traefik**, qui termine la connexion HTTPS sur le port `443`, applique **Access Gate** et l’authentification transférée **TinyAuth**, puis transmet le trafic HTTP au conteneur correspondant sur un réseau Docker interne. Remplacez `example.org` par le domaine affiché dans votre [Node Hub](/fr/guides/stackkits/node-hub). Sur tous les kits (Basement Kit, Cloud Kit et Modern Homelab), l’accès `remote-private` (certificat TLS, identité Pocket ID, passkey et appareil enrôlé via `*.kombify.me` ou votre propre domaine, sans aucune application VPN) est le mode par défaut ; le mode optionnel `local-only` (`*.lab.home`) garde les adresses strictement sur votre réseau local, et l’exposition `public` sans authentification requiert une activation explicite par service.
+
+![Traefik termine le trafic HTTPS derrière Access Gate et TinyAuth, puis route files.example.org vers Cloudreve sur le port 5212 (ou Nextcloud sur le port 80 ou OpenCloud sur le port 9200), documents.example.org en option vers Paperless-ngx sur le port 8000, et office.example.org en option vers Euro-Office sur le port 80.](/images/guides/files/files-routes.svg)
+
+| Nom d’hôte | Backend et port interne | Réglage d’origine lié | En cas d’échec |
+| --- | --- | --- | --- |
+| `files.example.org` | Cloudreve sur `5212` (ou Nextcloud sur `80`, OpenCloud sur `9200`) | Cloudreve définit `CR_SETTING_siteURL` sur l’URL racine HTTPS déclarée | Vérifiez le DNS local, la confiance TLS et la santé du conteneur Cloudreve. N’ajoutez jamais `:5212` dans le navigateur. |
+| `documents.example.org` | Paperless-ngx sur `8000` (charge optionnelle `documents`) | Paperless définit `PAPERLESS_URL` et `PAPERLESS_CSRF_TRUSTED_ORIGINS` sur cette origine HTTPS | Vérifiez que `documents` est déployé, que le rappel Pocket ID atteint `/accounts/oidc/pocketid/login/callback/` et que l’origine CSRF correspond exactement à l’URL HTTPS. |
+| `office.example.org` | Euro-Office sur `80` (extension optionnelle `files-office` pour Nextcloud) | Appels serveur à serveur signés par JWT depuis Nextcloud | Confirmez que Nextcloud est l’application `files` active et que les deux partagent le secret JWT en garde. |
+
+Les ports internes des conteneurs (`5212`, `8000`, `9200`, `80`) n’écoutent qu’à l’intérieur du kit (ou en boucle locale) et ne doivent jamais être saisis dans un navigateur ni dans une URL d’application mobile. Les conteneurs PostgreSQL et Valkey restent sur des réseaux internes isolés sans aucune route publique.
+
+## Vérification
+
+1. Sur votre Wi-Fi domestique, ouvrez le lien HTTPS Fichiers (et Documents s’il est installé) depuis le [Node Hub](/fr/guides/stackkits/node-hub) sur un téléphone ou un ordinateur portable. Arrêtez-vous devant tout avertissement de certificat et vérifiez le [DNS et la confiance de certificat sur l’appareil](/fr/guides/stackkits/daily-use).
+2. Dans l’espace de travail du kit, exécutez `stackkit status --http --json` et comparez les routes signalées avec les URL ouvertes dans le navigateur.
+3. Téléchargez un fichier téléversé (ou lancez une recherche dans Paperless) pour confirmer que le routage Traefik et le chemin de stockage backend fonctionnent tous deux.
+
+[Adresses clients](/fr/guides/stackkits/use-cases/documents-and-files/architecture/interfaces) · [Accès](/fr/guides/stackkits/use-cases/documents-and-files/architecture/access)
+
+[Technique](/fr/guides/stackkits/use-cases/documents-and-files/architecture) · [Fichiers](/fr/guides/stackkits/use-cases/documents-and-files)
