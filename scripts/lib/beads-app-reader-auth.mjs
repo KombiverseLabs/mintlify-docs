@@ -1,6 +1,7 @@
 import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { credentialFilePrivate, githubOidcUrl } from './beads-github-auth.mjs';
 
 const WORKFLOW_TRANSIENT_STATUS = new Set([429, 500, 502, 503, 504]);
@@ -175,15 +176,60 @@ async function issuedReaderCredential(response) {
   return { token: issued.token, expires_at: issued.expires_at };
 }
 
+function regularFile(candidate) {
+  try {
+    const metadata = lstatSync(candidate);
+    return metadata.isFile() && !metadata.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/** Resolve workspace-only scripts/github-app-token.mjs locally, via KOMBIFY_WORKSPACE_ROOT, or from an enclosing/sibling workspace. */
+export function resolveGithubAppTokenModule({ moduleUrl = import.meta.url, env = process.env } = {}) {
+  const libDir = dirname(fileURLToPath(moduleUrl));
+  const candidates = [resolve(libDir, '..', 'github-app-token.mjs')];
+  const workspaceRoot = typeof env?.KOMBIFY_WORKSPACE_ROOT === 'string' ? env.KOMBIFY_WORKSPACE_ROOT.trim() : '';
+  if (workspaceRoot && !/[\r\n]/u.test(workspaceRoot)) {
+    candidates.push(resolve(workspaceRoot, 'scripts', 'github-app-token.mjs'));
+  }
+  candidates.push(
+    resolve(libDir, '..', '..', '..', 'scripts', 'github-app-token.mjs'),
+    resolve(libDir, '..', '..', '..', 'kombify-workspace', 'scripts', 'github-app-token.mjs'),
+  );
+  const seen = new Set();
+  for (const candidate of candidates) {
+    if (seen.has(candidate)) continue;
+    seen.add(candidate);
+    if (regularFile(candidate)) return candidate;
+  }
+  return null;
+}
+
 /** Fresh private identity for one read-only native admission phase; never a writer cache. */
-export async function prepareAppReaderFile({ directory, runId, attempt, phase, privateKey }) {
+export async function prepareAppReaderFile({ directory, runId, attempt, phase, privateKey, env = process.env }) {
   if (typeof directory !== 'string' || !isAbsolute(directory) || /[\r\n]/u.test(directory) ||
       !/^[1-9][0-9]*$/u.test(runId ?? '') || !/^[1-9][0-9]*$/u.test(attempt ?? '') ||
       !['bootstrap', 'inventory', 'prepare'].includes(phase) || typeof privateKey !== 'string' || !privateKey) {
     throw new Error('App reader custody is unavailable');
   }
   // Projected access clients need no signer unless this explicit native purpose is selected.
-  const { appJwt } = await import('../github-app-token.mjs');
+  const tokenModule = resolveGithubAppTokenModule({ env });
+  if (!tokenModule) {
+    throw Object.assign(
+      new Error(
+        'App reader signing requires workspace-only scripts/github-app-token.mjs, which is unavailable in this checkout; run from kombify-workspace or set KOMBIFY_WORKSPACE_ROOT to a kombify-workspace checkout.',
+      ),
+      { code: 'APP_READER_SIGNER_UNAVAILABLE' },
+    );
+  }
+  const { appJwt } = await import(pathToFileURL(tokenModule).href);
+  if (typeof appJwt !== 'function') {
+    throw Object.assign(
+      new Error('App reader signing module is invalid: scripts/github-app-token.mjs does not export appJwt.'),
+      { code: 'APP_READER_SIGNER_UNAVAILABLE' },
+    );
+  }
   const jwt = appJwt('4862598', privateKey);
   const file = join(directory, 'window-tracker-reader-' + runId + '-' + attempt + '-' + phase + '.jwt');
   const fd = openSync(file, 'wx', 0o600);
