@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
-import { compareTags, keys, normalize, string } from './validation.mjs'
+import { keys, normalize, string } from './validation.mjs'
 
 // The lifecycle evidence projection (StackKits docs/data/os-compat/latest.json)
-// is published as a mutable asset on the release its runs cover. Runs land
-// after a release, so that release may be older than the synced tag.
+// covers exactly one release and counts for no other.
 export const EVIDENCE_ASSET = 'stackkits-compatibility-evidence-v3.json'
 // StackKits schemas/os-compat-matrix.schema.json $defs/release and $defs/slug.
 export const EVIDENCE_RELEASE = /^v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/
@@ -36,16 +35,12 @@ function validateEvidenceRow(row, identity, label) {
   if (row.lastVerifiedRelease !== undefined) string(row.lastVerifiedRelease, `${label}.lastVerifiedRelease`, EVIDENCE_RELEASE)
 }
 
-/**
- * Accepts the projection of any release up to `tag`: stackkitsVersion names
- * the release the runs cover, which trails the newest release until its runs
- * land. A projection bound to a release newer than the synced tag is rejected.
- */
+/** Accepts only the projection of exactly `tag`; older results are no evidence for it. */
 export function validateEvidence(document, tag, authority = {}) {
   keys(document, ['schemaVersion', 'stackkitsVersion', 'generatedAt', 'results', 'virtualization', 'applications', 'environments', 'requestedStackkitsVersion', 'testedStackkitsVersion', 'referenceBinding', 'currentResult', 'currentPassCount', 'runtimeObservations', 'windowCoverage'], 'evidence')
   if (document.schemaVersion !== 3) throw new Error(`evidence schemaVersion=${document.schemaVersion}, want 3`)
   string(document.stackkitsVersion, 'evidence.stackkitsVersion', EVIDENCE_RELEASE)
-  if (compareTags(document.stackkitsVersion, tag) > 0) throw new Error(`evidence is bound to ${document.stackkitsVersion}, newer than ${tag}`)
+  if (document.stackkitsVersion !== tag) throw new Error(`evidence is bound to ${document.stackkitsVersion}, not ${tag}`)
   string(document.generatedAt, 'evidence.generatedAt', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)
   for (const field of ['results', 'virtualization', 'applications']) {
     if (!Array.isArray(document[field])) throw new Error(`evidence.${field} must be an array`)

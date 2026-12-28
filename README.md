@@ -188,7 +188,7 @@ The generated reference pages follow the newest published releases once a week: 
 
 | Pages | Source |
 | --- | --- |
-| StackKits use cases, compatibility, CLI | Release manifests, the CLI reference at the release commit, and the lifecycle feed of the recommended release |
+| StackKits use cases, compatibility, CLI | Release manifests, the CLI reference at the release commit, and the lifecycle feed of that same release; without a matching one every system is `unverified` |
 | Homelab API and CLI | `api/surface/` at the newest release tag of `kombifyio/Homelab`; `source_hash` is that public mirror commit |
 | Gateway API | `docs/openapi.yaml` at the source commit the live Gateway reports; Gateway makes no GitHub releases. Operations only staff may call are left out: `STAFF_OPERATIONS` in `scripts/render-gateway-api-reference.mjs` lists the reviewed ones, and an unlisted one stops the Gateway update |
 

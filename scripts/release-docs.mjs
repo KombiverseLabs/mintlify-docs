@@ -20,6 +20,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { addReleases, CHANGELOGS, publishedReleases } from './release-changelog.mjs'
 import { renderGatewayReference } from './render-gateway-api-reference.mjs'
+import { boundFeed, isQualified, validateRecommendedRelease } from './lib/sync-stackkits-release-docs/validation.mjs'
 import { unexpectedStackkitsReleasePaths } from './stackkits-generated-only-paths.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -73,33 +74,31 @@ async function stackkitsManifests(release, directory) {
   }
 }
 
-// Every source names its own release: the manifests are assets of the release, the command reference is the file of
-// the release commit, and the lifecycle evidence is the feed whose digest the recommended-release document names.
+// `latest.json` on the release mirror names the release the install command installs. GitHub Latest and `newest_tag`
+// must name the same one: while they disagree the target is unsafe and StackKits keeps its pages.
+// Lifecycle evidence counts only for exactly that release: an older recommendation or a feed that is not its own
+// leaves every system unverified instead of showing older results.
 async function collectStackkits(directory) {
   const repo = 'kombifyio/StackKits'
+  const { tag_name: tag } = JSON.parse(await read(`${MIRROR}latest.json`))
+  requireValue(RELEASE_TAG.test(tag ?? ''), 'The release mirror names no install target')
   const newest = await api(`repos/${repo}/releases/latest`)
-  const tag = newest.tag_name
+  requireValue(newest.tag_name === tag, `The release mirror installs ${tag} but GitHub Latest is ${newest.tag_name}`)
+  const recommendedBytes = await read(`${MIRROR}recommended.json`)
+  const recommended = JSON.parse(recommendedBytes)
+  const qualified = isQualified(validateRecommendedRelease(recommended), tag)
+  save(directory, 'recommended.json', recommendedBytes)
+
   await stackkitsManifests(newest, path.join(directory, 'newest'))
   const sourceSha = await commitOf(repo, tag)
   save(directory, 'cli-reference.json', await content(repo, 'docs/data/cli-reference/latest.json', sourceSha))
+  if (!qualified) return { tag, sourceSha, evidence: `none: ${tag} has not passed every declared test lane` }
 
-  const recommendedBytes = await read(`${MIRROR}recommended.json`)
-  const recommended = JSON.parse(recommendedBytes)
-  requireValue(recommended.schemaVersion === 'stackkits.recommended-release/v1', 'The recommended-release document has an unknown schema')
-  save(directory, 'recommended.json', recommendedBytes)
-  const recommendedTag = recommended.recommended_tag
-  if (!recommendedTag) return { tag, sourceSha }
-  requireValue(RELEASE_TAG.test(recommendedTag), 'The recommended-release document names no release tag')
-  const bound = path.join(directory, recommendedTag === tag ? 'newest' : 'recommended')
-  if (recommendedTag !== tag) await stackkitsManifests(await api(`repos/${repo}/releases/tags/${recommendedTag}`), bound)
-  // Without the feed the compatibility pages would call every tested system unverified, so a missing one is an error.
   requireValue(String(recommended.os_compat_feed_url).startsWith(MIRROR), 'The recommended release names no lifecycle feed on the release mirror')
-  const feed = await read(recommended.os_compat_feed_url)
-  requireValue(sha256(feed) === String(recommended.os_compat_feed_sha256).replace(/^sha256:/, ''), 'The lifecycle feed differs from the digest of the recommended release')
-  const { latest } = JSON.parse(feed)
-  requireValue(latest?.stackkitsVersion === recommendedTag, `The lifecycle feed is not bound to ${recommendedTag}`)
-  save(bound, 'stackkits-compatibility-evidence-v3.json', `${JSON.stringify(latest, null, 2)}\n`)
-  return { tag, sourceSha, recommendedTag }
+  const latest = boundFeed(await read(recommended.os_compat_feed_url), recommended.os_compat_feed_sha256, tag)
+  if (!latest) return { tag, sourceSha, evidence: `none: the lifecycle feed does not match ${tag}` }
+  save(path.join(directory, 'newest'), 'stackkits-compatibility-evidence-v3.json', `${JSON.stringify(latest, null, 2)}\n`)
+  return { tag, sourceSha, evidence: tag }
 }
 
 async function collectHomelab(directory) {
@@ -142,7 +141,8 @@ async function collect(out) {
   for (const product of PRODUCTS) {
     try { products[product] = await collectors[product](path.join(out, product)) }
     catch (error) { products[product] = { error: error.message } }
-    console.log(`release_docs_collect: ${product} ${products[product].error ? `FAILED ${products[product].error}` : products[product].tag}`)
+    const { error, tag, evidence } = products[product]
+    console.log(`release_docs_collect: ${product} ${error ? `FAILED ${error}` : tag}${evidence ? ` (lifecycle evidence ${evidence})` : ''}`)
   }
   save(out, 'products.json', `${JSON.stringify(products, null, 2)}\n`)
 }
@@ -177,12 +177,8 @@ function validContract(product, file) {
 }
 
 const RENDERERS = {
-  stackkits(directory, { tag, sourceSha, recommendedTag }) {
-    const recommended = ['--recommended', path.join(directory, 'recommended.json'), '--write']
-    // The recommended release first: the compatibility pages bind to its stored manifests once the newest one lands.
-    if (recommendedTag && recommendedTag !== tag)
-      generator('sync-stackkits-release-docs.mjs', ['--from-dir', path.join(directory, 'recommended'), '--tag', recommendedTag, ...recommended])
-    generator('sync-stackkits-release-docs.mjs', ['--from-dir', path.join(directory, 'newest'), '--tag', tag, ...recommended])
+  stackkits(directory, { tag, sourceSha }) {
+    generator('sync-stackkits-release-docs.mjs', ['--from-dir', path.join(directory, 'newest'), '--tag', tag, '--recommended', path.join(directory, 'recommended.json'), '--write'])
     generator('render-stackkits-cli-reference.mjs', ['--from', path.join(directory, 'cli-reference.json'), '--source-sha', sourceSha, '--write'])
     const unexpected = unexpectedStackkitsReleasePaths(git(['status', '--porcelain', '--untracked-files=all']))
     requireValue(!unexpected.length, `StackKits changed paths outside its generated pages: ${unexpected.join(', ')}`)

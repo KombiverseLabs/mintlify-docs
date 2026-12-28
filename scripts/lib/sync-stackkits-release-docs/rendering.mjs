@@ -56,55 +56,34 @@ function releaseLink(tag) {
   return `[${tag}](https://github.com/kombifyio/StackKits/releases/tag/${tag})`
 }
 
-// A null recommendation is a fact, not a gap: no release has passed every
-// declared lane yet, so the page says that the install command installs the
-// newest release and names no release as recommended.
-function recommendedReleaseMarkdown(recommendation) {
-  if (!recommendation) return 'The recommended release could not be read when this page was generated; the public install command asks the release mirror itself and prints the release it installs.\n\n'
-  if (!recommendation.tag) {
-    const newest = recommendation.newest ? releaseLink(recommendation.newest) : 'the newest release'
-    return `No release has passed every declared test lane yet, so no release is recommended: the public install command installs ${newest} and says that no release is recommended.\n\n`
-  }
-  return `The recommended release is ${releaseLink(recommendation.tag)}: the newest release on which every declared test lane passed. The public install command installs it. [stackkit.cc/compatibility](https://stackkit.cc/compatibility) shows the live value with the lane results behind it.\n\n`
+// The page is a snapshot of one release. It names the live page, so a reader of
+// an older snapshot never takes its rows for the release they install today.
+function installTargetMarkdown(release, qualified) {
+  let text = `The public install command always installs the newest regular release. When this page was generated, that was ${releaseLink(release.tag)}. `
+  text += qualified
+    ? 'Every declared test lane passed on it.\n\n'
+    : 'Its complete test evidence is not published yet, so nothing on this page claims support for it. Results of older releases do not count for it.\n\n'
+  return `${text}[stackkit.cc/compatibility](https://stackkit.cc/compatibility) shows the live state. If it names a newer release than ${release.tag}, this page is history and says nothing about the newer release.\n\n`
 }
 
 function gradeMeanings() {
   return GRADE_MEANINGS.map(([grade, meaning]) => `- \`${grade}\`: ${meaning}\n`).join('')
 }
 
-// Evidence trails the newest release until its lifecycle runs are projected;
-// the pages name the release the rows show instead of re-grading them.
-function pendingProjection(release, evidence) {
-  if (evidence.stackkitsVersion === release.tag) return ''
-  return `<Note>\nLifecycle runs for ${release.tag} are not projected yet; rows show ${evidence.stackkitsVersion}, the newest projected release.\n</Note>\n\n`
-}
-
-// The compatibility pages are bound to the recommended release (PB-1), so a
-// newer release in the catalog neither re-grades nor replaces their rows.
-function boundReleaseNote(release, latestTag) {
-  if (!latestTag || latestTag === release.tag) return ''
-  return `The rows on this page are bound to the recommended release ${releaseLink(release.tag)}, not to the newer release ${releaseLink(latestTag)} that the use-case catalog shows.\n\n`
-}
-
-function renderOperatingSystems(release, compatibility, evidence, recommended = null, latestTag = null) {
-  if (!evidence || evidence.stackkitsVersion !== release.tag) {
+function renderOperatingSystems(release, compatibility, evidence) {
+  if (!evidence) {
     let page = provenance('OS compatibility', `Operating systems declared as targets of StackKits ${release.tag}, with the status of the lifecycle evidence for each.`, 'server', compatibility.contentDigest, release.publicSourceSha)
-    page += `These operating systems are declared targets of ${releaseLink(release.tag)}. Lifecycle evidence for this release has not been projected yet, so every row is \`unverified\` and no system is advertised as supported.\n\n`
-    page += recommendedReleaseMarkdown(recommended)
-    page += boundReleaseNote(release, latestTag)
-    if (evidence) page += `The newest stored lifecycle projection covers ${releaseLink(evidence.stackkitsVersion)}. Its results do not establish support for ${release.tag}.\n\n`
+    page += installTargetMarkdown(release, false)
+    page += `These operating systems are declared targets of ${releaseLink(release.tag)}. Every row is \`unverified\` and no system is advertised as supported.\n\n`
     page += '| Operating system | Version | Tested architecture | Status | Evidence |\n| --- | --- | --- | --- | --- |\n'
     for (const row of compatibility.compatibility.os) {
-      page += `| ${md(row.name)} | ${md(row.version)} | — | \`unverified\` | Not projected |\n`
+      page += `| ${md(row.name)} | ${md(row.version)} | — | \`unverified\` | Not published |\n`
     }
-    page += '\n[stackkit.cc/compatibility](https://stackkit.cc/compatibility) shows the automated lifecycle runs as they are projected. Run `stackkit compat` on a host for non-destructive diagnostics; a diagnostic result alone does not establish lifecycle support.\n'
-    if (evidence) page += runtimeObservationsMarkdown(release, evidence)
+    page += '\nRun `stackkit compat` on a host for non-destructive diagnostics; a diagnostic result alone does not establish lifecycle support.\n'
     return page
   }
-  let page = provenance('OS compatibility', `Operating system support for StackKits ${evidence.stackkitsVersion}: the status and lifecycle evidence of each system tested on this release.`, 'server', canonicalDigest(evidence), release.publicSourceSha)
-  page += pendingProjection(release, evidence)
-  page += recommendedReleaseMarkdown(recommended)
-  page += boundReleaseNote(release, latestTag)
+  let page = provenance('OS compatibility', `Operating system support for StackKits ${release.tag}: the status and lifecycle evidence of each system tested on this release.`, 'server', canonicalDigest(evidence), release.publicSourceSha)
+  page += installTargetMarkdown(release, true)
   page += `Rows are projected from the automated lifecycle runs of StackKits ${releaseLink(evidence.stackkitsVersion)} on fresh virtual machines: install, init, generate, apply, verify, backup and restore. Last lifecycle run: ${evidence.generatedAt.slice(0, 10)}.\n\n`
   page += `${gradeMeanings()}\n${BEST_ENVIRONMENT}\n\n`
   page += '| Operating system | Version | Tested architecture | Status | Evidence | Last verified |\n| --- | --- | --- | --- | --- | --- |\n'
@@ -207,12 +186,10 @@ function renderUseCase(useCase, redirects, pageExists = () => true) {
 }
 
 /**
- * `binding` ({ catalog, compatibility }) names the release the two
- * compatibility pages are rendered for. Without it they follow `catalog`; with
- * the recommended release it keeps them on that release while the use-case
- * catalog page shows the newest one.
+ * Every page shows the one release of `catalog`. `evidence` is the lifecycle
+ * projection of exactly that release, or null while it is not qualified.
  */
-export function renderPages(catalog, compatibility, evidence = null, redirects = new Map(), recommended = null, binding = null, pageExists = () => true) {
+export function renderPages(catalog, compatibility, evidence = null, redirects = new Map(), pageExists = () => true) {
   const release = catalog.release
   let useCases = provenance('Use-case catalog', `Use cases and components declared by StackKits ${release.tag}`, 'diagram-project', catalog.contentDigest, release.publicSourceSha)
   useCases += `This page is generated from the published [${release.tag} release](${release.releaseUrl}). It lists every use case that release declares, grouped by main use case, with its purpose, components and default app. A declared component is not evidence of an installation or a verified run on a host; [OS compatibility](/stackkits/reference/os-compatibility) has the verified lifecycle grades. [Use cases](/guides/stackkits/use-cases/overview) has the setup guides overview.\n\n`
@@ -227,24 +204,21 @@ export function renderPages(catalog, compatibility, evidence = null, redirects =
     }
   }
 
-  const bound = binding ?? { catalog, compatibility }
-  const boundRelease = bound.catalog.release
-  const os = renderOperatingSystems(boundRelease, bound.compatibility, evidence, recommended, release.tag)
+  const os = renderOperatingSystems(release, compatibility, evidence)
 
-  let delivery = provenance('Application delivery compatibility', `Declared workload adapter capabilities in StackKits ${boundRelease.tag}`, 'route', bound.compatibility.contentDigest, boundRelease.publicSourceSha)
-  delivery += boundReleaseNote(boundRelease, release.tag)
+  let delivery = provenance('Application delivery compatibility', `Declared workload adapter capabilities in StackKits ${release.tag}`, 'route', compatibility.contentDigest, release.publicSourceSha)
+  delivery += installTargetMarkdown(release, Boolean(evidence))
   const yes = value => value ? 'yes' : 'no'
   if (evidence) {
-    delivery += pendingProjection(release, evidence)
-    delivery += `Status and capabilities are declared by [${boundRelease.tag}](${boundRelease.releaseUrl}). The **Lifecycle test** column is projected from the automated lifecycle runs of StackKits ${releaseLink(evidence.stackkitsVersion)}:\n\n`
+    delivery += `Status and capabilities are declared by [${release.tag}](${release.releaseUrl}). The **Lifecycle test** column is projected from the automated lifecycle runs of StackKits ${releaseLink(evidence.stackkitsVersion)}:\n\n`
     delivery += gradeMeanings()
     delivery += '- `not tested`: No automated lifecycle run covers this use case on this adapter yet.\n\n'
     delivery += '| Use case | Workload | Adapter | Status | Deploy | Route/TLS | Status evidence | Backup/restore | Lifecycle test |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n'
   } else {
-    delivery += `This is the product capability declared by [${boundRelease.tag}](${boundRelease.releaseUrl}); it is not evidence that an adapter was deployed on a real host.\n\n`
+    delivery += `This is the product capability declared by [${release.tag}](${release.releaseUrl}); it is not evidence that an adapter was deployed on a real host.\n\n`
     delivery += '| Use case | Workload | Adapter | Status | Deploy | Route/TLS | Status evidence | Backup/restore |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n'
   }
-  for (const row of bound.compatibility.compatibility.applicationDelivery) {
+  for (const row of compatibility.compatibility.applicationDelivery) {
     let line = `| \`${md(row.useCaseRef)}\` | \`${md(row.workloadRef)}\` | ${md(row.adapterName)} (\`${md(row.adapterRef)}\`) | \`${md(row.status)}\` | ${yes(row.capabilities.deployment)} | ${yes(row.capabilities.routeTLS)} | ${yes(row.capabilities.statusEvidence)} | ${yes(row.capabilities.backupRestore)} |`
     if (evidence) {
       const tested = evidence.applications.find(candidate => candidate.useCase === row.useCaseRef && candidate.adapter === row.adapterRef)

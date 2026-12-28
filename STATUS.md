@@ -53,7 +53,7 @@ all six locales.
 
 | Dependency | State |
 | --- | --- |
-| StackKits | Docs snapshot `v0.62.16` (`data/stackkits/latest.json`), the recommended release on `stackkits/reference/os-compatibility`. Newer snapshots arrive through the generated-only sync PR. |
+| StackKits | `data/stackkits/latest.json` names the documented release: the install target the release mirror served at the last sync. Its lifecycle grades appear only while the mirror qualifies that same release. The weekly generated pull request moves it forward, never back. |
 | Homelab | Public signed Windows Beta; API and CLI reference synced from release `v0.53.10` (source `fed70a819313`); `homelab/availability` states the current public boundary. |
 | SpeechKit | No version on the pages; they link `releases/latest`. |
 | Mintlify CLI / Node | `mint@4.3.176` / Node 24 through `mise`. |

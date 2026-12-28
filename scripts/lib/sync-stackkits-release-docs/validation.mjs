@@ -102,10 +102,10 @@ export function validateCompatibility(document, tag, useCaseIDs) {
   return document
 }
 
-// The recommended release (D-2026-11-10-18): the newest release on which every
-// declared test lane passed. The installer installs it, the CLI prints it and
-// the site names it; the docs name the same document, so no page names a
-// release the install command would not install.
+// The release mirror names one target: `newest_tag`, the newest published
+// release, which the install command installs. `recommended_tag` only says
+// whether that same release passed every declared test lane; a value for any
+// other release is history and never selects a release or supports a claim.
 const RECOMMENDED_RELEASE_SCHEMA = 'stackkits.recommended-release/v1'
 const RELEASE_TAG = /^v\d+\.\d+\.\d+$/
 
@@ -137,6 +137,23 @@ export function validateRecommendedRelease(document) {
     retainedPredecessorTag: optionalField(document, 'retained_predecessor_tag', RELEASE_TAG),
     evidenceSha: optionalField(document, 'evidence_sha', /^[a-f0-9]{40}$/)
   }
+}
+
+// Whether the install target `tag` is qualified. A document that names another
+// newest release contradicts the target, so nothing is rendered from it.
+export function isQualified(recommended, tag) {
+  if (recommended.newest !== tag) throw new Error(`the recommended release document names ${recommended.newest ?? 'no release'} as newest, not ${tag}`)
+  return recommended.tag === tag
+}
+
+// The matrix of a lifecycle feed, or null unless its bytes have the published
+// digest, it covers exactly `tag` and no row takes support from another release.
+export function boundFeed(bytes, digest, tag) {
+  if (createHash('sha256').update(bytes).digest('hex') !== String(digest).replace(/^sha256:/, '')) return null
+  const { latest } = JSON.parse(bytes)
+  if (latest?.stackkitsVersion !== tag) return null
+  const rows = [latest.results, latest.virtualization, latest.applications, latest.environments].flatMap(list => list ?? [])
+  return rows.some(row => row.grade === 'supported' && row.lastVerifiedRelease !== tag) ? null : latest
 }
 
 function version(tag) { return tag.slice(1).split('.').map(Number) }

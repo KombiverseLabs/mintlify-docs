@@ -79,6 +79,10 @@ const linkTargets = (body) => {
 const external = (t) => /^(https?:|mailto:|tel:|javascript:|\/\/)/i.test(t);
 const isPage = (p) => existsSync(join(root, p + ".mdx"));
 
+// These translations name no release and carry no results on purpose: a copied
+// table would keep showing an older release as current after the next sync.
+const RELEASE_FREE = new Set(["stackkits/reference/os-compatibility", "stackkits/reference/application-delivery-compatibility"]);
+
 const pages = (only.length ? only : walk(root)).sort();
 const problems = [];
 const add = (page, msg) => problems.push(`${code}/${page}: ${msg}`);
@@ -100,7 +104,9 @@ for (const page of pages) {
   const reasons = [];
   const enRelease = fmValue(en.fm, "release"), deRelease = fmValue(de.fm, "release");
   if (enRelease && deRelease !== enRelease) reasons.push(`release ${deRelease || "missing"} is not ${enRelease}`);
-  if (fmValue(en.fm, "generated") === "true") {
+  if (RELEASE_FREE.has(page)) {
+    if (/\bv\d+\.\d+\.\d+\b/.test(`${de.fm}\n${de.body}`)) add(page, "must not name a release; link stackkit.cc/compatibility instead");
+  } else if (fmValue(en.fm, "generated") === "true") {
     const deTokens = new Set([...de.body.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]));
     const missingTokens = [...new Set([...en.body.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]))].filter((t) => !deTokens.has(t));
     if (missingTokens.length) reasons.push(`${missingTokens.length} English code identifier(s) missing: ${missingTokens.slice(0, 5).join(", ")}${missingTokens.length > 5 ? ", ..." : ""}`);
