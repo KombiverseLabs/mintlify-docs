@@ -37,7 +37,7 @@ all six locales.
   page must be in the approved scope and in `docs.json`.
 - Simulate-as-product, Proxmox, excluded products, internal paths, secret
   material and restricted-content markers fail closed.
-- Local E2E (pinned Mintlify `4.3.176`) checks every navigation page and every
+- Local E2E with the pinned Mint CLI checks every navigation page and every
   forbidden route over real HTTP; remote checks verify removed direct routes,
   `llms.txt` and sitemap projections after deployment.
 - Release-truth gate: the `stackkit.cc` website, installer endpoints, commands
@@ -56,7 +56,7 @@ all six locales.
 | StackKits | `data/stackkits/latest.json` names the documented release: the install target the release mirror served at the last sync. Its lifecycle grades appear only while the mirror qualifies that same release. The weekly generated pull request moves it forward, never back. |
 | Homelab | Public signed Windows Beta; API and CLI reference synced from release `v0.53.10` (source `fed70a819313`); `homelab/availability` states the current public boundary. |
 | SpeechKit | No version on the pages; they link `releases/latest`. |
-| Mintlify CLI / Node | `mint@4.3.176` / Node 24 through `mise`. |
+| Mintlify CLI / Node | Mint CLI from `package-lock.json` / Node 24 through `mise`. |
 | Hosting / analytics | Mintlify at `docs.kombify.io`; repository configuration disables telemetry and page-feedback collection. PostHog and session recording are not configured. Anonymous hosted verification on 2026-11-26 found no PostHog or other analytics vendor script in the delivered configuration, the delivered Mintlify analytics feature variants disabled, and no session recording on the sampled pages; `mise run remote:public-safety` passed against the live surface. This is bounded runtime evidence, not a full privacy or accessibility certification. |
 
 ## Known issues

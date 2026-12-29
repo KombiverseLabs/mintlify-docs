@@ -149,7 +149,7 @@ Locale semantics are in `KOMBIFY-DESIGN-SYSTEM-STANDARD.md` §11.
 | Concern | Choice |
 | --- | --- |
 | Site | Mintlify (`docs.json`), hosted at `docs.kombify.io` |
-| Toolchain | `mise`, Node 24 for Mint, `mint@4.3.176` in committed `package-lock.json` |
+| Toolchain | `mise`, Node 24 for Mint, Mint CLI pinned in `package-lock.json` |
 | Validation | PowerShell gates plus `public-safety-policy.json` |
 | Analytics | Repository configuration disables Mintlify telemetry; PostHog and PostHog session recording are not configured |
 
@@ -236,16 +236,19 @@ bd close <id>
 `ci:bootstrap` installs the locked npm closure and runs `mint:prepare` to fetch
 only the v2 client archive pinned in `scripts/mint-client-pin.json` and verify
 it against the committed `scripts/mint-version-map.json`. The map is never
-fetched at runtime. The pin selects client 0.0.4601, the compatibility map
-maximum for CLI 4.3.176, and binds the client archive and version-map bytes by
-SHA-256 and size. Missing or changed inputs fail closed.
+fetched at runtime. When updating Mint, match the CLI pin to the lockfile and
+refresh the map from `https://releases.mintlify.com/mint-version-map.json`.
+Use the maximum client version listed for that CLI. If the maximum is empty,
+pin the version in `https://releases.mintlify.com/mint-version.txt` at update
+time. Record the SHA-256 and size of the map and the v2 client archive in the
+pin. Missing or changed inputs fail closed.
 
 `ci:async` installs from the offline npm cache and uses `scripts/mint-local.mjs`
 to run `mint validate` (content, OpenAPI and strict MDX build) and `mint dev`
 against the prepared client archive in `~/.mintlify`. Both paths disable CLI
-telemetry and auto-updates and never fetch release inputs during validation or
-preview. Use `mise run mint:prepare` explicitly before offline work. No package
-lock or node_modules patch is involved.
+telemetry and auto-updates. The preview runs with a local-only HTTP proxy
+configuration so the CLI cannot replace the verified client when a new release
+appears. Use `mise run mint:prepare` explicitly before offline work.
 
 `ci:async` never runs external-link probes; it names `ci:external-links` as
 the separate coverage owner. External evidence records its source SHA, UTC start

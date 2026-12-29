@@ -17,12 +17,12 @@ if (process.env.IS_MULTI_TENANT === 'true') throw new Error('mint-validation-ski
 
 const pin = JSON.parse(await readFile(new URL('./mint-client-pin.json', import.meta.url)));
 const lock = JSON.parse(await readFile(join(repo, 'package-lock.json')));
-if (pin.schema_version !== 1 || pin.cli_version !== '4.3.176' || pin.client_channel !== 'v2' || !/^0\.0\.[0-9]+$/.test(pin.client_version)) {
+if (pin.schema_version !== 1 || pin.cli_version !== lock.packages['node_modules/mint']?.version || pin.client_channel !== 'v2' || !/^0\.0\.[0-9]+$/.test(pin.client_version)) {
   throw new Error('mint-pin-invalid');
 }
 for (const name of ['mint', '@mintlify/cli']) {
   const installed = JSON.parse(await readFile(join(repo, 'node_modules', name, 'package.json')));
-  if (installed.version !== lock.packages[`node_modules/${name}`]?.version || (name === 'mint' && installed.version !== pin.cli_version)) {
+  if (installed.version !== lock.packages[`node_modules/${name}`]?.version) {
     throw new Error(`mint-locked-package-mismatch: ${name}`);
   }
 }
@@ -58,8 +58,10 @@ const verifyCommittedMap = async () => {
   }
   const range = JSON.parse(normalized)[pin.cli_version];
   const n = (value) => /^0\.0\.[0-9]+$/.test(value) ? Number(value.split('.')[2]) : NaN;
-  if (!range || pin.client_version !== range.max) throw new Error('mint-version-mismatch');
-  if (range.min && !(n(pin.client_version) >= n(range.min) && n(pin.client_version) <= n(range.max))) {
+  // Mint uses an empty maximum for the latest client. In that case the
+  // archive pin fixes the release that was current when the map was captured.
+  if (!range || (range.max !== '' && pin.client_version !== range.max)) throw new Error('mint-version-mismatch');
+  if (range.min !== '' && !(n(pin.client_version) >= n(range.min))) {
     throw new Error('mint-version-out-of-range');
   }
 };
@@ -144,6 +146,12 @@ const extractVerifiedTarGz = async (tarGzPath, destParent) => {
 };
 
 const runMint = (args) => new Promise((resolveExit, reject) => {
+  // The CLI's auto-update switch does not cover its preview client. With an
+  // open upper bound, dev would replace the verified archive on the next
+  // upstream release. Keep its HTTP(S) requests local, even on a connected
+  // host. Port zero cannot host a proxy. Only prepare fetches the archive.
+  const offline = 'http://127.0.0.1:0';
+  const local = 'localhost,127.0.0.1,::1,[::1]';
   const child = spawn(process.execPath, [mintEntry, ...args], {
     cwd: repo,
     stdio: 'inherit',
@@ -153,6 +161,13 @@ const runMint = (args) => new Promise((resolveExit, reject) => {
       DO_NOT_TRACK: '1',
       MINTLIFY_TELEMETRY_DISABLED: '1',
       MINTLIFY_DISABLE_AUTOUPDATE: '1',
+      ...(command === 'dev' && {
+        // Mint starts another Node process, so the setting must be inherited.
+        NODE_USE_ENV_PROXY: '1',
+        HTTP_PROXY: offline, http_proxy: offline,
+        HTTPS_PROXY: offline, https_proxy: offline,
+        NO_PROXY: local, no_proxy: local,
+      }),
     },
   });
   const forward = (signal) => { if (!child.killed) child.kill(signal); };
