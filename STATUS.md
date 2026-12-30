@@ -70,7 +70,7 @@ added English guides remain pending translation until the next locale sync.
 - Newly authored English customer guides may wait for the next localization PR;
   a missing locale counterpart is reported as pending translation, not a
   publication failure.
-- The Gateway API reference describes source snapshot `a0e209edbcb1`, not a
+- The Gateway API reference describes source snapshot `2196020b50fe`, not a
   published release; deployed availability is not asserted.
 
 ## Verification
