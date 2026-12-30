@@ -32,7 +32,7 @@ const MIRROR = 'https://assets.kombify.io/stackkits/releases/'
 const GATEWAY_HEALTH = 'https://api.kombify.io/gateway/health'
 const HOMELAB_PAGE = 'homelab/reference/api/openapi.yaml'
 const GATEWAY_PAGE = 'identity/reference/api/openapi.yaml'
-const GENERATED = ['data/stackkits', 'stackkits', 'ar', 'de', 'es', 'hi', 'zh-Hans', 'homelab/reference', 'identity/reference', 'changelog', 'docs.json']
+const GENERATED = ['data/stackkits', 'stackkits', 'ar', 'de', 'es', 'fr', 'hi', 'zh-Hans', 'homelab/reference', 'identity/reference', 'changelog', 'docs.json']
 
 function requireValue(condition, message) {
   if (!condition) throw new Error(message)

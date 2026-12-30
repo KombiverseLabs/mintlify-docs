@@ -15,8 +15,8 @@ and operator runbooks stay out.
 | Start | Product entry points and current availability. |
 | StackKits | Released kits, modules, workflows, CLI and MCP documentation. |
 | Homelab | Beta: install, availability, servers, Guard, release-bound API and `homelab api` CLI reference. |
-| SpeechKit | Released Windows and macOS betas, voice modes, Go framework. |
-| Apps | Cloud, AI Guide and Workbench, Companion and Paperwork (`apps/`). Six locales; the Paperwork pages are English only so far. |
+| SpeechKit | Released Windows and macOS betas, voice modes, kombify Box hardware satellite, Go framework. |
+| Apps | Cloud, Paperwork, Sites, AI Guide and Workbench (including Supply Dock), and Companion (`apps/`). Seven locales (`en`, `de`, `es`, `fr`, `zh-Hans`, `hi`, `ar`); newly added English guides stay pending translation until the next locale sync. |
 | Identity & Access | The identity boundary relevant to StackKits. |
 | Changelog | Customer-facing product updates. |
 
@@ -112,8 +112,9 @@ generation therefore runs as a repository job on kombify's own AI platform;
 until that job is merged, the existing locale files stay as they are and new
 English pages are reported as pending.
 
-French starts with Photos. Its links to English-only references are marked
-`(EN)` and use the published English URLs until local versions are available.
+All seven locales (`en`, `de`, `es`, `fr`, `zh-Hans`, `hi`, `ar`) cover the
+published tree. Newly added English guides remain pending translation until the
+next localization PR arrives.
 
 How the pieces fit:
 
@@ -149,7 +150,7 @@ Locale semantics are in `KOMBIFY-DESIGN-SYSTEM-STANDARD.md` §11.
 | Concern | Choice |
 | --- | --- |
 | Site | Mintlify (`docs.json`), hosted at `docs.kombify.io` |
-| Toolchain | `mise`, Node 24 for Mint, Mint CLI pinned in `package-lock.json` |
+| Toolchain | `mise`, Node 26 default (`Node 24.24.0` for Mint CLI), Mint CLI pinned in `package-lock.json` |
 | Validation | PowerShell gates plus `public-safety-policy.json` |
 | Analytics | Repository configuration disables Mintlify telemetry; PostHog and PostHog session recording are not configured |
 

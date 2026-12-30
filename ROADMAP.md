@@ -1,6 +1,6 @@
 ---
 title: mintlify-docs Roadmap
-last_verified: 2026-12-24
+last_verified: 2026-12-30
 roadmap_standard: kombify-roadmap@v1
 track: v0-expansion
 ---
@@ -146,17 +146,17 @@ documentation is not enough.
 
 v1.0.0: complete customer information architecture, release-backed install,
 upgrade and rollback paths for every published product, generated API
-references for the public contracts, all six locales (en, de, es, zh-Hans, hi,
-ar) reviewed, exact-source local and live verification of the full anonymous
+references for the public contracts, all seven locales (en, de, es, fr, zh-Hans,
+hi, ar) reviewed, exact-source local and live verification of the full anonymous
 surface. Additional products enter only through the Expansion Boundary.
 
 ## Later
 
-Each is a Beads epic; nothing is planned outside a milestone. v1.0.0 scope: readiness review and exact-source verification of the full anonymous surface, all six locales passing the per-locale check. v1.1.0 scope: decision-gated documentation for additional products, each passing the allowlist and release-truth checks.
+Each is a Beads epic; nothing is planned outside a milestone. v1.0.0 scope: readiness review and exact-source verification of the full anonymous surface, all seven locales passing the per-locale check. v1.1.0 scope: decision-gated documentation for additional products, each passing the allowlist and release-truth checks.
 
 | Version | Stage | State | Central | Epic | Outcome |
 |---|---|---|---|---|---|
-| **v1.0.0** | Complete Customer Documentation | planned | C8 | `mintlify-docs-6hw` | The full customer information architecture, release-backed install and upgrade paths, generated API references and exact-source local and live verification of the whole anonymous surface hold in all six locales. |
+| **v1.0.0** | Complete Customer Documentation | planned | C8 | `mintlify-docs-6hw` | The full customer information architecture, release-backed install and upgrade paths, generated API references and exact-source local and live verification of the whole anonymous surface hold in all seven locales. |
 | **v1.1.0** | Additional Products and References | done | C8 | `mintlify-docs-0j2` | The additional-product decision is recorded and its scope folded into the v1.0.0 readiness review (`mintlify-docs-0j2.1`). |
 
 ## Not Planned
