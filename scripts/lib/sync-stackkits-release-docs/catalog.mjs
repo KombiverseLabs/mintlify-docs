@@ -3,8 +3,9 @@ import { validateAddOns, validateAlternatives, validateComputeTiers, validateKit
 
 export function validateCatalog(document, tag) {
   validateEnvelope(document, CATALOG_SCHEMA, tag)
-  keys(document.catalog, ['authoring', 'useCases', 'kitCores', 'platformCatalog'], 'catalog')
+  keys(document.catalog, ['authoring', 'useCases', 'kitCores', 'platformCatalog', 'blueprintProfiles'], 'catalog')
   if (document.catalog.platformCatalog !== undefined) validatePlatformCatalog(document.catalog.platformCatalog)
+  if (document.catalog.blueprintProfiles !== undefined) validateBlueprintProfiles(document.catalog.blueprintProfiles)
   if (document.catalog.authoring !== undefined) {
     keys(document.catalog.authoring, ['retainedRemovalCandidates'], 'catalog.authoring')
     if (typeof document.catalog.authoring.retainedRemovalCandidates !== 'boolean') throw new Error('catalog.authoring.retainedRemovalCandidates must be boolean')
@@ -12,7 +13,7 @@ export function validateCatalog(document, tag) {
   if (!Array.isArray(document.catalog.useCases)) throw new Error('catalog.useCases must be an array')
   sortedUnique(document.catalog.useCases.map(item => item.id), 'catalog use-case IDs')
   for (const useCase of document.catalog.useCases) {
-    keys(useCase, ['id', 'title', 'description', 'components', 'computeTiers', 'settings', 'capabilities', 'docs', 'workloadRef', 'defaultAlternative', 'alternatives', 'addOns', 'bundles', 'mainUseCase', 'templates', 'firstSteps', 'layer'], `useCase ${useCase.id ?? '?'}`)
+    keys(useCase, ['id', 'title', 'description', 'components', 'computeTiers', 'settings', 'capabilities', 'docs', 'workloadRef', 'defaultAlternative', 'alternatives', 'addOns', 'bundles', 'mainUseCase', 'templates', 'firstSteps', 'layer', 'planned'], `useCase ${useCase.id ?? '?'}`)
     // `layer` (v0.67.18) groups use cases as application, platform or
     // foundation; stored snapshots of older releases predate it. Validated,
     // not rendered.
@@ -39,10 +40,42 @@ export function validateCatalog(document, tag) {
     if (useCase.workloadRef !== undefined) string(useCase.workloadRef, `${useCase.id}.workloadRef`, CONTRACT_ID)
     if (useCase.defaultAlternative !== undefined || useCase.alternatives !== undefined) validateAlternatives(useCase, `useCase ${useCase.id}`)
     if (useCase.mainUseCase !== undefined) validateMainUseCase(useCase.mainUseCase, `${useCase.id}.mainUseCase`)
+    if (useCase.planned !== undefined) {
+      keys(useCase.planned, ['reason', 'candidates'], `${useCase.id}.planned`)
+      string(useCase.planned.reason, `${useCase.id}.planned.reason`)
+      if (!Array.isArray(useCase.planned.candidates) || useCase.planned.candidates.length === 0) throw new Error(`${useCase.id}.planned.candidates must be a non-empty array`)
+      for (const candidate of useCase.planned.candidates) string(candidate, `${useCase.id}.planned.candidates entry`, CONTRACT_ID)
+    }
     validateStarts(useCase)
   }
   validateKitCores(document.catalog.kitCores)
   return document
+}
+
+/**
+ * `blueprintProfiles` (StackKits internal/usecasecatalog BlueprintProfile,
+ * projection of foundation.#UseCaseBlueprintProfile) are named multi-goal
+ * starting sets. Validated with closed field lists, not rendered.
+ */
+function validateBlueprintProfiles(profiles) {
+  if (!Array.isArray(profiles) || profiles.length === 0) throw new Error('catalog.blueprintProfiles must be a non-empty array')
+  const ids = new Set()
+  for (const profile of profiles) {
+    const label = `blueprintProfile ${profile?.id ?? '?'}`
+    keys(profile, ['id', 'goals', 'allGoals', 'standardGoals', 'expansion', 'allowedExpansion', 'blueprintGoals', 'optionalWorkloads'], label)
+    string(profile.id, `${label}.id`, CONTRACT_ID)
+    if (ids.has(profile.id)) throw new Error(`catalog.blueprintProfiles contains duplicate ${profile.id}`)
+    ids.add(profile.id)
+    if (profile.allGoals !== undefined && typeof profile.allGoals !== 'boolean') throw new Error(`${label}.allGoals must be boolean`)
+    for (const field of ['goals', 'standardGoals', 'expansion', 'allowedExpansion', 'blueprintGoals']) {
+      if (!Array.isArray(profile[field])) throw new Error(`${label}.${field} must be an array`)
+      for (const entry of profile[field]) string(entry, `${label}.${field} entry`, CONTRACT_ID)
+    }
+    if (profile.optionalWorkloads !== undefined) {
+      if (!Array.isArray(profile.optionalWorkloads)) throw new Error(`${label}.optionalWorkloads must be an array`)
+      for (const entry of profile.optionalWorkloads) string(entry, `${label}.optionalWorkloads entry`, CONTRACT_ID)
+    }
+  }
 }
 
 function validateCopy(value, label) {

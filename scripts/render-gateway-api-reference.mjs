@@ -19,6 +19,8 @@ function requireValue(condition, message) {
 // Operations only staff may call stay in the Gateway contract, which its own tools read, and out of the public
 // reference. Each one is listed after a review; an unlisted one that names itself staff-only stops the render.
 const STAFF_OPERATIONS = new Set([
+  'GET /v1/supply-dock/admin/directory',
+  'PATCH /v1/supply-dock/admin/directory',
   'GET /v1/supply-dock/admin/resources',
   'PATCH /v1/supply-dock/admin/resources/{productId}',
   'GET /v1/supply-dock/staff-bundles',

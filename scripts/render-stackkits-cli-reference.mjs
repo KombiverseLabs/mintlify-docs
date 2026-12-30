@@ -22,7 +22,7 @@ const CORE_COMMANDS = ['init', 'apply', 'status', 'verify', 'backup', 'connect']
 // The published install path comes from the StackKits release (stackkit docs
 // emit-cli-reference, source internal/publicpath/public-path.json); no page
 // types its own copy of an install or init command.
-export const PUBLIC_PATH_PAGES = ['', 'ar', 'de', 'es', 'hi', 'zh-Hans'].flatMap((language) => ['quickstart', 'install-in-10-minutes'].map((page) => (language ? language + '/' : '') + 'stackkits/' + page + '.mdx'))
+export const PUBLIC_PATH_PAGES = ['', 'ar', 'de', 'es', 'fr', 'hi', 'zh-Hans'].flatMap((language) => ['quickstart', 'install-in-10-minutes'].map((page) => (language ? language + '/' : '') + 'stackkits/' + page + '.mdx'))
 
 // Only the fields this renderer consumes are required. A release without a
 // publicPath at all still renders the CLI reference and navigation; its

@@ -4,8 +4,8 @@ description: "Invite and manage household users in local PocketID. Reference for
 sidebarTitle: "user"
 generated: true
 generated_by: "stackkit docs emit-cli-reference"
-content_hash: "sha256:8e110603059829b22cec590e569d0229e37b7e86002c29ba8ff53e43e8000292"
-source_hash: "7f189c4ac41ceba8f68788d6bbaad32e4a7b015d"
+content_hash: "sha256:60562c689680afdebe90e6d3ce0826fa78802556453b5c28dfbd12d5dfed68bd"
+source_hash: "268c5c8ee9d70eb715a37ecce0121353dd182ee9"
 ---
 Invite and manage household users in local PocketID.
 
@@ -48,6 +48,7 @@ stackkit user activate <username> [flags]
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
+| `--approve-expired-reissue` | bool | — | Approve retiring and replacing an expired household invitation |
 | `--owner-approve` | bool | — | Explicitly approve reissuing household passkey enrollment |
 | `--reset` | bool | — | Reset the passkey of a member who lost every usable passkey |
 
@@ -75,6 +76,7 @@ stackkit user add <username> [flags]
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--app` | stringArray | — | Node app this member may sign into (repeatable); without it the member can use every app |
+| `--approve-expired-reissue` | bool | — | Approve retiring and replacing an expired household invitation |
 | `--display-name` | string | — | Optional display name |
 | `--email` | string | — | **Required.** Household member email |
 | `--owner-approve` | bool | — | Explicitly approve creating this household user |
@@ -242,9 +244,15 @@ Inherited from `stackkit user`:
 
 ### stackkit user owner migrate-domain
 
-Prepare the owner-approved identity domain migration (home to lab.home, or lab.home to a public id.&lt;name&gt;).
+Change the homelab's address: from home-only to kombify.me or your own domain, and back to home-only.
 
-Preserve the existing owner, CA, service secrets and users while migrating Basement intent and runtime custody from home to lab.home. Preserve the prior-release CLI, packaged tools and provider mirror before using an isolated target CLI for this command. `--quiesce-runtime` authorizes the command to capture the exact source Core container identities, converge the identity callback while PocketID is available, then gracefully stop and remove only those containers without deleting volumes, networks or images. Use the prior CLI for generate, apply and verify, then use the target CLI for upgrade `--to` &lt;exact-release&gt;. The upgrade checkpoint covers the migrated prior release on lab.home; this command creates no original-domain rollback checkpoint. The v0.47.4 bridge awaits real-host qualification. After rollout, enroll client DNS and new passkeys at id.lab.home.
+A homelab set up with a current release has a sign-in address of its own (h&lt;...&gt;.kombifyid.com). It stays the same whatever address the homelab has, so passkeys, members, the recovery set and all application data stay valid. When moving to a new public address, browsers know the homelab by its address: open the new address once in each browser while it is at home, connect it there and sign in with the passkey; until then that browser counts as a new one, and bookmarks of the old address lead nowhere. When returning to home-only (lab.home), browsers that already used the home address keep working with the same passkey; only browsers that have not used the home address yet need to open it once at home.
+
+`--to` kombify.me gives a home-only homelab its &lt;name&gt;.kombify.me address: kombify Me sends one confirmation mail when this homelab is not registered yet, and the command goes on by itself once its link is opened. `--to` &lt;domain&gt; gives it your own domain, which works at home first: nothing of the homelab answers there from outside until you connect a Cloudflare tunnel of your own (stackkit reach enable `--owner-token-file` &lt;file&gt;). `--to` lab.home makes it home-only again: the way in from outside closes first, and the kombify.me address stays reserved.
+
+The command checks that the homelab can run at the new address before it changes anything, then changes it, generates, applies and opens or closes the way in itself. The homelab does not answer while it restarts, and a kombify.me address answers a few minutes after the command is done, once its certificate is there. Run the same command again to finish a change that was cut off, or take it back with `--abort` `--owner-approve`, which needs no running container and starts the homelab at its address from before.
+
+An older homelab signs in at id.&lt;domain&gt;, where its passkeys are bound. It cannot go back to home-only, and after a change its people register new passkeys. For the retired domain home: preserve the existing owner, CA, service secrets and users while migrating Basement intent and runtime custody from home to lab.home. Preserve the prior-release CLI, packaged tools and provider mirror before using an isolated target CLI for this command. `--quiesce-runtime` authorizes the command to capture the exact source Core container identities, converge the identity callback while PocketID is available, then gracefully stop and remove only those containers without deleting volumes, networks or images. Use the prior CLI for generate, apply and verify, then use the target CLI for upgrade `--to` &lt;exact-release&gt;. The upgrade checkpoint covers the migrated prior release on lab.home; this command creates no original-domain rollback checkpoint. The v0.47.4 bridge awaits real-host qualification. After rollout, enroll client DNS and new passkeys at id.lab.home. While a change is not finished, apply, upgrade and rollback are refused. Repeat this command to finish it, also when the containers or the setup file changed in between, or give it up with `--abort`, which needs no running container. In such an older homelab a change that is already made cannot be given up.
 
 ```bash
 stackkit user owner migrate-domain [flags]
@@ -252,10 +260,11 @@ stackkit user owner migrate-domain [flags]
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--owner-approve` | bool | — | Explicitly approve domain migration and new passkey enrollment |
-| `--quiesce-runtime` | bool | — | Gracefully stop and remove the authenticated source Core containers without deleting persistent resources |
-| `--spec` | string | `stack-spec.yaml` | Workspace-relative StackSpec to migrate |
-| `--to` | string | `lab.home` | Target identity domain: lab.home only when migrating a retired .home local-only install, or a public name (&lt;base&gt;.kombify.me or own domain, giving https://id.&lt;name&gt;) to migrate a local-only install to remote access |
+| `--abort` | bool | — | Give up a change that is not finished: the homelab gets its address from before again |
+| `--owner-approve` | bool | — | Explicitly approve the change of the address; a homelab that signs in at id.&lt;domain&gt; then needs new passkeys |
+| `--quiesce-runtime` | bool | — | Explicitly approve that the homelab stops while it changes; nothing stored is deleted |
+| `--spec` | string | `stack-spec.yaml` | Workspace-relative StackSpec to change |
+| `--to` | string | `lab.home` | The new address: kombify.me (this homelab's own &lt;name&gt;.kombify.me), your own domain, or lab.home for home-only |
 
 Inherited from `stackkit user`:
 
@@ -324,11 +333,13 @@ stackkit user project <username> [flags]
 | `--action` | string | — | Desired identity action: add or remove |
 | `--all` | bool | — | Allow every app |
 | `--app` | stringArray | — | App this member may sign into (repeatable) |
+| `--approve-expired-reissue` | bool | — | Approve retiring and replacing an expired household invitation |
 | `--display-name` | string | — | Household member display name |
 | `--email` | string | — | Household member email |
 | `--none` | bool | — | Allow no app |
 | `--owner-approve` | bool | — | Approve the exact household identity projection |
 | `--projection-key` | string | — | Owner/person projection digest |
+| `--reset-passkey` | string | — | Lost phone: remove the member's passkeys, sign-ins and devices, then issue a new link; the value names the request (32 hex characters) so a retry resets once |
 | `--revision` | uint | — | Monotonic Cloud generation |
 
 Inherited from `stackkit user`:
@@ -341,7 +352,7 @@ Inherited from `stackkit user`:
 
 Remove a household user and everything they hold on this Authority.
 
-Remove one household member with the local removal chain: every device of the member is revoked (with its credentials, VPN add-on peer, sessions and app credentials), the member's account joins the revoked accounts of the Owner-signed Home trust and can never enroll again, and then the PocketID user is deleted, which ends the member's passkeys and PocketID sessions. The output lists each revocation-registry artifact and what the chain did for it.
+Remove one household member with the local removal chain: every device of the member is revoked (with its credentials, VPN add-on peer, sessions and app credentials), any installed Nextcloud account for that subject is disabled so active web, OCS and WebDAV sessions end immediately, the member's account joins the revoked accounts of the Owner-signed Home trust and can never enroll again, and then the PocketID user is deleted, which ends the member's passkeys and PocketID sessions. The output lists each revocation-registry artifact and what the chain did for it.
 
 ```bash
 stackkit user remove <username> [flags]

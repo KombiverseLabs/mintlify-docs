@@ -4,11 +4,11 @@ description: "Generated reference for the homelab api stacks commands"
 sidebarTitle: "stacks"
 generated: true
 generated_by: "render-api-surface-reference"
-release: "v0.64.2"
-content_hash: "sha256:1fe17e7e8d2c6ce84fbe226acd97ce945b1c1bf714677538ad6853b928cf5b78"
-source_hash: "a3ef7bf012d47336c066e9974545502c1fe14e3a"
+release: "v0.65.0"
+content_hash: "sha256:6f90323b54cef610dd8fded3f5b15f3790a9ca81d631d9c6152a6f7479025184"
+source_hash: "2d114fd1f7bfe64f42ed1bfe7fd1691cb7194e5f"
 ---
-<Note>Generated from the Homelab v0.64.2 release (source `a3ef7bf012d4`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generated from the Homelab v0.65.0 release (source `2d114fd1f7bf`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
 
 ## homelab api stacks copy-key status
 
@@ -44,7 +44,10 @@ many owners, each with their own Homelab. Legacy
 `user_config`/kombination payloads remain accepted at this compatibility
 boundary. Wizard clients should send a stable `X-Idempotency-Key`;
 retries with the same key and payload return the original deployment,
-planned server, and provisioning job.
+planned server, and provisioning job. The person's own call receives
+`bootstrap_token` when one was issued. A call through MCP, or one the
+Gateway signed for an agent, never does: its answer carries `guidance`
+instead, because Homelab passes the token to the rollout itself.
 
 ```bash
 homelab api stacks create [flags]
@@ -94,7 +97,7 @@ homelab api stacks deploy <stack-id> [flags]
 
 Decommission one StackKit deployment and its infrastructure.
 
-Removes the stack through its nodes: StackKits removes every applied workload on the server that runs it, then the control plane releases the stack. When a server holding the stack was deleted, the node cannot answer; the request is then refused with `server_absence_confirmation_required` and the offline servers, and is sent again with `offline_removal.confirm_server_ids` naming exactly those servers. The control plane accepts that confirmation only for a server it can prove offline (no heartbeat for longer than the stale window), without a lease and not operated by kombify or a provider: leased and provider-operated servers are proven absent by their provider. A confirmed server is never dispatched to; its agent credential is revoked and the server is retired. A server that reported recently is removed through its node. A Modern Homelab is removed in this order: the home server revokes the cloud server's member key (which closes the link on the home side), both servers remove their half of the link, then the apps are removed on each server; a server without applied apps only removes its half of the link. The job result's `modern_teardown` names, per server, what was removed and what is left. Its cloud server may be confirmed gone like any other. A caller that told the person what happens to the servers sends it as `server_disposition`; the request is refused with `server_disposition_changed`, before anything is cancelled or changed, when the stack's servers are handled the other way. Without it nothing is checked.
+Removes the stack through its nodes: StackKits removes every applied workload on the server that runs it, then the control plane releases the stack. When a server holding the stack was deleted, the node cannot answer; the request is then refused with `server_absence_confirmation_required` and the offline servers, and is sent again with `offline_removal.confirm_server_ids` naming exactly those servers. The control plane accepts that confirmation only for a server it can prove offline (no heartbeat for longer than the stale window), without a lease and not operated by kombify or a provider: leased and provider-operated servers are proven absent by their provider. A confirmed server is never dispatched to; its agent credential is revoked and the server is retired. A server that reported recently is removed through its node. A server its owner detached before is named with `disconnected: true` and confirmed the same way: only the entry is removed, what runs there goes on. A home whose own server was detached keeps its own kombify.me address, which still counts towards the owner's homelabs at kombify.me; the refusal then says `keeps_address: true`, and with `can_release_address: true` the request may give the address up as well (`offline_removal.release_address`). Every other removal gives the address up. A Modern Homelab is removed in this order: the home server revokes the cloud server's member key (which closes the link on the home side), both servers remove their half of the link, then the apps are removed on each server; a server without applied apps only removes its half of the link. The job result's `modern_teardown` names, per server, what was removed and what is left. Its cloud server may be confirmed gone like any other. A caller that told the person what happens to the servers sends it as `server_disposition`; the request is refused with `server_disposition_changed`, before anything is cancelled or changed, when the stack's servers are handled the other way. Without it nothing is checked.
 
 ```bash
 homelab api stacks destroy <stack-id> [flags]
@@ -219,7 +222,7 @@ homelab api stacks export <stack-id> [flags]
 
 Show the owner what a restore of a lost home brings back, or how far it is.
 
-Preview and progress of bringing a home back whose managed server is lost. `available` says whether a start is possible now and `reason_code` why not. `copy.at` is the copy that would be taken: the newest one that also holds the settings and keys of the server. `next` is the one request that continues a started restore; it is absent while there is only something to wait for. `restart` starts the present server again and comes before a restore. Reading changes nothing and opens no copy. While the feature flag `home_restore` is off (the default) the answer is 409 `restore_unavailable`, except for a home whose restore is open and for one whose server is lost while only the owner can open its copies (`owner_holds_key`).
+Preview and progress of bringing a home back whose managed server is lost. `available` says whether a start is possible now and `reason_code` why not. `copy.at` is the copy that would be taken: the newest one that also holds the settings and keys of the server. `next` is the one request that continues a started restore; it is absent while there is only something to wait for, and it never names a request Homelab would refuse in this state. While the new server takes no set-up and the restore waits for the owner, `reason_code` is `server_switched_off`, `server_recently_seen` (its set-up has stopped and it has not answered for less than an hour) or `server_starting` (it was just started again); Homelab asks to continue once it answers. `restart` starts the present server again and comes before a restore. Reading changes nothing and opens no copy. While the feature flag `home_restore` is off (the default) the answer is 409 `restore_unavailable`, except for a home whose restore is open and for one whose server is lost while only the owner can open its copies (`owner_holds_key`).
 
 ```bash
 homelab api stacks home-restore status <stack-id> [flags]
@@ -239,7 +242,7 @@ homelab api stacks home-restore status <stack-id> [flags]
 
 Issue the activation link for the owner account of a stack's identity service.
 
-Asks the StackKits identity runtime of the owned stack for a link that activates the owner's own account on the stack. The body must carry `owner_approved: true`; any other body is 400 `owner_approval_required`. The response includes the activation URL, which is a one-time sign-in link: hand it to the owner and do not log it. Answers 409 when the pinned StackKits runtime cannot issue activations or issuing fails.
+Asks the StackKits identity runtime of the owned stack for a link that activates the owner's own account on the stack. The body must carry `owner_approved: true`; any other body is 400 `owner_approval_required`. The answer to the person's own call includes the activation URL, which is a one-time sign-in link: do not log it. A call through MCP, or one the Gateway signed for an agent, creates no link: its answer carries `guidance`, which says where in the Homelab settings the person sets up their passkey. Answers 409 when the pinned StackKits runtime cannot issue activations or issuing fails.
 
 ```bash
 homelab api stacks identity activate-owner <stack-id> [flags]
@@ -261,7 +264,7 @@ homelab api stacks identity activate-owner <stack-id> [flags]
 
 Invite one planned household member to a stack's identity service.
 
-Invites one person of the household plan to the owned stack. The person must match the persisted Wizard intent (`client_ref`, e-mail and display name), the owner must already be active on the stack, and the body must carry `owner_approved: true` and a non-empty selection of distinct node app IDs. No all-app grant is available in this wizard. The response includes the confirmed app list and, when issued, a one-time activation URL. Share it only with the intended person and never log it.
+Invites one person of the household plan to the owned stack. The person must match the persisted Wizard intent (`client_ref`, e-mail and display name), the owner must already be active on the stack, and the body must carry `owner_approved: true` and a non-empty selection of distinct node app IDs. No all-app grant is available in this wizard. The response includes the confirmed app list and, when issued, a one-time activation URL. Share it only with the intended person and never log it. An invitation admits another person, so only the owner's own call may send it. A call through MCP, or one the Gateway signed for an agent, invites nobody and gets 403 `household_invitation_owner_person_only`, whatever `owner_approved` says; `guidance` in its details says where in the Homelab settings the person sends the invitation.
 
 ```bash
 homelab api stacks identity invite-household <stack-id> [flags]
@@ -732,7 +735,9 @@ including during cancellation. This endpoint never invokes provider VM
 creation or selects a newer VM. A replacement found durable `running`
 after a crash remains fail-closed, is reported as the same job, and is
 never duplicated automatically; runtime-action reconciliation remains a
-separate operator concern.
+separate operator concern. Only the person's own call receives
+`bootstrap_token`; an agent gets `guidance` instead, because Homelab
+passes the token to the rollout itself.
 
 ```bash
 homelab api stacks resume-enrollment <stack-id> [flags]
@@ -784,6 +789,8 @@ durable replacement bypasses provider VM creation, wins a durable
 replayed on repeated calls to this operation. The claim serializes different
 jobs for the same StackKit deployment across replicas and remains
 fail-closed as `running` after a process crash until operator reconciliation.
+Only the person's own call receives `bootstrap_token`; an agent gets
+`guidance` instead, because Homelab passes the token to the rollout itself.
 
 A stack saved before the owner opt-in rule for privileged routes may have
 no failed deploy job. For it, the request leaves `source_job_id` out and
@@ -1074,7 +1081,7 @@ homelab api stacks verify-chain <stack-id> [flags]
 
 Assign an approved worker server to an owned stack.
 
-Binds one approved, connected worker of the owner to one owned stack through the canonical server runtime. A worker that is not approved yet, or that already belongs to another stack, answers 409; assigning it to the stack it already belongs to is a no-op. The body is empty.
+Binds one approved, connected worker of the owner to one owned stack through the canonical server runtime. A worker that is not approved yet, or that already belongs to another stack, answers 409; assigning it to the stack it already belongs to is a no-op. Another server for a home that already runs needs a kombify plan and answers 403 with reason_code plan_required without one. The body is empty.
 
 ```bash
 homelab api stacks workers assign <stack-id> <worker-id> [flags]

@@ -54,8 +54,8 @@ added English guides remain pending translation until the next locale sync.
 
 | Dependency | State |
 | --- | --- |
-| StackKits | `data/stackkits/latest.json` names the documented release (`v0.70.8`): the install target the release mirror served at the last sync. Its lifecycle grades appear only while the mirror qualifies that same release. The weekly generated pull request moves it forward, never back. |
-| Homelab | Public signed Windows Beta; API and CLI reference synced from release `v0.64.2` (source `a3ef7bf012d4`); `homelab/availability` states the current public boundary. |
+| StackKits | `data/stackkits/latest.json` names the documented release (`v0.72.54`): the install target the release mirror served at the last sync. Its lifecycle grades appear only while the mirror qualifies that same release. The weekly generated pull request moves it forward, never back. |
+| Homelab | Public signed Windows Beta; API and CLI reference synced from release `v0.65.0` (source `2d114fd1f7bf`); `homelab/availability` states the current public boundary. |
 | SpeechKit | No version on the pages; they link `releases/latest` (including `kombifyio/Box` for kombify Box). |
 | Mintlify CLI / Node | Mint CLI from `package-lock.json` / Node 26 default (`Node 24.24.0` for Mint CLI) through `mise`. |
 | Hosting / analytics | Mintlify at `docs.kombify.io`; repository configuration disables telemetry and page-feedback collection. PostHog and session recording are not configured. Anonymous hosted verification on 2026-11-26 found no PostHog or other analytics vendor script in the delivered configuration, the delivered Mintlify analytics feature variants disabled, and no session recording on the sampled pages; `mise run remote:public-safety` passed against the live surface. This is bounded runtime evidence, not a full privacy or accessibility certification. |
@@ -70,7 +70,7 @@ added English guides remain pending translation until the next locale sync.
 - Newly authored English customer guides may wait for the next localization PR;
   a missing locale counterpart is reported as pending translation, not a
   publication failure.
-- The Gateway API reference describes source snapshot `498e577a6984`, not a
+- The Gateway API reference describes source snapshot `a0e209edbcb1`, not a
   published release; deployed availability is not asserted.
 
 ## Verification

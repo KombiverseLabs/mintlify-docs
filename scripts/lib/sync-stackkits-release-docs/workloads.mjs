@@ -26,10 +26,19 @@ export function validateAlternatives(owner, label) {
     if (alternative.configuration !== undefined) validateConfiguration(alternative.configuration, `${label}.alternatives.configuration`)
     if (!Array.isArray(alternative.modules) || alternative.modules.length === 0) throw new Error(`${label}.alternatives.modules must be non-empty`)
     for (const module of alternative.modules) {
-      keys(module, ['id', 'computeProfiles', 'storageProfiles', 'acceleratorProfiles', 'computeProfileFacts', 'acceleratorProfileFacts', 'cloudEligible'], `${label}.alternatives.modules`)
+      keys(module, ['id', 'computeProfiles', 'storageProfiles', 'acceleratorProfiles', 'computeProfileFacts', 'acceleratorProfileFacts', 'cloudEligible', 'memoryLimits'], `${label}.alternatives.modules`)
       // `cloudEligible` (v0.67.18) marks a module the Cloud kit may run; an
       // install internal like the profile facts, never rendered here.
       if (module.cloudEligible !== undefined && typeof module.cloudEligible !== 'boolean') throw new Error(`${label}.alternatives.modules.cloudEligible must be boolean`)
+      if (module.memoryLimits !== undefined) {
+        if (!Array.isArray(module.memoryLimits)) throw new Error(`${label}.alternatives.modules.memoryLimits must be an array`)
+        for (const limit of module.memoryLimits) {
+          keys(limit, ['componentId', 'default', 'maximum'], `${label}.alternatives.modules.memoryLimits`)
+          string(limit.componentId, `${label}.alternatives.modules.memoryLimits.componentId`, CONTRACT_ID)
+          string(limit.default, `${label}.alternatives.modules.memoryLimits.default`)
+          string(limit.maximum, `${label}.alternatives.modules.memoryLimits.maximum`)
+        }
+      }
       string(module.id, `${label}.alternatives.modules.id`, CONTRACT_ID)
       if (!Array.isArray(module.computeProfiles) || module.computeProfiles.length === 0) throw new Error(`${label}.alternatives.modules.computeProfiles must be non-empty`)
       for (const profile of module.computeProfiles) string(profile, `${label}.alternatives.modules.computeProfiles entry`, CONTRACT_ID)
@@ -46,15 +55,30 @@ export function validateAlternatives(owner, label) {
 }
 
 function validateConfiguration(value, label) {
-  keys(value, ['settings', 'secretRefs'], label)
+  keys(value, ['settings', 'secretRefs', 'notApplicable'], label)
   if (!Array.isArray(value.settings) || !Array.isArray(value.secretRefs)) throw new Error(`${label}.settings and secretRefs must be arrays`)
   if (new Set(value.secretRefs).size !== value.secretRefs.length || value.secretRefs.some(ref => typeof ref !== 'string')) throw new Error(`${label}.secretRefs must be unique strings`)
+  if (value.notApplicable !== undefined) {
+    keys(value.notApplicable, ['reason'], `${label}.notApplicable`)
+    string(value.notApplicable.reason, `${label}.notApplicable.reason`)
+  }
   for (const setting of value.settings) {
-    keys(setting, ['key', 'type', 'label', 'options'], `${label}.settings`)
+    keys(setting, ['key', 'type', 'label', 'help', 'default', 'options', 'optionLabels', 'min', 'max', 'step', 'unit', 'maxLength', 'pattern', 'format', 'widens'], `${label}.settings`)
     if (typeof setting.key !== 'string') throw new Error(`${label}.settings.key must be a string`)
     string(setting.label, `${label}.settings.label`)
     if (!['string', 'number', 'boolean'].includes(setting.type)) throw new Error(`${label}.settings.type is invalid`)
+    for (const field of ['help', 'unit', 'pattern', 'format', 'widens']) {
+      if (setting[field] !== undefined) string(setting[field], `${label}.settings.${field}`)
+    }
+    if (setting.default !== undefined && !['string', 'number', 'boolean'].includes(typeof setting.default)) throw new Error(`${label}.settings.default must be scalar`)
+    for (const field of ['min', 'max', 'step', 'maxLength']) {
+      if (setting[field] !== undefined && (typeof setting[field] !== 'number' || !Number.isFinite(setting[field]))) throw new Error(`${label}.settings.${field} must be a finite number`)
+    }
     if (setting.options !== undefined && (!Array.isArray(setting.options) || setting.options.length === 0 || setting.options.some(option => !['string', 'number', 'boolean'].includes(typeof option)))) throw new Error(`${label}.settings.options must be non-empty scalar values`)
+    if (setting.optionLabels !== undefined) {
+      if (!setting.optionLabels || typeof setting.optionLabels !== 'object' || Array.isArray(setting.optionLabels)) throw new Error(`${label}.settings.optionLabels must be an object`)
+      for (const [optKey, optLabel] of Object.entries(setting.optionLabels)) string(optLabel, `${label}.settings.optionLabels.${optKey}`)
+    }
   }
 }
 
