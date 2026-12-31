@@ -96,13 +96,24 @@ export function withoutStaffOperations(yaml) {
   return { yaml: lines.join('\n'), matched, dropped }
 }
 
+/** An `x-kombify-*` key is an internal annotation, except as the name of a documented response header. */
+function internalAnnotation(yaml) {
+  const lines = yaml.split('\n')
+  const indent = (line) => line.length - line.trimStart().length
+  return lines.find((line, index) => {
+    if (!/^\s*(?:-\s+)?['"]?x-kombify-[a-z-]+['"]?\s*:/.test(line)) return false
+    const parent = lines.slice(0, index).findLast((above) => above.trim() && indent(above) < indent(line))
+    return !/^\s*headers:\s*$/.test(parent ?? '')
+  })
+}
+
 export function renderGatewayReference({ openapi, release, sourceSha, sourceSnapshot = false }) {
   requireValue(sourceSnapshot ? release === undefined : /^v\d+\.\d+\.\d+$/.test(release), 'Choose a published Gateway release or a source snapshot, never both')
   requireValue(/^[a-f0-9]{40}$/.test(sourceSha), 'Use the full immutable release source SHA')
   const normalized = openapi.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')
   requireValue(/^openapi:\s*['"]?3\.1\./m.test(normalized), 'Gateway contract must be OpenAPI 3.1')
   requireValue(/^  title:\s*['"]?kombify Gateway API['"]?\s*$/m.test(normalized), 'Expected the canonical Gateway API contract')
-  requireValue(!/^\s*(?:-\s+)?['"]?x-kombify-[a-z-]+['"]?\s*:/m.test(normalized), 'Public contract must not contain internal x-kombify annotations')
+  requireValue(!internalAnnotation(normalized), 'Public contract must not contain internal x-kombify annotations')
   const paths = openApiPaths(normalized)
   requireValue(paths.length > 0 && paths.includes('/gateway/health'), 'Gateway contract needs its public edge paths')
   requireValue(paths.every(route => !/(^|\/)internal(\/|$)/i.test(route)), 'Public contract contains an internal route')
