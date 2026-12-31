@@ -4,11 +4,11 @@ description: "Generated reference for the homelab api registry commands"
 sidebarTitle: "registry"
 generated: true
 generated_by: "render-api-surface-reference"
-release: "v0.65.0"
-content_hash: "sha256:6f90323b54cef610dd8fded3f5b15f3790a9ca81d631d9c6152a6f7479025184"
-source_hash: "2d114fd1f7bfe64f42ed1bfe7fd1691cb7194e5f"
+release: "v0.65.56"
+content_hash: "sha256:af763d6ed2c6f531a584c333d78ce26e52e68ca34a09d606c11192ecb932c1cf"
+source_hash: "b41075a64011a0995414e45e7e7c116400ea375c"
 ---
-<Note>Generated from the Homelab v0.65.0 release (source `2d114fd1f7bf`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generated from the Homelab v0.65.56 release (source `b41075a64011`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
 
 ## homelab api registry services delete
 
@@ -32,11 +32,36 @@ homelab api registry services delete <service-id> [flags]
 | --- | --- | --- |
 | `<service-id>` | string | **Required.** Canonical service runtime ID. |
 
+## homelab api registry services detach-home-assistant
+
+Remove the read-only link to an existing Home Assistant.
+
+Removes the observed record that linking made for this server. Home Assistant is not contacted and keeps running unchanged, and no credential was stored with the link. The call is idempotent: without a link it answers `removed: false`. A Home Assistant that a server reported or that kombify manages is refused with 409 `home_assistant_not_a_link`.
+
+```bash
+homelab api registry services detach-home-assistant [flags]
+```
+
+<Warning>Requires confirmation: This operation removes the read-only link to this Home Assistant. Home Assistant itself keeps running unchanged. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/detach` |
+| Changes state | Yes |
+| MCP tool | `detach_home_assistant_service` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Browser pages send the creationScope returned by whoami for this page. A mismatch with the authenticated tenant and owner returns 409 before any read or change. The value grants no rights. |
+| `--server-id` | string | **Required.** |
+| `--stack-id` | string | **Required.** |
+| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+
 ## homelab api registry services import
 
 Record an unmanaged service that already runs on an owned server.
 
-Adds an observed (unmanaged) service row for a server of an owned stack. The row is keyed by stack, server and service name, so repeating the call updates the same row. Nothing is deployed or probed. Either `name` or `service_id` is required and is normalized to a lower-case key. A stack the caller does not own answers exactly like an unknown stack or server, with 404.
+Adds an observed (unmanaged) service row for a server of an owned stack. The row is keyed by stack, server and service name, so repeating the call updates the same row. A service that a server reported or that kombify manages is refused with 409 `service_already_known`. Nothing is deployed or probed. Either `name` or `service_id` is required and is normalized to a lower-case key. A stack the caller does not own answers exactly like an unknown stack or server, with 404.
 
 ```bash
 homelab api registry services import [flags]
@@ -64,7 +89,7 @@ homelab api registry services import [flags]
 
 Link an existing Home Assistant instance read-only.
 
-Probes a Home Assistant instance from a local executor with the long-lived access token held in the kombify Vault item `token_wallet_item_id` (a kombify Vault item assigned to Homelab, or a built-in kombify Vault API key or OAuth token item whose URL names this instance; resolved inside Homelab, never answered) and records a read-only observed service. This contract accepts no token. The token is used for this probe only and is never stored in the registry row. Self-hosted installs only (503 `lan_executor_unavailable` otherwise). The call is idempotent: an already linked instance returns `existing: true` without a new probe.
+Probes a Home Assistant instance from a local executor with the long-lived access token held in the kombify Vault item `token_wallet_item_id` (a kombify Vault item assigned to Homelab, or a built-in kombify Vault API key or OAuth token item whose URL names this instance; resolved inside Homelab, never answered) and records a read-only observed service. This contract accepts no token. The token is used for this probe only and is never stored in the registry row. Self-hosted installs only (503 `lan_executor_unavailable` otherwise). The call is idempotent: a linked instance is probed again and returns `existing: true` only while it reports the installation ID that was linked. That is a digest of the random instance ID of Home Assistant, not its name, and an exact copy has the same. Another installation is refused with 409 `home_assistant_instance_changed`. Without that ID then or now, such as without the StackKits integration or an administrator's token, it is refused with 409 `home_assistant_identity_unproven`; detach it and link it again. Another address or installation method for a server that is already linked is refused with 409 `home_assistant_link_conflict`. An installation method the instance contradicts is refused with 409 `home_assistant_type_conflict`. A Core version that is unsupported or cannot be read is refused with 409 `home_assistant_version_unsupported`, also for a linked instance. No refusal records or changes anything.
 
 ```bash
 homelab api registry services import-home-assistant [flags]
@@ -78,6 +103,7 @@ homelab api registry services import-home-assistant [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Browser pages send the creationScope returned by whoami for this page. A mismatch with the authenticated tenant and owner returns 409 before any read or change. The value grants no rights. |
 | `--installation-method` | string | **Required.** One of `haos`, `container`. |
 | `--server-id` | string | **Required.** |
 | `--stack-id` | string | **Required.** |

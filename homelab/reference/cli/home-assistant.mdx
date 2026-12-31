@@ -4,17 +4,17 @@ description: "Generated reference for the homelab api home-assistant commands"
 sidebarTitle: "home-assistant"
 generated: true
 generated_by: "render-api-surface-reference"
-release: "v0.65.0"
-content_hash: "sha256:6f90323b54cef610dd8fded3f5b15f3790a9ca81d631d9c6152a6f7479025184"
-source_hash: "2d114fd1f7bfe64f42ed1bfe7fd1691cb7194e5f"
+release: "v0.65.56"
+content_hash: "sha256:af763d6ed2c6f531a584c333d78ce26e52e68ca34a09d606c11192ecb932c1cf"
+source_hash: "b41075a64011a0995414e45e7e7c116400ea375c"
 ---
-<Note>Generated from the Homelab v0.65.0 release (source `2d114fd1f7bf`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generated from the Homelab v0.65.56 release (source `b41075a64011`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
 
 ## homelab api home-assistant instances backup
 
 Create an encrypted off-instance backup of an owned Home Assistant instance.
 
-Runs a native full backup through the instance binding, stores it encrypted off the instance and retains the recovery key in custody. Requires an owned instance binding with the backup grant. `operation_id` is a stable identity: repeating it returns the retained result instead of a second backup. A pending operation answers 202.
+Runs a native full backup through the instance binding, stores it encrypted off the instance and retains the recovery key in custody. Requires an owned instance binding with the backup grant. An existing Container needs its own recovery grant instead: the copy is encrypted with the person's emergency key, which is never stored, and `recovery` reports after opening the retained copy whether it is complete, which external parts are not covered and whether an isolated restore may be tried. `recovery.source_state` says whether the copy holds what the source showed right before the backup, without naming any value. Repeating its operation makes no second backup but opens and checks the retained copy again, which needs the key. It proves no restore and permits no adoption or move. When the instance is gone, a finished copy is still opened: `recovery.checked_offline` is then true, `source_state` is absent, nothing says that the copy matches the original, and `isolated_restore_ready` stays false. Without a finished copy an instance that does not answer gives 409 `source_unavailable`. Once kombify operates that Container, 409 `backup_approval_required` asks for the owner's approval first. `operation_id` is a stable identity: repeating it returns the retained result instead of a second backup. A pending operation answers 202. 409 `operation_id_used` refuses an ID that was used before operations were recorded per homelab; use a new one.
 
 ```bash
 homelab api home-assistant instances backup <binding-ref> [flags]
@@ -29,6 +29,8 @@ homelab api home-assistant instances backup <binding-ref> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<binding-ref>` | string | **Required.** Instance binding reference. |
+| `--expected-creation-scope` | string | Browser pages send the creationScope returned by whoami for this page. A mismatch with the authenticated tenant and owner returns 409 before any read or change. The value grants no rights. |
+| `--stack-id` | string | Select one of your homelabs when an entry name also belongs to a removed homelab. An ambiguous name without this selector returns 409 `ambiguous_binding`. Managed names must be unique across the tenant even with this selector because earlier records used the name alone. An empty or repeated selector returns 400. |
 | `--operation-id` | string | **Required.** Stable operation identity. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
@@ -36,11 +38,13 @@ homelab api home-assistant instances backup <binding-ref> [flags]
 
 Restore a retained backup into the owned isolated recovery instance.
 
-Restores a completed retained backup into the isolated recovery binding that belongs to the instance and verifies the result; the running instance itself is not overwritten. Requires the restore grant and an owned recovery binding (403 `recovery_not_authorized` otherwise). `operation_id` is a stable identity. A pending operation answers 202.
+Restores a completed retained backup into the isolated recovery binding that belongs to the instance and verifies the result; the running instance itself is not overwritten. Requires the restore grant and an owned recovery binding (403 `recovery_not_authorized` otherwise). An existing Container is restored onto the one lab Container of its separate restore grant instead, named by `target_binding_ref`; that target's configuration is replaced. `restore.restore_proven` is true only after the target showed every identity of the copy and the accounts, rooms, helpers, counters and automation switches the source had right before the backup. Otherwise it is false, `copy_state` and `target_state` name what differs without values, and a refusal answers 409 `restore_refused` with `details.reasons`. `operation_id` is a stable identity. A pending operation answers 202. While an earlier restore onto the same recovery instance was not seen to finish, and some minutes beyond, another one answers 409 `outcome_uncertain`: repeat the earlier `operation_id`. Some minutes later it also suffices that the earlier one never sent its restore, or that this recovery instance is stopped or reports no unfinished job. An operation that a later one replaced sends nothing more and keeps that answer. 409 `operation_id_used` asks for a new ID and a new backup.
 
 ```bash
 homelab api home-assistant instances restore <binding-ref> [flags]
 ```
+
+<Warning>Requires confirmation: This operation replaces the configuration and data of the named recovery target with the retained backup. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
 
 | | |
 | --- | --- |
@@ -51,15 +55,18 @@ homelab api home-assistant instances restore <binding-ref> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<binding-ref>` | string | **Required.** Instance binding reference. |
+| `--expected-creation-scope` | string | Browser pages send the creationScope returned by whoami for this page. A mismatch with the authenticated tenant and owner returns 409 before any read or change. The value grants no rights. |
+| `--stack-id` | string | Select one of your homelabs when an entry name also belongs to a removed homelab. An ambiguous name without this selector returns 409 `ambiguous_binding`. Managed names must be unique across the tenant even with this selector because earlier records used the name alone. An empty or repeated selector returns 400. |
 | `--backup-operation-id` | string | **Required.** The completed backup to restore. |
 | `--operation-id` | string | **Required.** Stable operation identity. |
+| `--target-binding-ref` | string | The granted lab Container. Required for an existing Container and unused otherwise. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
 ## homelab api home-assistant instances update
 
 Update Home Assistant Core or OS to a pinned version after a verified backup.
 
-Updates the instance to the exact `version`. It requires a completed backup (`backup_operation_id`) whose archive passed an isolated restore, the update grant on the binding and a pinned version (core `YYYY.M.P`, os `M.N` or `M.N.P`). `operation_id` is a stable identity and an uncertain submission is never repeated. A pending operation answers 202.
+Updates the instance to the exact `version`. It requires a completed backup (`backup_operation_id`) whose archive passed an isolated restore, the update grant on the binding and a pinned version (core `YYYY.M.P`, os `M.N` or `M.N.P`). `operation_id` is a stable identity and an uncertain submission is never repeated. A pending operation answers 202. Once Supervisor is idle at the intended version on the same installation with Core running outside recovery and safe mode, Homelab records a fresh post-update baseline and completes (200) only after a subsequent run of the owner-confirmed `expected_effect` is observed on the live installation; otherwise it stays 202 pending or answers 409 `post_update_verification_failed`. Supplying `expected_effect` in the request requires the household owner's own sign-in. While an earlier update of the instance, Core or OS, was not seen to finish, and some minutes beyond, another one answers 409 `outcome_uncertain`: repeat the earlier `operation_id`, or use a verified backup made after it once the instance reports no unfinished job; an installed OS update also needs a restart of the host first. 409 `operation_id_used` asks for a new ID and a new backup.
 
 ```bash
 homelab api home-assistant instances update <binding-ref> [flags]
@@ -74,7 +81,10 @@ homelab api home-assistant instances update <binding-ref> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<binding-ref>` | string | **Required.** Instance binding reference. |
+| `--expected-creation-scope` | string | Browser pages send the creationScope returned by whoami for this page. A mismatch with the authenticated tenant and owner returns 409 before any read or change. The value grants no rights. |
+| `--stack-id` | string | Select one of your homelabs when an entry name also belongs to a removed homelab. An ambiguous name without this selector returns 409 `ambiguous_binding`. Managed names must be unique across the tenant even with this selector because earlier records used the name alone. An empty or repeated selector returns 400. |
 | `--backup-operation-id` | string | **Required.** The verified backup taken before the update. |
+| `--expected-effect` | object | Owner-confirmed device effect required to verify post-update recovery on the live installation. Requires the household owner's own sign-in when supplied here. |
 | `--operation-id` | string | **Required.** Stable operation identity. |
 | `--target` | string | One of `core`, `os`. Default `"core"`. |
 | `--version` | string | **Required.** Exact target version: core `YYYY.M.P`, os `M.N\[.P\]`. |
@@ -82,9 +92,9 @@ homelab api home-assistant instances update <binding-ref> [flags]
 
 ## homelab api home-assistant migrations confirm
 
-Confirm the cutover of a verified Home Assistant migration.
+Confirm the cutover or the return of a Home Assistant migration.
 
-Delivers the explicit cutover confirmation to a migration run that is waiting for it. The run then stops the source, moves the exclusive attachments to the target and starts it; the original and its archive are retained and the migration can be returned with the rollback call. Answers 400 when the run is not awaiting confirmation and 404 for a run the caller does not own.
+Delivers the owner's answer to a run that waits for it. `direction` repeats what the run asks for: `cutover` stops the original, moves the exclusive attachments to the target and starts it; `return` archives and stops the target and starts the original. Both systems and their archives are retained. Needs the owner's own sign-in (403 `household_decision_required` otherwise). Another direction answers 409 `confirmation_direction_differs`, an answer after 24 hours 409 `confirmation_expired`. The owner's lock on this Home Assistant refuses it (409, reason `service_locked`), and so does an open service action (`service_action_active`, `service_action_unresolved`); the run keeps waiting. Answers 400 when the run is not awaiting confirmation and 404 for a run the caller does not own.
 
 ```bash
 homelab api home-assistant migrations confirm <migration-id> [flags]
@@ -94,19 +104,21 @@ homelab api home-assistant migrations confirm <migration-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/home-assistant/migrations/{id}/confirm` |
 | Changes state | Yes |
-| MCP tool | `confirm_home_assistant_cutover` |
+| MCP tool | None |
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<migration-id>` | string | **Required.** Migration run id. |
+| `--expected-creation-scope` | string | Browser pages send the creationScope returned by whoami for this page. A mismatch with the authenticated tenant and owner returns 409 before any read or change. The value grants no rights. |
 | `--confirmed` | boolean | **Required.** Must be true. One of `true`. |
+| `--direction` | string | **Required.** The direction the run asks for. One of `cutover`, `return`. |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
 
 ## homelab api home-assistant migrations rollback
 
 Return a completed or failed Home Assistant migration to the original instance.
 
-Starts the return run for an owned migration that completed or failed and kept its source archive: archive the target, stop it, return the exclusive attachments and start and verify the original. The return run id is the migration run id with `:rollback`, so repeating the call resumes it. Answers 400 when the migration is not in a returnable state and 404 for a run the caller does not own.
+Starts the return run for the latest owned migration that completed or failed after source shutdown was attempted and kept its source archive: archive the target, shut it down, return the exclusive attachments, archive the isolated target once more when it was in use before, and start and verify the original. Needs the owner's own sign-in (403 `household_decision_required` otherwise) and a separate confirmation. A target that is off is started for its archive without its devices and its production network. Without that archive the return ends and the original is not started. Repeating the call answers the open or completed return run. After a failed or unconfirmed return it starts a new one that needs its own confirmation, so always confirm the answered run id. The owner's lock on this Home Assistant refuses it (409, reason `service_locked`), and so does an open service action (`service_action_active`, `service_action_unresolved`), also after a move that stopped halfway. Answers 400 when the migration ended safely before stopping the original or is not returnable, 409 when a newer migration attempt exists or a failed move without an earlier return or acknowledged source stop observes the original still running, and 404 for a run the caller does not own.
 
 ```bash
 homelab api home-assistant migrations rollback <migration-id> [flags]
@@ -116,17 +128,18 @@ homelab api home-assistant migrations rollback <migration-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/home-assistant/migrations/{id}/rollback` |
 | Changes state | Yes |
-| MCP tool | `roll_back_home_assistant_migration` |
+| MCP tool | None |
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<migration-id>` | string | **Required.** Migration run id. |
+| `--expected-creation-scope` | string | Browser pages send the creationScope returned by whoami for this page. A mismatch with the authenticated tenant and owner returns 409 before any read or change. The value grants no rights. |
 
 ## homelab api home-assistant migrations start
 
 Start a native Home Assistant migration to an isolated target.
 
-Starts (or resumes) the durable migration run for an authorized local binding: archive the source, provision an isolated target on the owner's own substrate, restore and verify it, then wait for the cutover confirmation. The run id is derived from tenant, owner and target, so repeating the call resumes the same run. The request must match the binding's source service and authorization reference exactly (403 otherwise). Self-hosted installs with a configured local binding only (503 `migration_executor_unavailable` otherwise).
+Starts (or resumes) the durable migration run for an authorized local binding: archive the source, provision an isolated target on the owner's own substrate, restore and verify it, then wait for the cutover confirmation. Repeating the call while a move is open resumes that run without duplicate work. After a failed or cancelled move that is positively proven to have ended before any source shutdown was dispatched, with the original freshly observed running, starts a distinct new attempt under the current grants (fresh archive, isolated restore, target order and confirmation). Refuses (409) after a completed move, when shutdown was attempted or uncertain, or when the original is not proven running. The request must match the binding's source service and authorization reference exactly (403 otherwise). Needs the owner's own sign-in (403 `household_decision_required` otherwise). The owner's lock on this Home Assistant refuses it (409, reason `service_locked`), and so does an open service action (`service_action_active`, `service_action_unresolved`). Self-hosted installs with a configured local binding only (503 `migration_executor_unavailable` otherwise).
 
 ```bash
 homelab api home-assistant migrations start [flags]
@@ -136,7 +149,7 @@ homelab api home-assistant migrations start [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/home-assistant/migrations` |
 | Changes state | Yes |
-| MCP tool | `start_home_assistant_migration` |
+| MCP tool | None |
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -147,9 +160,9 @@ homelab api home-assistant migrations start [flags]
 
 ## homelab api home-assistant owners attach
 
-Attach an owned Home Assistant instance to a pending owner enrollment.
+Attach a managed Home Assistant instance to a pending owner enrollment.
 
-Binds the instance's endpoint and the long-lived access token held in the kombify Vault item `token_wallet_item_id` (a kombify Vault item assigned to Homelab, or a built-in kombify Vault API key or OAuth token item whose URL names this instance; resolved inside Homelab, never answered; this contract accepts no token) to a pending owner enrollment of an owned stack, with the lifecycle grants and baseline settings the owner chooses. The token is stored encrypted and an existing attachment is never overwritten (409 `attachment_rejected`). Self-hosted installs only (503 otherwise).
+Only for managed instances. Observed installations return 409 `observed_token_not_allowed` and use the local read confirmed by the household owner. Binds the endpoint and the long-lived access token held in the kombify Vault item `token_wallet_item_id` (a kombify Vault item assigned to Homelab, or a built-in kombify Vault API key or OAuth token item whose URL names this instance; resolved inside Homelab, never answered; this contract accepts no token) to a pending owner enrollment of an owned stack, with the lifecycle grants and baseline settings the owner chooses. The token is stored encrypted and an existing attachment is never overwritten (409 `attachment_rejected`). A Core version that is unsupported or cannot be read is refused with 409 `home_assistant_version_unsupported` without storing the token. Self-hosted installs only (503 otherwise).
 
 ```bash
 homelab api home-assistant owners attach [flags]
@@ -166,6 +179,7 @@ homelab api home-assistant owners attach [flags]
 | `--binding-ref` | string | **Required.** |
 | `--configure-granted` | boolean | — |
 | `--dependency-assessment-ref` | string | — |
+| `--expected-effect` | object | Optional owner-confirmed device effect validated against the live installation for post-update verification. Requires the household owner's own sign-in. |
 | `--lease-id` | string | Managed guest lease; required for a new instance. |
 | `--lifecycle-grants` | object | — |
 | `--recovery-backup-operation-id` | string | — |
@@ -174,4 +188,29 @@ homelab api home-assistant owners attach [flags]
 | `--stack-id` | string | **Required.** |
 | `--token-wallet-item-id` | string | **Required.** kombify Vault item holding the Home Assistant long-lived access token. |
 | `--url` | string | **Required.** |
+| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
+
+## homelab api home-assistant owners detach
+
+Withdraw the read access to an observed Home Assistant.
+
+Disconnects one observed operator file entry until its owner reconnects it, including after a restart. The file stays unchanged. Disconnecting ends the backup approval and reconnecting does not renew it. Only the signed-in owner can disconnect an entry with a backup grant. Other callers receive 403 `household_decision_required` and can direct the owner to `/services/existing`. The call also clears any remaining stored observed access for this address in the same stack. Reading again requires a local confirmation from the owner. This operation does not contact Home Assistant or revoke credentials there. A managed attachment returns 409 `managed_attachment`. This call is idempotent and only available on self-hosted installs (503 otherwise).
+
+```bash
+homelab api home-assistant owners detach [flags]
+```
+
+<Warning>Requires confirmation: This operation disconnects this Home Assistant here and ends any backup approval for the operator file entry. Home Assistant keeps running unchanged. Pass `--yes` or answer the prompt; a non-interactive run without `--yes` stops before any request with exit code 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/owners/detach` |
+| Changes state | Yes |
+| MCP tool | `detach_home_assistant_owner` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Browser pages send the creationScope returned by whoami for this page. A mismatch with the authenticated tenant and owner returns 409 before any read or change. The value grants no rights. |
+| `--binding-ref` | string | **Required.** |
+| `--stack-id` | string | **Required.** |
 | `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |

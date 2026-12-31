@@ -4,11 +4,11 @@ description: "Generated reference for the homelab api workers commands"
 sidebarTitle: "workers"
 generated: true
 generated_by: "render-api-surface-reference"
-release: "v0.65.0"
-content_hash: "sha256:6f90323b54cef610dd8fded3f5b15f3790a9ca81d631d9c6152a6f7479025184"
-source_hash: "2d114fd1f7bfe64f42ed1bfe7fd1691cb7194e5f"
+release: "v0.65.56"
+content_hash: "sha256:af763d6ed2c6f531a584c333d78ce26e52e68ca34a09d606c11192ecb932c1cf"
+source_hash: "b41075a64011a0995414e45e7e7c116400ea375c"
 ---
-<Note>Generated from the Homelab v0.65.0 release (source `2d114fd1f7bf`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
+<Note>Generated from the Homelab v0.65.56 release (source `b41075a64011`). For an installed version, `homelab api <command> --help` is authoritative.</Note>
 
 ## homelab api workers approve
 
@@ -131,7 +131,7 @@ homelab api workers list [flags]
 
 List the unresolved operation outcomes of one kombify Guard.
 
-Lists the operations of an owned worker whose outcome is unknown: the kombify Guard recorded that the effect may or may not have happened and no observation settled it. Each one fences further changes on the server. `state` is `reconciling` while the Guard still tries to settle it and `needs_operator` once it stayed unresolved past the configured time (`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`, default 30 minutes). The time only changes how the outcome is shown; it never releases the fence. Another tenant's or owner's worker is 404.
+Lists the operations of an owned worker whose outcome is unknown: the kombify Guard recorded that the effect may or may not have happened and no observation settled it. Each one fences further changes on the server. `state` is `reconciling` while the Guard still tries to settle it and `needs_operator` once it stayed unresolved past the configured time (`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`, default 30 minutes). The time only changes how the outcome is shown; it never releases the fence. Only the owner signed in personally also sees rollback operations with a missing command record (`earlier_command_record_missing` or `command_record_beyond_retention`). These require `verifyGuardRollbackOutcome`. Another tenant's or owner's worker is 404.
 
 ```bash
 homelab api workers outcomes list <id> [flags]
@@ -242,7 +242,7 @@ homelab api workers tenant-handoff confirm <id> [flags]
 
 Set a server's update setting.
 
-Stores the server's update setting (`ask`, `automatic` or `with_stackkits_releases`) for the owner of the worker and records the change with its actor in the audit log. A non-null `application_window` is accepted only with `automatic`. The request replaces the setting; omitting the window or providing null clears it. StackKits releases keep their existing behavior. Reversible.
+Stores the server's update setting (`ask`, `automatic` or `with_stackkits_releases`) for the owner of the worker and records the change with its actor in the audit log. A non-null `application_window` is accepted only with `automatic` and limits application updates to those hours. The request replaces the setting; omitting the window or providing null clears it, and updates then run at any time. StackKits releases keep their existing behavior. Reversible.
 
 ```bash
 homelab api workers updates set <id> <behavior> [flags]
@@ -265,7 +265,7 @@ homelab api workers updates set <id> <behavior> [flags]
 
 Read a server's update setting and pending StackKits release.
 
-For the owner of the worker. `behavior` is the server's one update setting for its StackKits release and the applications it manages (D-2026-11-12-06): `ask` (default; checked application versions are offered with one click), `automatic` (StackKits releases start without a click; checked application versions apply in the maintenance window once that action exists) or `with_stackkits_releases` (applications change only with a StackKits release). Security fixes are offered in every setting. The per-application facts are on the service `version`. A configured application window applies to checked individual application updates. Automatic application execution remains inactive until node qualification is complete.
+For the owner of the worker. `behavior` is the server's one update setting for its StackKits release and the applications it manages (D-2026-11-12-06): `ask` (default; new application versions are offered with one click), `automatic` (StackKits releases and the newest stable version of each application on its installed major line start without a click, as soon as they are known) or `with_stackkits_releases` (applications change only with a StackKits release). Security fixes are offered in every setting. The per-application facts are on the service `version`. An `application_window` limits automatic application updates to those hours; without one they run at any time.
 
 ```bash
 homelab api workers updates show <id> [flags]
@@ -280,3 +280,29 @@ homelab api workers updates show <id> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<id>` | string | **Required.** Resource ID. |
+
+## homelab api workers verify-guard-rollback-outcome
+
+Record a verified result for a rollback with a missing command record.
+
+Requires the current owner's personal sign-in and the run ID and revision returned by the outcomes list. Hosted sessions need a second factor within five minutes. Record what the owner checked on the server in a note of at most 400 UTF-8 bytes. Records no new operation or grant and sends no command. A missing record never establishes success. The response has `fence_released` set to false.
+
+```bash
+homelab api workers verify-guard-rollback-outcome [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/outcomes/{command_id}/verify-rollback` |
+| Changes state | Yes |
+| MCP tool | None |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--id` | string | **Required.** Resource ID. |
+| `--command-id` | string | **Required.** |
+| `--disposition` | string | **Required.** One of `verified_applied`, `verified_not_applied`. |
+| `--expected-revision` | integer | **Required.** |
+| `--note` | string | **Required.** Up to 400 UTF-8 bytes. |
+| `--rollback-run-id` | string | **Required.** The exact run returned by the personal outcome list. |
+| `--body` | json | JSON request body (`application/json`) as a literal, `@path` or `-` for stdin. |
