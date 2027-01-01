@@ -54,7 +54,7 @@ added English guides remain pending translation until the next locale sync.
 
 | Dependency | State |
 | --- | --- |
-| StackKits | `data/stackkits/latest.json` names the documented release (`v0.72.54`): the install target the release mirror served at the last sync. Its lifecycle grades appear only while the mirror qualifies that same release. The weekly generated pull request moves it forward, never back. |
+| StackKits | `data/stackkits/latest.json` names the documented release (`v0.72.98`): the install target the release mirror served at the last sync. Its lifecycle grades appear only while the mirror qualifies that same release. The weekly generated pull request moves it forward, never back. |
 | Homelab | Public signed Windows Beta; API and CLI reference synced from release `v0.65.0` (source `2d114fd1f7bf`); `homelab/availability` states the current public boundary. |
 | SpeechKit | No version on the pages; they link `releases/latest` (including `kombifyio/Box` for kombify Box). |
 | Mintlify CLI / Node | Mint CLI from `package-lock.json` / Node 26 default (`Node 24.24.0` for Mint CLI) through `mise`. |

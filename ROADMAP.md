@@ -1,6 +1,6 @@
 ---
 title: mintlify-docs Roadmap
-last_verified: 2026-12-30
+last_verified: 2027-01-01
 roadmap_standard: kombify-roadmap@v1
 track: v0-expansion
 ---
@@ -19,6 +19,7 @@ track: v0-expansion
   pages in every published locale, the legacy Mintlify project cleanup is
   recorded, and no open P0/P1 Beads bug carries `blocks:v0.8.0`.
 - **Blocking bugs:** Beads label `blocks:v0.8.0`
+- **State 2027-01-01:** `data/stackkits/latest.json` and generated StackKits reference pages are synced to `v0.72.98` (published 2027-01-01); live `mintlify-docs` Beads store has `0` open issues.
 
 ## Expansion Track
 
@@ -170,15 +171,13 @@ Each is a Beads epic; nothing is planned outside a milestone. v1.0.0 scope: read
 
 _Generated from Beads open statuses; milestone sections use
 `milestone:*` / `blocks:*` labels, and unmapped Beads are listed separately — do not edit;
-refresh via `mise run roadmap:update`. Source: `bd list`, 2026-11-26._
+refresh via `mise run roadmap:update`. Source: `bd list`, 2027-01-01._
 
 ### M1 · v0.8.0 — Release-Synced Localization and Delivery Automation (0 open)
 - none
 
-### Unmapped Beads (3 open)
-- `mintlify-docs-6hw` [mintlify-docs] v1.0.0 - Complete Customer Documentation (P1, open)
-- `mintlify-docs-d3v` [mintlify-docs] v0.8.0 - Release-Synced Localization and Delivery Automation (P1, open)
-- `mintlify-docs-tlw` Finish legacy Mintlify project cleanup after completed public-docs reset (P2, open)
+### Unmapped Beads (0 open)
+- none
 
-**Total open:** 3
+**Total open:** 0
 <!-- END GENERATED: open-issues kombify-roadmap-sync -->
