@@ -2,9 +2,9 @@
 title: "homelab api registry"
 description: "homelab api registry 命令的生成参考"
 sidebarTitle: "registry"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+<Note>由 Homelab v0.65.58 版本生成（源码 `73ba9fb1a634`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
 
 ## homelab api registry services delete
 
@@ -28,11 +28,36 @@ homelab api registry services delete <service-id> [flags]
 | --- | --- | --- |
 | `<service-id>` | string | **必填。** 规范的服务运行时 ID。 |
 
+## homelab api registry services detach-home-assistant
+
+移除到现有 Home Assistant 的只读链接。
+
+移除为此服务器建立链接时创建的已观察记录。不会联系 Home Assistant，它会照常运行不变，且该链接未存储任何凭据。此调用是幂等的：不存在链接时返回 `removed: false`。由服务器报告或由 kombify 管理的 Home Assistant 会以 409 `home_assistant_not_a_link` 拒绝。
+
+```bash
+homelab api registry services detach-home-assistant [flags]
+```
+
+<Warning>需要确认：此操作会移除到此 Home Assistant 的只读链接。Home Assistant 本身会照常运行不变。传入 `--yes` 或回答提示；未使用 `--yes` 的非交互式运行会在发出任何请求之前以退出码 9 停止。</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/detach` |
+| 更改状态 | 是 |
+| MCP 工具 | `detach_home_assistant_service` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | 浏览器页面会发送 whoami 为此页面返回的 creationScope。与已认证租户和所有者不匹配时，会在任何读取或更改之前返回 409。该值不授予任何权限。 |
+| `--server-id` | string | **必填。** |
+| `--stack-id` | string | **必填。** |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
 ## homelab api registry services import
 
 记录一个已在所拥有服务器上运行的未纳管服务。
 
-为所拥有栈的服务器添加一条已观察（未纳管）的服务行。该行以栈、服务器和服务名称为键，因此重复调用会更新同一行。不会部署或探测任何内容。`name` 或 `service_id` 必需其一，并会规范化为小写键。调用方不拥有的栈与未知栈或服务器返回完全相同的 404。
+为所拥有栈的服务器添加一条已观察（未纳管）的服务行。该行以栈、服务器和服务名称为键，因此重复调用会更新同一行。由服务器报告或由 kombify 管理的服务会以 409 `service_already_known` 拒绝。不会部署或探测任何内容。`name` 或 `service_id` 必需其一，并会规范化为小写键。调用方不拥有的栈与未知栈或服务器返回完全相同的 404。
 
 ```bash
 homelab api registry services import [flags]
@@ -60,7 +85,7 @@ homelab api registry services import [flags]
 
 以只读方式链接现有 Home Assistant 实例。
 
-从本地执行器使用保存在 kombify Vault 项目 `token_wallet_item_id` 中的长期访问令牌探测 Home Assistant 实例（该项目是分配给 Homelab 的 kombify Vault 项目，或者是内置 kombify Vault 中 URL 指定此实例的 API 密钥或 OAuth 令牌项目；在 Homelab 内解析，绝不会返回），并记录一个只读观察服务。此契约不接受令牌。令牌仅用于此探测，绝不会存储到 registry 行中。仅自托管安装（否则返回 503 `lan_executor_unavailable`）。调用是幂等的：已链接的实例返回 `existing: true`，不会重新探测。
+从本地执行器使用保存在 kombify Vault 项目 `token_wallet_item_id` 中的长期访问令牌探测 Home Assistant 实例（该项目是分配给 Homelab 的 kombify Vault 项目，或者是内置 kombify Vault 中 URL 指定此实例的 API 密钥或 OAuth 令牌项目；在 Homelab 内解析，绝不会返回），并记录一个只读观察服务。此契约不接受令牌。令牌仅用于此探测，绝不会存储到 registry 行中。仅自托管安装（否则返回 503 `lan_executor_unavailable`）。调用是幂等的：已链接的实例会再次接受探测，并且仅当其报告的仍是当初链接时的安装 ID 时返回 `existing: true`。该 ID 是 Home Assistant 随机实例 ID 的摘要，而非其名称，精确副本具有相同的 ID。如果是另一个安装实例，会以 409 `home_assistant_instance_changed` 拒绝。如果当时或现在缺少该 ID（例如没有 StackKits 集成或管理员令牌），则会以 409 `home_assistant_identity_unproven` 拒绝；请先解除链接再重新链接。对已链接的服务器使用其他地址或安装方式，会以 409 `home_assistant_link_conflict` 拒绝。与实例自身矛盾的安装方式会以 409 `home_assistant_type_conflict` 拒绝。不受支持或无法读取的 Core 版本（包括已链接实例）会以 409 `home_assistant_version_unsupported` 拒绝。任何拒绝都不会记录或更改任何内容。
 
 ```bash
 homelab api registry services import-home-assistant [flags]
@@ -74,6 +99,7 @@ homelab api registry services import-home-assistant [flags]
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | 浏览器页面会发送 whoami 为此页面返回的 creationScope。与已认证租户和所有者不匹配时，会在任何读取或更改之前返回 409。该值不授予任何权限。 |
 | `--installation-method` | string | **必填。** `haos`、`container` 之一。 |
 | `--server-id` | string | **必填。** |
 | `--stack-id` | string | **必填。** |
@@ -101,7 +127,7 @@ homelab api registry services list [flags]
 
 验证 Home Assistant 端点并运行其只读能力探测。
 
-引导式 Home Assistant 连接流程的非托管部分：验证端点并探测实例，不存储凭据，也不创建或更改 registry 行。仅含 URL 的正文会验证并规范化端点（`validated: true`），且绝不会联系实例。同时指定 kombify Vault 项目 `token_wallet_item_id` 的正文（该项目是分配给 Homelab 的 kombify Vault 项目，或者是内置 kombify Vault 中 URL 指定此实例的 API 密钥或 OAuth 令牌项目；在 Homelab 内解析，绝不会返回）还会读取实例的能力；同时提供内联 `token` 和 Vault 项目会以 400 拒绝。凭据仅用于此次调用且绝不会存储。探测在本地执行器上运行，因此托管安装会返回 503 `lan_executor_unavailable`。不会更改任何内容，因此调用不需要幂等键。
+引导式 Home Assistant 连接流程的非托管部分：验证端点并探测实例，不存储凭据，也不创建或更改 registry 行。仅含 URL 的正文会验证并规范化端点（`validated: true`），且绝不会联系实例。同时指定 kombify Vault 项目 `token_wallet_item_id` 的正文（该项目是分配给 Homelab 的 kombify Vault 项目，或者是内置 kombify Vault 中 URL 指定此实例的 API 密钥或 OAuth 令牌项目；在 Homelab 内解析，绝不会返回）还会读取实例的能力。Homelab 随后会将该项目的令牌发送到 `url`，因此请仅填写该项目所属的实例；由于已存储的凭据会离开 Homelab 发往指定地址，尽管不会存储或更改任何内容，该工具仍被声明为对外部系统的写入而非读取。同时提供内联 `token` 和 Vault 项目会以 400 拒绝。凭据仅用于此次调用且绝不会存储。探测在本地执行器上运行，因此托管安装会返回 503 `lan_executor_unavailable`。重复调用会再次探测；幂等键不起作用。
 
 ```bash
 homelab api registry services probe-home-assistant [flags]
@@ -110,7 +136,7 @@ homelab api registry services probe-home-assistant [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/registry/services/home-assistant/probe` |
-| 更改状态 | 否 |
+| 更改状态 | 是 |
 | MCP 工具 | `probe_home_assistant_service` |
 
 | 参数 | 类型 | 说明 |

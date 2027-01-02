@@ -2,15 +2,15 @@
 title: "homelab api home-assistant"
 description: "homelab api home-assistant 命令的生成参考"
 sidebarTitle: "home-assistant"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+<Note>由 Homelab v0.65.58 版本生成（源码 `73ba9fb1a634`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
 
 ## homelab api home-assistant instances backup
 
 为自有 Home Assistant 实例创建加密的实例外备份。
 
-通过实例绑定运行原生完整备份，将其加密存储在实例外部，并将恢复密钥保存在托管中。需要带有备份授权的自有实例绑定。`operation_id` 是稳定标识：重复使用它会返回保留的结果，而不会创建第二份备份。尚未完成的操作会返回 202。
+通过实例绑定运行原生完整备份，将其加密存储在实例外部，并将恢复密钥保存在托管中。需要带有备份授权的自有实例绑定。现有的 Container 则需要其单独的恢复授权：副本使用用户本人的紧急密钥加密（该密钥绝不存储），打开保留副本后 `recovery` 会报告副本是否完整、哪些外部部分未涵盖，以及是否可以尝试隔离恢复。`recovery.source_state` 说明副本是否包含源实例在备份前所显示的内容，但不列出任何具体值。重复其操作不会创建第二份备份，而是再次打开并检查保留副本，这需要密钥。它既不证明可恢复，也不允许纳管或迁移。当实例已消失时，已完成的副本仍会被打开：此时 `recovery.checked_offline` 为 true，`source_state` 缺省，没有任何依据表明副本与原实例一致，且 `isolated_restore_ready` 保持为 false。如果没有已完成的副本，未响应的实例会返回 409 `source_unavailable`。一旦 kombify 开始运行该 Container，409 `backup_approval_required` 会先请求所有者批准。`operation_id` 是稳定标识：重复使用它会返回保留的结果，而不会创建第二份备份。尚未完成的操作会返回 202。409 `operation_id_used` 会拒绝在按 homelab 记录操作之前使用过的 ID；请使用新 ID。
 
 ```bash
 homelab api home-assistant instances backup <binding-ref> [flags]
@@ -25,6 +25,8 @@ homelab api home-assistant instances backup <binding-ref> [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `<binding-ref>` | string | **必填。** 实例绑定引用。 |
+| `--expected-creation-scope` | string | 浏览器页面会发送 whoami 为此页面返回的 creationScope。与已认证租户和所有者不匹配时，会在任何读取或更改之前返回 409。该值不授予任何权限。 |
+| `--stack-id` | string | 当条目名称同时也属于已移除的 homelab 时，用于选择你的某一个 homelab。未提供此选择器而名称存在歧义时返回 409 `ambiguous_binding`。即使提供此选择器，受管名称在租户内也必须唯一，因为更早的记录仅使用名称。空选择器或重复选择器返回 400。 |
 | `--operation-id` | string | **必填。** 稳定的操作标识。 |
 | `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
@@ -32,11 +34,13 @@ homelab api home-assistant instances backup <binding-ref> [flags]
 
 将保留的备份恢复到自有的隔离恢复实例中。
 
-将一份已完成且保留的备份恢复到属于该实例的隔离恢复绑定中并验证结果；正在运行的实例本身不会被覆盖。需要恢复授权和自有的恢复绑定（否则返回 403 `recovery_not_authorized`）。`operation_id` 是稳定标识。尚未完成的操作会返回 202。
+将一份已完成且保留的备份恢复到属于该实例的隔离恢复绑定中并验证结果；正在运行的实例本身不会被覆盖。需要恢复授权和自有的恢复绑定（否则返回 403 `recovery_not_authorized`）。现有的 Container 则改为恢复到其单独恢复授权所指定的那个实验 Container，由 `target_binding_ref` 指明；该目标的配置会被替换。只有当目标显示出副本中的每一项身份，以及源实例在备份前拥有的账户、房间、辅助实体、计数器和自动化开关时，`restore.restore_proven` 才为 true。否则为 false，`copy_state` 和 `target_state` 指出差异项但不包含具体值，拒绝时会返回 409 `restore_refused` 并附带 `details.reasons`。`operation_id` 是稳定标识。尚未完成的操作会返回 202。当对同一恢复实例的更早一次恢复尚未观察到完成时，以及之后的几分钟内，另一次恢复会返回 409 `outcome_uncertain`：请重复更早的 `operation_id`。几分钟后，如果更早的操作从未发出恢复请求，或者该恢复实例已停止或报告没有未完成任务，也同样满足条件。被后续操作替代的操作不会再发送任何请求，并保留该响应。409 `operation_id_used` 要求使用新 ID 和新备份。
 
 ```bash
 homelab api home-assistant instances restore <binding-ref> [flags]
 ```
+
+<Warning>需要确认：此操作会用保留的备份替换指定恢复目标的配置和数据。传入 `--yes` 或回答提示；未使用 `--yes` 的非交互式运行会在发出任何请求之前以退出码 9 停止。</Warning>
 
 | | |
 | --- | --- |
@@ -47,15 +51,18 @@ homelab api home-assistant instances restore <binding-ref> [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `<binding-ref>` | string | **必填。** 实例绑定引用。 |
+| `--expected-creation-scope` | string | 浏览器页面会发送 whoami 为此页面返回的 creationScope。与已认证租户和所有者不匹配时，会在任何读取或更改之前返回 409。该值不授予任何权限。 |
+| `--stack-id` | string | 当条目名称同时也属于已移除的 homelab 时，用于选择你的某一个 homelab。未提供此选择器而名称存在歧义时返回 409 `ambiguous_binding`。即使提供此选择器，受管名称在租户内也必须唯一，因为更早的记录仅使用名称。空选择器或重复选择器返回 400。 |
 | `--backup-operation-id` | string | **必填。** 要恢复的已完成备份。 |
 | `--operation-id` | string | **必填。** 稳定的操作标识。 |
+| `--target-binding-ref` | string | 已授权的实验 Container。对现有 Container 必填，其他情况不使用。 |
 | `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api home-assistant instances update
 
 在备份经过验证后，将 Home Assistant Core 或 OS 更新到固定版本。
 
-将实例更新到精确的 `version`。要求具备其归档已通过隔离恢复验证的已完成备份（`backup_operation_id`）、绑定上的更新授权以及固定版本号（core 为 `YYYY.M.P`，os 为 `M.N` 或 `M.N.P`）。`operation_id` 是稳定标识，不确定的提交绝不会重复执行。尚未完成的操作会返回 202。
+将实例更新到精确的 `version`。要求具备其归档已通过隔离恢复验证的已完成备份（`backup_operation_id`）、绑定上的更新授权以及固定版本号（core 为 `YYYY.M.P`，os 为 `M.N` 或 `M.N.P`）。`operation_id` 是稳定标识，不确定的提交绝不会重复执行。尚未完成的操作会返回 202。一旦同一安装上的 Supervisor 在目标版本上处于空闲状态，且 Core 在非恢复模式和非安全模式下运行，Homelab 会记录新的更新后基线，并且仅在实时安装上观察到所有者确认的 `expected_effect` 再次运行后才完成（200）；否则保持 202 待处理或返回 409 `post_update_verification_failed`。在请求中提供 `expected_effect` 需要家庭所有者的本人直接登录。当对该实例的更早一次 Core 或 OS 更新尚未观察到完成时，以及之后的几分钟内，另一次更新会返回 409 `outcome_uncertain`：请重复更早的 `operation_id`，或在实例报告没有未完成任务后使用其后创建的已验证备份；已安装的 OS 更新还需要先重启宿主机。409 `operation_id_used` 要求使用新 ID 和新备份。
 
 ```bash
 homelab api home-assistant instances update <binding-ref> [flags]
@@ -70,7 +77,10 @@ homelab api home-assistant instances update <binding-ref> [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `<binding-ref>` | string | **必填。** 实例绑定引用。 |
+| `--expected-creation-scope` | string | 浏览器页面会发送 whoami 为此页面返回的 creationScope。与已认证租户和所有者不匹配时，会在任何读取或更改之前返回 409。该值不授予任何权限。 |
+| `--stack-id` | string | 当条目名称同时也属于已移除的 homelab 时，用于选择你的某一个 homelab。未提供此选择器而名称存在歧义时返回 409 `ambiguous_binding`。即使提供此选择器，受管名称在租户内也必须唯一，因为更早的记录仅使用名称。空选择器或重复选择器返回 400。 |
 | `--backup-operation-id` | string | **必填。** 更新前完成的已验证备份。 |
+| `--expected-effect` | object | 用于在实时安装上验证更新后恢复情况的所有者确认设备效果。在此处提供时需要家庭所有者的本人直接登录。 |
 | `--operation-id` | string | **必填。** 稳定的操作标识。 |
 | `--target` | string | `core`、`os` 之一。默认 `"core"`。 |
 | `--version` | string | **必填。** 精确的目标版本：core 为 `YYYY.M.P`，os 为 `M.N\[.P\]`。 |
@@ -78,9 +88,9 @@ homelab api home-assistant instances update <binding-ref> [flags]
 
 ## homelab api home-assistant migrations confirm
 
-确认已验证的 Home Assistant 迁移的切换。
+确认 Home Assistant 迁移的切换或回退。
 
-向正在等待确认的迁移运行发送显式切换确认。随后该运行会停止源实例、将独占附件移至目标实例并启动目标实例；原实例及其归档会被保留，可通过回滚调用还原迁移。当运行并未等待确认时返回 400，当运行不属于调用方时返回 404。
+将所有者的回答传递给正在等待回答的运行。`direction` 重复该运行所请求的方向：`cutover` 会停止原实例、将独占附件移至目标实例并启动它；`return` 会归档并停止目标实例然后启动原实例。两个系统及其归档均会被保留。需要所有者的本人直接登录（否则返回 403 `household_decision_required`）。方向不一致时返回 409 `confirmation_direction_differs`，超过 24 小时后回答返回 409 `confirmation_expired`。所有者对该 Home Assistant 设置的锁定会拒绝此操作（409，原因 `service_locked`），未关闭的服务操作同样会拒绝（`service_action_active`、`service_action_unresolved`）；该运行将继续等待。当运行并未等待确认时返回 400，当运行不属于调用方时返回 404。
 
 ```bash
 homelab api home-assistant migrations confirm <migration-id> [flags]
@@ -90,19 +100,21 @@ homelab api home-assistant migrations confirm <migration-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/home-assistant/migrations/{id}/confirm` |
 | 更改状态 | 是 |
-| MCP 工具 | `confirm_home_assistant_cutover` |
+| MCP 工具 | 无 |
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `<migration-id>` | string | **必填。** 迁移运行 ID。 |
+| `--expected-creation-scope` | string | 浏览器页面会发送 whoami 为此页面返回的 creationScope。与已认证租户和所有者不匹配时，会在任何读取或更改之前返回 409。该值不授予任何权限。 |
 | `--confirmed` | boolean | **必填。** 必须为 true。可选值：`true`。 |
+| `--direction` | string | **必填。** 运行所请求的方向。`cutover`、`return` 之一。 |
 | `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
 
 ## homelab api home-assistant migrations rollback
 
 将已完成或失败的 Home Assistant 迁移还原到原实例。
 
-为已完成或失败且保留了源归档的自有迁移启动回退运行：归档目标实例、停止目标实例、归还独占附件，并启动和验证原实例。回退运行 ID 为迁移运行 ID 加上 `:rollback`，因此重复调用会恢复该回退运行。当迁移不处于可回退状态时返回 400，当运行不属于调用方时返回 404。
+为最新一次已完成或在尝试停止源实例后失败且保留了源归档的自有迁移启动回退运行：归档目标实例、将其关闭、归还独占附件，在隔离目标先前曾投入使用时再次对其归档，然后启动并验证原实例。需要所有者的本人直接登录（否则返回 403 `household_decision_required`）以及单独确认。已关闭的目标实例会在不挂载其设备和生产网络的情况下启动以完成归档。若没有该归档，回退将结束且不会启动原实例。重复调用会返回进行中或已完成的回退运行。在回退失败或未确认后，会启动一次需要单独确认的新回退运行，因此请始终确认响应中返回的运行 ID。所有者对该 Home Assistant 设置的锁定会拒绝此操作（409，原因 `service_locked`），未关闭的服务操作同样会拒绝（`service_action_active`、`service_action_unresolved`），在中途停止的迁移之后也是如此。当迁移在停止原实例之前安全结束或不可回退时返回 400；当存在更新的迁移尝试，或失败的迁移在没有先前归还或已确认停止源实例的情况下观测到原实例仍在运行时返回 409；当运行不属于调用方时返回 404。
 
 ```bash
 homelab api home-assistant migrations rollback <migration-id> [flags]
@@ -112,17 +124,18 @@ homelab api home-assistant migrations rollback <migration-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/home-assistant/migrations/{id}/rollback` |
 | 更改状态 | 是 |
-| MCP 工具 | `roll_back_home_assistant_migration` |
+| MCP 工具 | 无 |
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `<migration-id>` | string | **必填。** 迁移运行 ID。 |
+| `--expected-creation-scope` | string | 浏览器页面会发送 whoami 为此页面返回的 creationScope。与已认证租户和所有者不匹配时，会在任何读取或更改之前返回 409。该值不授予任何权限。 |
 
 ## homelab api home-assistant migrations start
 
 启动向隔离目标进行的原生 Home Assistant 迁移。
 
-为已授权的本地绑定启动（或恢复）持久化迁移运行：归档源实例、在所有者自己的底层宿主机上置备隔离目标、恢复并验证该目标，然后等待切换确认。运行 ID 由租户、所有者和目标派生，因此重复调用会恢复同一次运行。请求必须与绑定的源服务和授权引用完全匹配（否则返回 403）。仅支持配置了本地绑定的自托管安装（否则返回 503 `migration_executor_unavailable`）。
+为已授权的本地绑定启动（或恢复）持久化迁移运行：归档源实例、在所有者自己的底层宿主机上置备隔离目标、恢复并验证该目标，然后等待切换确认。当迁移尚在进行时重复调用会恢复该次运行而不会重复工作。当某次失败或已取消的迁移明确证实是在发出任何源实例关闭指令之前结束的，且最新观测确认原实例仍在运行时，会在当前授权下启动一次独立的新尝试（全新的归档、隔离恢复、目标顺序和确认）。在迁移已完成、已尝试或不确定是否关闭源实例、或无法证实原实例正在运行时予以拒绝（409）。请求必须与绑定的源服务和授权引用完全匹配（否则返回 403）。需要所有者的本人直接登录（否则返回 403 `household_decision_required`）。所有者对该 Home Assistant 设置的锁定会拒绝此操作（409，原因 `service_locked`），未关闭的服务操作同样会拒绝（`service_action_active`、`service_action_unresolved`）。仅支持配置了本地绑定的自托管安装（否则返回 503 `migration_executor_unavailable`）。
 
 ```bash
 homelab api home-assistant migrations start [flags]
@@ -132,7 +145,7 @@ homelab api home-assistant migrations start [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/home-assistant/migrations` |
 | 更改状态 | 是 |
-| MCP 工具 | `start_home_assistant_migration` |
+| MCP 工具 | 无 |
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
@@ -143,9 +156,9 @@ homelab api home-assistant migrations start [flags]
 
 ## homelab api home-assistant owners attach
 
-将自有 Home Assistant 实例附加到待处理的所有者注册。
+将受管 Home Assistant 实例附加到待处理的所有者注册。
 
-将实例端点与保存在 kombify Vault 条目 `token_wallet_item_id` 中的长期访问令牌（分配给 Homelab 的 kombify Vault 条目，或 URL 指向该实例的内置 kombify Vault API 密钥或 OAuth 令牌条目；仅在 Homelab 内部解析，绝不返回；此契约不接受直接传入令牌）绑定到自有栈的待处理所有者注册，并附带所有者选择的生命周期授权和基线设置。令牌会加密存储，绝不覆盖现有附加关系（409 `attachment_rejected`）。仅限自托管安装（否则返回 503）。
+仅适用于受管实例。已观察安装会返回 409 `observed_token_not_allowed`，应使用由家庭所有者确认的本地读取。将端点与保存在 kombify Vault 条目 `token_wallet_item_id` 中的长期访问令牌（分配给 Homelab 的 kombify Vault 条目，或 URL 指向该实例的内置 kombify Vault API 密钥或 OAuth 令牌条目；仅在 Homelab 内部解析，绝不返回；此契约不接受直接传入令牌）绑定到自有栈的待处理所有者注册，并附带所有者选择的生命周期授权和基线设置。令牌会加密存储，绝不覆盖现有附加关系（409 `attachment_rejected`）。不受支持或无法读取的 Core 版本会以 409 `home_assistant_version_unsupported` 拒绝且不存储令牌。仅限自托管安装（否则返回 503）。
 
 ```bash
 homelab api home-assistant owners attach [flags]
@@ -162,6 +175,7 @@ homelab api home-assistant owners attach [flags]
 | `--binding-ref` | string | **必填。** |
 | `--configure-granted` | boolean | — |
 | `--dependency-assessment-ref` | string | — |
+| `--expected-effect` | object | 可选的所有者确认设备效果，会对照实时安装验证以用于更新后校验。需要家庭所有者的本人直接登录。 |
 | `--lease-id` | string | 受管来宾租约；新实例必填。 |
 | `--lifecycle-grants` | object | — |
 | `--recovery-backup-operation-id` | string | — |
@@ -170,4 +184,29 @@ homelab api home-assistant owners attach [flags]
 | `--stack-id` | string | **必填。** |
 | `--token-wallet-item-id` | string | **必填。** 保存 Home Assistant 长期访问令牌的 kombify Vault 条目。 |
 | `--url` | string | **必填。** |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |
+
+## homelab api home-assistant owners detach
+
+撤回对已观察 Home Assistant 的读取访问权限。
+
+断开一条已观察操作员文件条目的连接，直至其所有者重新连接（重启后依然保持断开）。该文件本身保持不变。断开连接会终止备份批准，且重新连接不会续期该批准。只有已登录的所有者可以断开带有备份授权的条目。其他调用方会收到 403 `household_decision_required`，并可引导所有者前往 `/services/existing`。该调用还会清除同一栈中针对此地址残余的已存储观察访问权限。再次读取需要来自所有者的本地确认。此操作不会联系 Home Assistant，也不会在那里吊销凭据。受管附加会返回 409 `managed_attachment`。此调用是幂等的，且仅在自托管安装上可用（否则返回 503）。
+
+```bash
+homelab api home-assistant owners detach [flags]
+```
+
+<Warning>需要确认：此操作会在此处断开该 Home Assistant 的连接，并终止该操作员文件条目的任何备份批准。Home Assistant 会照常运行不变。传入 `--yes` 或回答提示；未使用 `--yes` 的非交互式运行会在发出任何请求之前以退出码 9 停止。</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/owners/detach` |
+| 更改状态 | 是 |
+| MCP 工具 | `detach_home_assistant_owner` |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | 浏览器页面会发送 whoami 为此页面返回的 creationScope。与已认证租户和所有者不匹配时，会在任何读取或更改之前返回 409。该值不授予任何权限。 |
+| `--binding-ref` | string | **必填。** |
+| `--stack-id` | string | **必填。** |
 | `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |

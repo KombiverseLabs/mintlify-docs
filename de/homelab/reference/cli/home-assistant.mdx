@@ -2,15 +2,15 @@
 title: "homelab api home-assistant"
 description: "Generierte Referenz für die Befehle unter homelab api home-assistant"
 sidebarTitle: "home-assistant"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>Generiert aus dem Homelab-Release v0.64.2 (Quelle `a3ef7bf012d4`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
+<Note>Generiert aus dem Homelab-Release v0.65.58 (Quelle `73ba9fb1a634`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
 
 ## homelab api home-assistant instances backup
 
 Ein verschlüsseltes Backup außerhalb der Instanz von einer eigenen Home Assistant-Instanz erstellen.
 
-Führt ein natives vollständiges Backup über die Instanzbindung aus, speichert es verschlüsselt außerhalb der Instanz und behält den Wiederherstellungsschlüssel in der Verwahrung. Erfordert eine eigene Instanzbindung mit der Backup-Berechtigung. `operation_id` ist eine stabile Identität: Wiederholung gibt das behaltene Ergebnis statt eines zweiten Backups. Eine ausstehende Operation antwortet 202.
+Führt ein natives vollständiges Backup über die Instanzbindung aus, speichert es verschlüsselt außerhalb der Instanz und behält den Wiederherstellungsschlüssel in der Verwahrung. Erfordert eine eigene Instanzbindung mit der Backup-Berechtigung. Ein bestehender Container benötigt stattdessen seine eigene Wiederherstellungsberechtigung: Die Kopie wird mit dem Notfallschlüssel der Person verschlüsselt, der nie gespeichert wird, und `recovery` meldet nach dem Öffnen der behaltenen Kopie, ob sie vollständig ist, welche externen Teile nicht abgedeckt sind und ob eine isolierte Wiederherstellung versucht werden darf. `recovery.source_state` sagt, ob die Kopie enthält, was die Quelle unmittelbar vor dem Backup zeigte, ohne einen Wert zu nennen. Das Wiederholen dieser Operation erstellt kein zweites Backup, sondern öffnet und prüft die behaltene Kopie erneut, wofür der Schlüssel erforderlich ist. Sie beweist keine Wiederherstellung und erlaubt keine Übernahme und keinen Umzug. Wenn die Instanz nicht mehr existiert, wird eine abgeschlossene Kopie dennoch geöffnet: `recovery.checked_offline` ist dann true, `source_state` fehlt, nichts besagt, dass die Kopie dem Original entspricht, und `isolated_restore_ready` bleibt false. Ohne abgeschlossene Kopie liefert eine nicht antwortende Instanz 409 `source_unavailable`. Sobald kombify diesen Container betreibt, verlangt 409 `backup_approval_required` zuerst die Genehmigung des Owners. `operation_id` ist eine stabile Identität: Wiederholung gibt das behaltene Ergebnis statt eines zweiten Backups. Eine ausstehende Operation antwortet 202. 409 `operation_id_used` lehnt eine ID ab, die verwendet wurde, bevor Operationen je Homelab aufgezeichnet wurden; verwende eine neue.
 
 ```bash
 homelab api home-assistant instances backup <binding-ref> [flags]
@@ -25,6 +25,8 @@ homelab api home-assistant instances backup <binding-ref> [flags]
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
 | `<binding-ref>` | string | **Erforderlich.** Referenz der Instanzbindung. |
+| `--expected-creation-scope` | string | Browserseiten senden den von whoami zurückgegebenen creationScope für diese Seite. Eine Abweichung vom authentifizierten Mandanten und Owner gibt vor jedem Lesen oder Ändern 409 zurück. Der Wert verleiht keine Rechte. |
+| `--stack-id` | string | Wähle eines deiner Homelabs, wenn ein Eintragsname auch zu einem entfernten Homelab gehört. Ein mehrdeutiger Name ohne diesen Selektor gibt 409 `ambiguous_binding` zurück. Verwaltete Namen müssen im gesamten Mandanten auch mit diesem Selektor eindeutig sein, da frühere Datensätze allein den Namen verwendeten. Ein leerer oder wiederholter Selektor gibt 400 zurück. |
 | `--operation-id` | string | **Erforderlich.** Stabile Operations-Identität. |
 | `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
 
@@ -32,11 +34,13 @@ homelab api home-assistant instances backup <binding-ref> [flags]
 
 Ein behaltenes Backup in die eigene isolierte Wiederherstellungsinstanz wiederherstellen.
 
-Stellt ein abgeschlossenes behaltenes Backup in die isolierte Wiederherstellungsbindung wieder her, die zur Instanz gehört, und verifiziert das Ergebnis; die laufende Instanz selbst wird nicht überschrieben. Erfordert die Wiederherstellungs-Berechtigung und eine eigene Wiederherstellungsbindung (sonst 403 `recovery_not_authorized`). `operation_id` ist eine stabile Identität. Eine ausstehende Operation antwortet 202.
+Stellt ein abgeschlossenes behaltenes Backup in die isolierte Wiederherstellungsbindung wieder her, die zur Instanz gehört, und verifiziert das Ergebnis; die laufende Instanz selbst wird nicht überschrieben. Erfordert die Wiederherstellungs-Berechtigung und eine eigene Wiederherstellungsbindung (sonst 403 `recovery_not_authorized`). Ein bestehender Container wird stattdessen auf den einen Labor-Container seiner separaten Wiederherstellungsberechtigung wiederhergestellt, benannt durch `target_binding_ref`; die Konfiguration dieses Ziels wird ersetzt. `restore.restore_proven` ist erst dann true, wenn das Ziel jede Identität der Kopie sowie die Konten, Räume, Helfer, Zähler und Automationsschalter gezeigt hat, die die Quelle unmittelbar vor dem Backup hatte. Andernfalls ist es false, `copy_state` und `target_state` nennen ohne Werte, was abweicht, und eine Ablehnung antwortet 409 `restore_refused` mit `details.reasons`. `operation_id` ist eine stabile Identität. Eine ausstehende Operation antwortet 202. Solange nicht beobachtet wurde, dass eine frühere Wiederherstellung auf derselben Wiederherstellungsinstanz beendet wurde, und einige Minuten darüber hinaus, antwortet eine weitere mit 409 `outcome_uncertain`: wiederhole die frühere `operation_id`. Einige Minuten später genügt es auch, dass die frühere ihre Wiederherstellung nie gesendet hat oder dass diese Wiederherstellungsinstanz gestoppt ist oder keinen unfertigen Job meldet. Eine Operation, die von einer späteren ersetzt wurde, sendet nichts mehr und behält diese Antwort. 409 `operation_id_used` verlangt eine neue ID und ein neues Backup.
 
 ```bash
 homelab api home-assistant instances restore <binding-ref> [flags]
 ```
+
+<Warning>Erfordert Bestätigung: Diese Operation ersetzt die Konfiguration und Daten des genannten Wiederherstellungsziels durch das behaltene Backup. Übergib `--yes` oder beantworte die Rückfrage; ein nicht interaktiver Lauf ohne `--yes` stoppt vor jeder Anfrage mit Exit-Code 9.</Warning>
 
 | | |
 | --- | --- |
@@ -47,15 +51,18 @@ homelab api home-assistant instances restore <binding-ref> [flags]
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
 | `<binding-ref>` | string | **Erforderlich.** Referenz der Instanzbindung. |
+| `--expected-creation-scope` | string | Browserseiten senden den von whoami zurückgegebenen creationScope für diese Seite. Eine Abweichung vom authentifizierten Mandanten und Owner gibt vor jedem Lesen oder Ändern 409 zurück. Der Wert verleiht keine Rechte. |
+| `--stack-id` | string | Wähle eines deiner Homelabs, wenn ein Eintragsname auch zu einem entfernten Homelab gehört. Ein mehrdeutiger Name ohne diesen Selektor gibt 409 `ambiguous_binding` zurück. Verwaltete Namen müssen im gesamten Mandanten auch mit diesem Selektor eindeutig sein, da frühere Datensätze allein den Namen verwendeten. Ein leerer oder wiederholter Selektor gibt 400 zurück. |
 | `--backup-operation-id` | string | **Erforderlich.** Das abgeschlossene Backup, das wiederhergestellt wird. |
 | `--operation-id` | string | **Erforderlich.** Stabile Operations-Identität. |
+| `--target-binding-ref` | string | Der freigegebene Labor-Container. Erforderlich für einen bestehenden Container und ansonsten ungenutzt. |
 | `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
 
 ## homelab api home-assistant instances update
 
 Home Assistant Core oder OS nach einem verifizierten Backup auf eine gepinnte Version aktualisieren.
 
-Aktualisiert die Instanz auf die exakte `version`. Erfordert ein abgeschlossenes Backup (`backup_operation_id`), dessen Archiv eine isolierte Wiederherstellung bestanden hat, die Update-Berechtigung auf der Bindung und eine gepinnte Version (core `YYYY.M.P`, os `M.N` oder `M.N.P`). `operation_id` ist eine stabile Identität und eine unsichere Übermittlung wird nie wiederholt. Eine ausstehende Operation antwortet 202.
+Aktualisiert die Instanz auf die exakte `version`. Erfordert ein abgeschlossenes Backup (`backup_operation_id`), dessen Archiv eine isolierte Wiederherstellung bestanden hat, die Update-Berechtigung auf der Bindung und eine gepinnte Version (core `YYYY.M.P`, os `M.N` oder `M.N.P`). `operation_id` ist eine stabile Identität und eine unsichere Übermittlung wird nie wiederholt. Eine ausstehende Operation antwortet 202. Sobald Supervisor auf derselben Installation im Leerlauf bei der beabsichtigten Version ist und Core außerhalb von Recovery- und Safe-Mode läuft, zeichnet Homelab eine frische Post-Update-Baseline auf und schließt (200) erst ab, nachdem auf der Live-Installation ein anschließender Lauf des vom Owner bestätigten `expected_effect` beobachtet wurde; andernfalls bleibt es 202 ausstehend oder antwortet 409 `post_update_verification_failed`. Das Angeben von `expected_effect` in der Anfrage erfordert die eigene Anmeldung des Haushalts-Owners. Solange nicht beobachtet wurde, dass ein früheres Update der Instanz, Core oder OS, beendet wurde, und einige Minuten darüber hinaus, antwortet ein weiteres mit 409 `outcome_uncertain`: wiederhole die frühere `operation_id` oder verwende ein verifiziertes Backup, das danach erstellt wurde, sobald die Instanz keinen unfertigen Job mehr meldet; ein installiertes OS-Update benötigt außerdem zuerst einen Neustart des Hosts. 409 `operation_id_used` verlangt eine neue ID und ein neues Backup.
 
 ```bash
 homelab api home-assistant instances update <binding-ref> [flags]
@@ -70,7 +77,10 @@ homelab api home-assistant instances update <binding-ref> [flags]
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
 | `<binding-ref>` | string | **Erforderlich.** Referenz der Instanzbindung. |
+| `--expected-creation-scope` | string | Browserseiten senden den von whoami zurückgegebenen creationScope für diese Seite. Eine Abweichung vom authentifizierten Mandanten und Owner gibt vor jedem Lesen oder Ändern 409 zurück. Der Wert verleiht keine Rechte. |
+| `--stack-id` | string | Wähle eines deiner Homelabs, wenn ein Eintragsname auch zu einem entfernten Homelab gehört. Ein mehrdeutiger Name ohne diesen Selektor gibt 409 `ambiguous_binding` zurück. Verwaltete Namen müssen im gesamten Mandanten auch mit diesem Selektor eindeutig sein, da frühere Datensätze allein den Namen verwendeten. Ein leerer oder wiederholter Selektor gibt 400 zurück. |
 | `--backup-operation-id` | string | **Erforderlich.** Das verifizierte Backup, das vor dem Update erstellt wurde. |
+| `--expected-effect` | object | Vom Owner bestätigte Gerätewirkung, die zum Verifizieren der Wiederherstellung nach dem Update auf der Live-Installation erforderlich ist. Erfordert die eigene Anmeldung des Haushalts-Owners, wenn hier angegeben. |
 | `--operation-id` | string | **Erforderlich.** Stabile Operations-Identität. |
 | `--target` | string | Mögliche Werte: `core`, `os`. Standard `"core"`. |
 | `--version` | string | **Erforderlich.** Exakte Zielversion: core `YYYY.M.P`, os `M.N\[.P\]`. |
@@ -78,9 +88,9 @@ homelab api home-assistant instances update <binding-ref> [flags]
 
 ## homelab api home-assistant migrations confirm
 
-Den Cutover einer verifizierten Home Assistant-Migration bestätigen.
+Den Cutover oder die Rückkehr einer Home Assistant-Migration bestätigen.
 
-Übermittelt die ausdrückliche Cutover-Bestätigung an einen Migrationslauf, der darauf wartet. Der Lauf stoppt dann die Quelle, verschiebt die exklusiven Anhänge zum Ziel und startet es; das Original und sein Archiv bleiben erhalten und die Migration kann mit dem Rollback-Aufruf zurückgeholt werden. Antwortet 400, wenn der Lauf nicht auf die Bestätigung wartet, und 404 für einen Lauf, der dem Aufrufer nicht gehört.
+Übermittelt die Antwort des Owners an einen Lauf, der darauf wartet. `direction` wiederholt, wonach der Lauf fragt: `cutover` stoppt das Original, verschiebt die exklusiven Anhänge zum Ziel und startet es; `return` archiviert und stoppt das Ziel und startet das Original. Beide Systeme und ihre Archive bleiben erhalten. Benötigt die eigene Anmeldung des Owners (sonst 403 `household_decision_required`). Eine andere Richtung antwortet 409 `confirmation_direction_differs`, eine Antwort nach 24 Stunden 409 `confirmation_expired`. Die Sperre des Owners für diesen Home Assistant lehnt es ab (409, Grund `service_locked`), ebenso eine offene Dienstaktion (`service_action_active`, `service_action_unresolved`); der Lauf wartet weiter. Antwortet 400, wenn der Lauf nicht auf die Bestätigung wartet, und 404 für einen Lauf, der dem Aufrufer nicht gehört.
 
 ```bash
 homelab api home-assistant migrations confirm <migration-id> [flags]
@@ -90,19 +100,21 @@ homelab api home-assistant migrations confirm <migration-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/home-assistant/migrations/{id}/confirm` |
 | Ändert Zustand | Ja |
-| MCP-Tool | `confirm_home_assistant_cutover` |
+| MCP-Tool | Keine |
 
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
 | `<migration-id>` | string | **Erforderlich.** ID des Migrationslaufs. |
+| `--expected-creation-scope` | string | Browserseiten senden den von whoami zurückgegebenen creationScope für diese Seite. Eine Abweichung vom authentifizierten Mandanten und Owner gibt vor jedem Lesen oder Ändern 409 zurück. Der Wert verleiht keine Rechte. |
 | `--confirmed` | boolean | **Erforderlich.** Muss true sein. Mögliche Werte: `true`. |
+| `--direction` | string | **Erforderlich.** Die Richtung, nach der der Lauf fragt. Mögliche Werte: `cutover`, `return`. |
 | `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
 
 ## homelab api home-assistant migrations rollback
 
 Eine abgeschlossene oder fehlgeschlagene Home Assistant-Migration zur ursprünglichen Instanz zurückbringen.
 
-Startet den Rücklauflauf für eine eigene Migration, die abgeschlossen oder fehlgeschlagen ist und ihr Quellarchiv behalten hat: das Ziel archivieren, stoppen, die exklusiven Anhänge zurückgeben und das Original starten und verifizieren. Die ID des Rücklaufs ist die ID des Migrationslaufs mit `:rollback`, sodass eine Wiederholung ihn fortsetzt. Antwortet 400, wenn die Migration nicht in einem rückführbaren Zustand ist, und 404 für einen Lauf, der dem Aufrufer nicht gehört.
+Startet den Rücklauflauf für die neueste eigene Migration, die abgeschlossen wurde oder nach einem versuchten Herunterfahren der Quelle fehlgeschlagen ist und ihr Quellarchiv behalten hat: das Ziel archivieren, es herunterfahren, die exklusiven Anhänge zurückgeben, das isolierte Ziel noch einmal archivieren, wenn es zuvor genutzt wurde, und das Original starten und verifizieren. Benötigt die eigene Anmeldung des Owners (sonst 403 `household_decision_required`) sowie eine separate Bestätigung. Ein ausgeschaltetes Ziel wird für sein Archiv ohne seine Geräte und ohne sein Produktivnetzwerk gestartet. Ohne dieses Archiv endet die Rückkehr und das Original wird nicht gestartet. Das Wiederholen des Aufrufs antwortet mit dem offenen oder abgeschlossenen Rücklauf. Nach einer fehlgeschlagenen oder unbestätigten Rückkehr startet er eine neue, die eine eigene Bestätigung benötigt; bestätige also immer die beantwortete Lauf-ID. Die Sperre des Owners für diesen Home Assistant lehnt es ab (409, Grund `service_locked`), ebenso eine offene Dienstaktion (`service_action_active`, `service_action_unresolved`), auch nach einem auf halbem Weg gestoppten Umzug. Antwortet 400, wenn die Migration sicher vor dem Stoppen des Originals endete oder nicht rückführbar ist, 409, wenn ein neuerer Migrationsversuch existiert oder ein fehlgeschlagener Umzug ohne frühere Rückkehr oder bestätigten Quellstopp das Original noch laufend beobachtet, und 404 für einen Lauf, der dem Aufrufer nicht gehört.
 
 ```bash
 homelab api home-assistant migrations rollback <migration-id> [flags]
@@ -112,17 +124,18 @@ homelab api home-assistant migrations rollback <migration-id> [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/home-assistant/migrations/{id}/rollback` |
 | Ändert Zustand | Ja |
-| MCP-Tool | `roll_back_home_assistant_migration` |
+| MCP-Tool | Keine |
 
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
 | `<migration-id>` | string | **Erforderlich.** ID des Migrationslaufs. |
+| `--expected-creation-scope` | string | Browserseiten senden den von whoami zurückgegebenen creationScope für diese Seite. Eine Abweichung vom authentifizierten Mandanten und Owner gibt vor jedem Lesen oder Ändern 409 zurück. Der Wert verleiht keine Rechte. |
 
 ## homelab api home-assistant migrations start
 
 Eine native Home Assistant-Migration zu einem isolierten Ziel starten.
 
-Startet (oder setzt fort) den dauerhaften Migrationslauf für eine autorisierte lokale Bindung: die Quelle archivieren, ein isoliertes Ziel auf dem eigenen Substrate des Owners bereitstellen, wiederherstellen und verifizieren, dann auf die Cutover-Bestätigung warten. Die Lauf-ID leitet sich aus Tenant, Owner und Ziel ab, sodass eine Wiederholung denselben Lauf fortsetzt. Die Anfrage muss dem Quelldienst und der Autorisierungsreferenz der Bindung exakt entsprechen (sonst 403). Nur Self-hosted-Installationen mit konfigurierter lokaler Bindung (sonst 503 `migration_executor_unavailable`).
+Startet (oder setzt fort) den dauerhaften Migrationslauf für eine autorisierte lokale Bindung: die Quelle archivieren, ein isoliertes Ziel auf dem eigenen Substrate des Owners bereitstellen, wiederherstellen und verifizieren, dann auf die Cutover-Bestätigung warten. Das Wiederholen des Aufrufs bei einem offenen Umzug setzt diesen Lauf ohne Doppelarbeit fort. Nach einem fehlgeschlagenen oder abgebrochenen Umzug, bei dem positiv belegt ist, dass er endete, bevor ein Herunterfahren der Quelle ausgelöst wurde, und bei dem das Original frisch laufend beobachtet wurde, wird unter den aktuellen Berechtigungen ein eigener neuer Versuch gestartet (frisches Archiv, isolierte Wiederherstellung, Zielbestellung und Bestätigung). Lehnt (409) nach einem abgeschlossenen Umzug ab, wenn ein Herunterfahren versucht wurde oder unsicher ist oder wenn das Original nicht nachweislich läuft. Die Anfrage muss dem Quelldienst und der Autorisierungsreferenz der Bindung exakt entsprechen (sonst 403). Benötigt die eigene Anmeldung des Owners (sonst 403 `household_decision_required`). Die Sperre des Owners für diesen Home Assistant lehnt es ab (409, Grund `service_locked`), ebenso eine offene Dienstaktion (`service_action_active`, `service_action_unresolved`). Nur Self-hosted-Installationen mit konfigurierter lokaler Bindung (sonst 503 `migration_executor_unavailable`).
 
 ```bash
 homelab api home-assistant migrations start [flags]
@@ -132,7 +145,7 @@ homelab api home-assistant migrations start [flags]
 | --- | --- |
 | HTTP | `POST /api/v1/home-assistant/migrations` |
 | Ändert Zustand | Ja |
-| MCP-Tool | `start_home_assistant_migration` |
+| MCP-Tool | Keine |
 
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
@@ -143,9 +156,9 @@ homelab api home-assistant migrations start [flags]
 
 ## homelab api home-assistant owners attach
 
-Eine eigene Home Assistant-Instanz an ein ausstehendes Owner-Enrollment anhängen.
+Eine verwaltete Home Assistant-Instanz an ein ausstehendes Owner-Enrollment anhängen.
 
-Bindet den Endpoint der Instanz und das langlebige Zugriffstoken im kombify-Vault-Eintrag `token_wallet_item_id` (ein der Homelab zugewiesener kombify-Vault-Eintrag oder ein eingebauter kombify-Vault-API-Key- oder OAuth-Token-Eintrag, dessen URL diese Instanz nennt; innerhalb von Homelab aufgelöst, nie beantwortet; dieser Vertrag akzeptiert kein Token) an ein ausstehendes Owner-Enrollment eines eigenen Stacks, mit den Lifecycle-Berechtigungen und Baseline-Einstellungen, die der Owner wählt. Das Token wird verschlüsselt gespeichert und eine bestehende Anbindung wird nie überschrieben (409 `attachment_rejected`). Nur Self-hosted-Installationen (sonst 503).
+Nur für verwaltete Instanzen. Beobachtete Installationen geben 409 `observed_token_not_allowed` zurück und verwenden das vom Haushalts-Owner bestätigte lokale Lesen. Bindet den Endpoint und das langlebige Zugriffstoken im kombify-Vault-Eintrag `token_wallet_item_id` (ein der Homelab zugewiesener kombify-Vault-Eintrag oder ein eingebauter kombify-Vault-API-Key- oder OAuth-Token-Eintrag, dessen URL diese Instanz nennt; innerhalb von Homelab aufgelöst, nie beantwortet; dieser Vertrag akzeptiert kein Token) an ein ausstehendes Owner-Enrollment eines eigenen Stacks, mit den Lifecycle-Berechtigungen und Baseline-Einstellungen, die der Owner wählt. Das Token wird verschlüsselt gespeichert und eine bestehende Anbindung wird nie überschrieben (409 `attachment_rejected`). Eine nicht unterstützte oder nicht lesbare Core-Version wird mit 409 `home_assistant_version_unsupported` abgewiesen, ohne das Token zu speichern. Nur Self-hosted-Installationen (sonst 503).
 
 ```bash
 homelab api home-assistant owners attach [flags]
@@ -162,6 +175,7 @@ homelab api home-assistant owners attach [flags]
 | `--binding-ref` | string | **Erforderlich.** |
 | `--configure-granted` | boolean | — |
 | `--dependency-assessment-ref` | string | — |
+| `--expected-effect` | object | Optionale vom Owner bestätigte Gerätewirkung, die gegen die Live-Installation zur Verifizierung nach dem Update validiert wird. Erfordert die eigene Anmeldung des Haushalts-Owners. |
 | `--lease-id` | string | Verwaltete Gast-Lease; erforderlich für eine neue Instanz. |
 | `--lifecycle-grants` | object | — |
 | `--recovery-backup-operation-id` | string | — |
@@ -170,4 +184,29 @@ homelab api home-assistant owners attach [flags]
 | `--stack-id` | string | **Erforderlich.** |
 | `--token-wallet-item-id` | string | **Erforderlich.** kombify-Vault-Eintrag mit dem langlebigen Zugriffstoken von Home Assistant. |
 | `--url` | string | **Erforderlich.** |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api home-assistant owners detach
+
+Den Lesezugriff auf einen beobachteten Home Assistant entziehen.
+
+Trennt einen beobachteten Operator-Datei-Eintrag, bis sein Owner ihn erneut verbindet, einschließlich nach einem Neustart. Die Datei bleibt unverändert. Das Trennen beendet die Backup-Genehmigung, und das erneute Verbinden erneuert sie nicht. Nur der angemeldete Owner kann einen Eintrag mit Backup-Berechtigung trennen. Andere Aufrufer erhalten 403 `household_decision_required` und können den Owner auf `/services/existing` verweisen. Der Aufruf löscht außerdem jeden verbleibenden gespeicherten beobachteten Zugriff für diese Adresse im selben Stack. Erneutes Lesen erfordert eine lokale Bestätigung durch den Owner. Diese Operation kontaktiert Home Assistant nicht und widerruft dort keine Zugangsdaten. Eine verwaltete Anbindung gibt 409 `managed_attachment` zurück. Dieser Aufruf ist idempotent und nur auf Self-hosted-Installationen verfügbar (sonst 503).
+
+```bash
+homelab api home-assistant owners detach [flags]
+```
+
+<Warning>Erfordert Bestätigung: Diese Operation trennt diesen Home Assistant hier und beendet jede Backup-Genehmigung für den Operator-Datei-Eintrag. Home Assistant läuft unverändert weiter. Übergib `--yes` oder beantworte die Rückfrage; ein nicht interaktiver Lauf ohne `--yes` stoppt vor jeder Anfrage mit Exit-Code 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/owners/detach` |
+| Ändert Zustand | Ja |
+| MCP-Tool | `detach_home_assistant_owner` |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Browserseiten senden den von whoami zurückgegebenen creationScope für diese Seite. Eine Abweichung vom authentifizierten Mandanten und Owner gibt vor jedem Lesen oder Ändern 409 zurück. Der Wert verleiht keine Rechte. |
+| `--binding-ref` | string | **Erforderlich.** |
+| `--stack-id` | string | **Erforderlich.** |
 | `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |

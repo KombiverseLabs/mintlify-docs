@@ -2,9 +2,160 @@
 title: "homelab api services"
 description: "Référence générée pour les commandes homelab api services"
 sidebarTitle: "services"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+<Note>Généré à partir de la version Homelab v0.65.58 (source `73ba9fb1a634`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+
+## homelab api services approve-application-adoption-consent
+
+Approuve les droits d’une application adoptée qui manquent ou ont été retirés.
+
+Nécessite la propre connexion navigateur du propriétaire du foyer. Écrit un enregistrement dans le plan de contrôle : aucune commande, connexion ni donnée stockée n’est impliquée.
+
+```bash
+homelab api services approve-application-adoption-consent [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/adoption-consent` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+| `--approve-by` | string | **Obligatoire.** Valeur du consentement proposé. |
+| `--consent-digest` | string | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services approve-home-assistant-backup
+
+Approuve la sauvegarde et la restauration isolée d’un Home Assistant Container existant.
+
+Enregistre la réponse du propriétaire exactement au document proposé. Nécessite la propre connexion du propriétaire (403 `household_decision_required` sinon). Aucun droit d’observation, d’adoption ou de redémarrage ne le remplace, et cette approbation n’en accorde aucun. Elle prend fin avec un retrait et avec tout changement du conteneur, de l’adoption, de l’adresse, du stockage, de l’agent de sauvegarde, de la cible de restauration ou du propriétaire. Une offre modifiée répond 409 `backup_approval_changed`, une réponse tardive 409 `backup_approval_expired`. Un conteneur peu clair ou non confirmé ne peut pas être approuvé (409 avec `details.reason_code` `backup_source_unclear`). La déconnexion met fin à l’approbation ; la reconnexion ne la rétablit pas.
+
+```bash
+homelab api services approve-home-assistant-backup [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/instances/{binding}/backup-approval` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--binding-ref` | string | **Obligatoire.** Référence de liaison d’instance. |
+| `--stack-id` | string | Sélectionne l’un de vos homelabs lorsqu’un nom d’entrée appartient aussi à un homelab supprimé. Un nom ambigu sans ce sélecteur renvoie 409 `ambiguous_binding`. Les noms gérés doivent rester uniques dans le tenant même avec ce sélecteur, car les enregistrements antérieurs utilisaient le nom seul. Un sélecteur vide ou répété renvoie 400. |
+| `--approve-by` | string | **Obligatoire.** Valeur approve_by de l’approbation proposée. |
+| `--digest` | string | **Obligatoire.** Condensé de l’approbation proposée. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services confirm-expected-effect
+
+Confirme l’effet qui prouve qu’un Home Assistant adopté fonctionne.
+
+Facultatif, et exige la propre connexion navigateur du propriétaire du foyer. Remplace une cible antérieure et n’accorde aucun droit. À compter de la confirmation, seule une nouvelle exécution compte : un dossier de problème se clôt lorsque exactement cette automatisation, déclenchée par exactement ce déclencheur, a amené exactement cet appareil à ces valeurs après le dernier incident.
+
+```bash
+homelab api services confirm-expected-effect [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/expected-effect` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+| `--automation-entity-id` | string | **Obligatoire.** |
+| `--device-entity-id` | string | **Obligatoire.** |
+| `--state` | string | **Obligatoire.** |
+| `--trigger-entity-id` | string | **Obligatoire.** |
+| `--value` | object | L’unique nombre qu’une cible peut porter. `brightness` correspond à la plage 1 à 255 de Home Assistant. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services connect-local-read
+
+Connecte le Home Assistant qui a répondu au code.
+
+Prend le code affiché par Home Assistant et son adresse au foyer. Seul le Home Assistant mesuré par le serveur dans cette application est accepté, avec `home_assistant_instance_changed` pour un autre et `home_assistant_identity_unproven` tant que le serveur ne l’a pas nommé. La cible confirmée ne devient l’effet attendu qu’après une réponse signée. Une vérification demande si cet effet s’est reproduit et apprend oui ou non. Le même code peut être fourni de nouveau si Home Assistant n’a pas répondu. Après `local_read_offer_expired`, recommencez avec une nouvelle offre.
+
+```bash
+homelab api services connect-local-read [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/services/{serviceId}/local-read` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+| `--code` | string | **Obligatoire.** |
+| `--url` | string | **Obligatoire.** HTTP à l’intérieur du foyer, ou HTTPS avec un certificat valide. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services download-home-assistant-backup
+
+Obtient un lien de courte durée vers votre copie chiffrée Home Assistant.
+
+Pointe vers l’unique copie terminée de `backup_operation_id` dans le stockage conservé par kombify pour la pile. Les octets vont directement de ce stockage à la personne ; la copie reste chiffrée avec sa clé d’urgence, qui n’est pas demandée. Nécessite la propre connexion du propriétaire (403 `household_decision_required` sinon). Lecture seule ; fonctionne sans la source, après un retrait et pendant que l’entrée est déconnectée. Comparez le SHA-256 du fichier téléchargé avec `sha256` : le lien a été généré sans lire la copie. Quiconque détient le lien peut récupérer la copie chiffrée jusqu’à `expires_at`. Envoyez `etag` dans `If-Match` pour que le stockage refuse un fichier remplacé. Le lien sert à démarrer le téléchargement dans un délai maximal de quatre minutes et jamais après l’échéance de la copie. Seule la personne pour laquelle une copie a été créée la trouve : pour toute autre personne, y compris un propriétaire ultérieur du homelab, la réponse est `backup_not_complete`. Après suppression du homelab, son dernier propriétaire peut encore obtenir le lien tant que le stockage est conservé, grâce à un accès en lecture seule créé pour ce lien ; la réponse peut alors prendre jusqu’à une minute. Les refus répondent 409 avec `backup_not_complete`, `backup_access_open` (un autre accès aux copies conservées est ouvert ou vient d’être créé), `backup_store_assigned` (la copie se trouve dans le stockage attribué par la personne), `backup_store_changed`, `backup_store_missing` ou `backup_copy_missing`.
+
+```bash
+homelab api services download-home-assistant-backup [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/instances/{binding}/backup/download` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--binding-ref` | string | **Obligatoire.** Référence de liaison d’instance. |
+| `--stack-id` | string | Sélectionne l’un de vos homelabs lorsqu’un nom d’entrée appartient aussi à un homelab supprimé. Un nom ambigu sans ce sélecteur renvoie 409 `ambiguous_binding`. Les noms gérés doivent rester uniques dans le tenant même avec ce sélecteur, car les enregistrements antérieurs utilisaient le nom seul. Un sélecteur vide ou répété renvoie 400. |
+| `--backup-operation-id` | string | **Obligatoire.** ID d’opération de la sauvegarde terminée. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services draft-own-application-recipe
+
+Ébauche la recette de configuration d’une application.
+
+Ébauche une recette à partir de la clé ou du nom d’une application connue ou d’un texte Docker Compose, avec les réponses à ses questions. Ne fait que calculer : ne stocke rien, ne contacte rien de ce que nomme le texte, ne modifie aucun serveur et n’exige aucune clé d’idempotence. Le texte est une donnée non fiable d’au plus 64 Kio sans include, extends ni build. Un fichier de configuration monté par l’application y figure sous configs.&lt;name&gt;.content ; un fichier manquant est nommé et refusé. Laissez les vrais mots de passe à l’écart ; un mot de passe présent devient un secret nommé que le serveur crée lui-même et qui n’est jamais renvoyé. fit indique à quoi aboutit l’ébauche, findings nomme chaque partie que le document ne reprend pas et pourquoi. Une application inconnue renvoie 404 (app_recipe_unknown), un texte ou une réponse refusée renvoie 400 (app_recipe_source_refused).
+
+```bash
+homelab api services draft-own-application-recipe [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/own-applications/recipe-drafts` |
+| Modifie l’état | Oui |
+| Outil MCP | `draft_own_application_recipe` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--app` | string | Clé ou nom d’une application connue. |
+| `--compose` | string | Un texte Docker Compose. |
+| `--ignore-proven` | boolean | Ébauche depuis le catalogue bien que ce homelab ait prouvé une recette. Valeur par défaut : `false`. |
+| `--name` | string | Nom que l’application obtient sur le serveur. |
+| `--outbound-internet` | boolean | Indique si l’application peut joindre Internet. Omis, l’ébauche décide selon l’usage de l’application et explique pourquoi dans la question outbound_internet. |
+| `--secrets` | string\[\] | Identifiants des questions de secrets optionnelles pour lesquelles la personne veut saisir une valeur. |
+| `--variables` | object | Réponses aux questions de type setting par leur identifiant. Tout identifiant d’accès est refusé. |
+| `--web-port` | integer | — |
+| `--web-service` | string | Le conteneur dont la page web reçoit l’adresse principale lorsque la source est ambiguë. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
 ## homelab api services enrich-catalog-entry
 
@@ -33,7 +184,7 @@ homelab api services enrich-catalog-entry [flags]
 
 Exécute le plan source exact examiné avec l’approbation explicite du propriétaire.
 
-Revalide le condensé retenu, l’identité de source, la révision et la version. Seul un reçu de garde de CLI épinglée authentifié établit l’appartenance. Les comptes, la configuration et les données persistantes sont préservés ; aucune nouvelle exécution n’est créée pour adopt_in_place. Le mode stack_it exécute le condensé du plan d’application propre examiné. Le déplacement vers un autre nœud n’est pas pris en charge.
+Revalide le condensé retenu, l’identité de source, la révision et la version. Seul un reçu de garde de CLI épinglée authentifié établit l’appartenance. Les comptes, la configuration et les données persistantes sont préservés ; aucune nouvelle exécution n’est créée pour adopt_in_place. Le mode stack_it exécute le condensé du plan d’application propre examiné. Le déplacement vers un autre nœud n’est pas pris en charge. Le mode adopt_in_place exige le consent_digest proposé par le plan et la propre connexion navigateur du propriétaire du foyer ; un agent ou une clé d’outil est refusé avec household_decision_required. Un même plan est adopté au plus une fois.
 
 ```bash
 homelab api services execute-application-adoption [flags]
@@ -47,10 +198,14 @@ homelab api services execute-application-adoption [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
 | `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
 | `--plan-id` | string | **Obligatoire.** |
 | `--adopt-compose-project` | boolean | Plan Stack it uniquement : adopter tout le projet Compose auquel appartient le conteneur plutôt que le seul conteneur. Valeur par défaut : `false`. |
+| `--consent-digest` | string | Exécution sur place uniquement : condensé du consentement proposé par le plan. Un autre est refusé avec adoption_consent_changed, un tardif avec adoption_consent_expired. |
 | `--cpus` | number | Plan Stack it uniquement : limite CPU de l’application reconstruite en cœurs. Omise, conserve la limite proposée. |
+| `--decisions` | object | Exécution sur place uniquement : l’un des choix proposés pour chaque ID de décision de cette ébauche. Un point ouvert est refusé avec adoption_decision_required, leave_unmanaged avec adoption_declined. |
+| `--draft-digest` | string | Obligatoire sur place. La préparation utilise le condensé de l’ébauche d’inventaire. L’exécution utilise le condensé de l’ébauche évaluée. Une ébauche modifiée est refusée avec adoption_draft_changed. |
 | `--expected-inventory-revision` | integer | **Obligatoire.** |
 | `--http-port` | integer | Plan Stack it uniquement : port du conteneur sur lequel l’interface web écoute. Omis, conserve le port détecté. |
 | `--http-service` | string | Plan Stack it uniquement, avec adopt_compose_project à true : le service Compose qui sert l’interface web. |
@@ -68,7 +223,7 @@ homelab api services execute-application-adoption [flags]
 
 Approuve un changement d’application propre examiné.
 
-Exécute exactement l’étape qu’un dry run terminé a examinée, dans les 15 minutes au plus après sa fin et une seule fois par examen (start, stop, restart, rollback, tag update, checkpoint rollback ou checkpoint discard) avec son condensé d’examen. Homelab émet la capacité own-application.lifecycle pour cette application, cette action, cette opération et ce condensé d’examen (15 minutes au plus) ; le nœud refuse tout autre. Une mise à jour de tag résout de nouveau le tag, enregistre un point de contrôle des données, vérifie et rétablit l’image et les données en cas d’échec. Nécessite l’approbation du propriétaire.
+Exécute exactement l’étape qu’un dry run terminé a examinée, dans les 15 minutes au plus après sa fin et une seule fois par examen (start, stop, restart, rollback, tag update, checkpoint rollback ou checkpoint discard) avec son condensé d’examen. Homelab émet la capacité own-application.lifecycle pour cette application, cette action, cette opération et ce condensé d’examen (15 minutes au plus) ; le nœud refuse tout autre. Une mise à jour de tag résout de nouveau le tag, enregistre un point de contrôle des données, vérifie et rétablit l’image et les données en cas d’échec. Nécessite l’approbation du propriétaire et l’action examinée par son nom ; toute autre est refusée avec own_application_review_mismatch. Pour un agent, remove, checkpoint_rollback et checkpoint_discard demandent confirmation à la personne à chaque appel, car ils entraînent une perte définitive.
 
 ```bash
 homelab api services execute-own-application-operation [flags]
@@ -84,6 +239,7 @@ homelab api services execute-own-application-operation [flags]
 | --- | --- | --- |
 | `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
 | `--job-id` | string | **Obligatoire.** |
+| `--action` | string | **Obligatoire.** Le changement décrit par l’examen. L’un de `start`, `stop`, `restart`, `rollback`, `remove`, `update`, `checkpoint_rollback`, `checkpoint_discard`. |
 | `--expected-inventory-revision` | integer | **Obligatoire.** |
 | `--owner-approved` | boolean | **Obligatoire.** |
 | `--review-digest` | string | **Obligatoire.** |
@@ -92,6 +248,8 @@ homelab api services execute-own-application-operation [flags]
 ## homelab api services get
 
 Récupère les capacités souhaitées, observées, de santé, d’accès et d’action pour un service.
+
+Pour le propriétaire connecté d’un Home Assistant adopté présentant un dossier ouvert de nouveau mesuré sain, cette lecture exécute également la vérification fonctionnelle en lecture seule sur la connexion existante. Seule une vérification réussie clôt le dossier. Rien n’est redémarré ni modifié dans Home Assistant.
 
 ```bash
 homelab api services get <service-id> [flags]
@@ -106,6 +264,49 @@ homelab api services get <service-id> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<service-id>` | string | **Obligatoire.** ID d’exécution canonique du service. |
+
+## homelab api services get-application-setup
+
+Lit un aperçu ou une configuration d’application et ses réglages.
+
+Renvoie l’état de la tâche et, dès que le serveur a répondu, chaque réglage avec son état. Nomme les réglages, jamais leurs valeurs.
+
+```bash
+homelab api services get-application-setup [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/setup/{jobId}` |
+| Modifie l’état | Non |
+| Outil MCP | `get_application_setup` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+| `--job-id` | string | **Obligatoire.** |
+
+## homelab api services get-home-assistant-backup-approval
+
+Lit l’approbation de sauvegarde d’un Home Assistant Container existant.
+
+Affiche l’approbation en vigueur pour l’habilitation de sauvegarde distincte d’un Container existant, ou propose celle qui est nécessaire. `file_grant` signifie que kombify observe seulement l’installation et que l’habilitation du fichier opérateur s’applique. Une fois que kombify l’exploite, ou ne peut la distinguer d’une qu’elle exploite, la sauvegarde et la restauration isolée exigent l’approbation du propriétaire pour cette portée exacte. Home Assistant n’est pas contacté.
+
+```bash
+homelab api services get-home-assistant-backup-approval [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/home-assistant/instances/{binding}/backup-approval` |
+| Modifie l’état | Non |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--binding-ref` | string | **Obligatoire.** Référence de liaison d’instance. |
+| `--stack-id` | string | Sélectionne l’un de vos homelabs lorsqu’un nom d’entrée appartient aussi à un homelab supprimé. Un nom ambigu sans ce sélecteur renvoie 409 `ambiguous_binding`. Les noms gérés doivent rester uniques dans le tenant même avec ce sélecteur, car les enregistrements antérieurs utilisaient le nom seul. Un sélecteur vide ou répété renvoie 400. |
 
 ## homelab api services get-own-application-operation
 
@@ -127,6 +328,26 @@ homelab api services get-own-application-operation [flags]
 | --- | --- | --- |
 | `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
 | `--job-id` | string | **Obligatoire.** |
+
+## homelab api services get-own-application-recipe
+
+Lit la recette de configuration d’une application.
+
+Renvoie la recette prouvée par ce homelab, ou sinon l’ébauche produite depuis le modèle du catalogue : le document pour reviewOwnApplicationCreation, les secrets dont l’application a besoin par nom et type, les questions ouvertes et chaque partie de la source que le document ne reprend pas ou reprend autrement. Un document n’est présent que lorsque fit vaut fits ou fits_with_changes.
+
+```bash
+homelab api services get-own-application-recipe [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/own-applications/recipes/{recipeKey}` |
+| Modifie l’état | Non |
+| Outil MCP | `get_own_application_recipe` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--recipe-key` | string | **Obligatoire.** |
 
 ## homelab api services get-service-enrichment
 
@@ -164,8 +385,110 @@ homelab api services list [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
 | `--stack-id` | string | — |
 | `--server-id` | string | — |
+
+## homelab api services list-app-wishes
+
+Liste les applications que vous avez souhaitées.
+
+Renvoie les propres souhaits de l’appelant pour des applications que kombify ne propose pas encore et ce qu’il est advenu de chacun : open, planned, available ou declined avec un motif. Personne d’autre ne voit qui a souhaité quoi ; kombify compte le nombre de personnes par application. Refusé tant que l’indicateur de fonctionnalité own_application_creation est désactivé (own_application_creation_disabled, par défaut) et indisponible sans compte kombify (app_wishes_unavailable).
+
+```bash
+homelab api services list-app-wishes [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/app-wishes` |
+| Modifie l’état | Non |
+| Outil MCP | `list_app_wishes` |
+
+## homelab api services list-existing-home-assistant
+
+Liste les installations Home Assistant sur les propres serveurs de la personne.
+
+Lu à partir de l’inventaire Guard enregistré de chaque serveur propre, y compris un serveur qui n’appartient encore à aucun homelab. N’interroge aucun serveur sur ses installations, ne sélectionne rien et ne dit rien quant à la possibilité d’adopter une installation. `moves` correspond aux déplacements propres de la personne vers une cible distincte. Les deux systèmes d’un déplacement sont observés pour cette réponse pendant 8 secondes au plus. La lecture ne modifie rien.
+
+```bash
+homelab api services list-existing-home-assistant [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/existing-home-assistant` |
+| Modifie l’état | Non |
+| Outil MCP | `list_existing_home_assistant` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+
+## homelab api services list-home-assistant-backup-copies
+
+Liste vos copies Home Assistant terminées.
+
+Liste les copies terminées disponibles de cette entrée pour la personne qui interroge, les plus récentes en premier, jusqu’à 50 par page. Nécessite la propre connexion (403 `household_decision_required` sinon) du propriétaire actuel ou, après suppression du homelab, de son dernier propriétaire. Ne contacte ni le stockage ni la source, et n’indique donc pas si le stockage détient encore une copie ; le téléchargement le fait. Une copie gérée n’est listée que tant que l’accès est disponible. Si le forfait ou le stockage prend fin, `copies_until` donne l’échéance la plus proche et le lien de téléchargement expire alors. Avec `store` `assigned`, les copies se trouvent dans le stockage attribué par la personne et y sont récupérées avec son propre accès.
+
+```bash
+homelab api services list-home-assistant-backup-copies [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/home-assistant/instances/{binding}/backup/copies` |
+| Modifie l’état | Non |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--binding-ref` | string | **Obligatoire.** Référence de liaison d’instance. |
+| `--stack-id` | string | Sélectionne l’un de vos homelabs lorsqu’un nom d’entrée appartient aussi à un homelab supprimé. Un nom ambigu sans ce sélecteur renvoie 409 `ambiguous_binding`. Les noms gérés doivent rester uniques dans le tenant même avec ce sélecteur, car les enregistrements antérieurs utilisaient le nom seul. Un sélecteur vide ou répété renvoie 400. |
+| `--cursor` | string | Le next_cursor de la page précédente. L’accès est vérifié de nouveau à chaque page. |
+
+## homelab api services list-home-assistant-connections
+
+Liste les connexions en lecture seule de la personne vers Home Assistant.
+
+Liste les entrées de fichier opérateur et les liens des propres homelabs de la personne à partir de ce qui est enregistré ici. Home Assistant n’est pas contacté et aucun jeton n’est renvoyé. Les instances gérées ne sont pas listées. Une source illisible répond 503 au lieu d’une liste plus courte. `retained_copies` nomme les entrées de homelabs supprimés dont le dernier propriétaire peut encore extraire ses copies ; rien d’autre ne fonctionne pour elles. Il reste vide sauf si cette personne interroge avec sa propre connexion.
+
+```bash
+homelab api services list-home-assistant-connections [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/home-assistant/connections` |
+| Modifie l’état | Non |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+
+## homelab api services list-own-application-recipes
+
+Liste les applications pour lesquelles une recette de configuration est connue.
+
+Renvoie les recettes d’applications que ce homelab a prouvées sur ses propres serveurs, les plus récentes en premier, puis les applications du catalogue pour lesquelles une recette peut être ébauchée. evidence.state vaut proven ou draft. Derrière l’indicateur de fonctionnalité own_application_creation (own_application_creation_disabled).
+
+```bash
+homelab api services list-own-application-recipes [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/own-applications/recipes` |
+| Modifie l’état | Non |
+| Outil MCP | `list_own_application_recipes` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--q` | string | Partie de la clé, du nom ou de la catégorie. |
+| `--limit` | integer | Valeur par défaut : `50`. |
+| `--offset` | integer | Valeur par défaut : `0`. |
 
 ## homelab api services list-service-automatic-update-holds
 
@@ -192,7 +515,7 @@ homelab api services list-service-automatic-update-holds [flags]
 
 Lit la dernière page bornée et caviardée des journaux de service StackKits.
 
-Renvoie la page la plus récente que `request_service_logs` a collectée pour ce service et ce curseur : `queued` ou `running` tant que le nœud la collecte encore, `completed` avec des entrées caviardées et `next_cursor`, ou `empty` lorsqu’aucune page n’a encore été demandée. La lecture ne contacte jamais le nœud.
+Renvoie la page la plus récente que `request_service_logs` a collectée pour ce service et ce curseur : `queued` ou `running` tant que le nœud la collecte encore, `completed` avec des entrées caviardées et `next_cursor`, `failed` lorsque cette collecte s’est terminée sans page (`get_job` avec son `job_id` indique pourquoi), ou `empty` lorsqu’aucune page n’a encore été demandée. La lecture ne contacte jamais le nœud.
 
 ```bash
 homelab api services logs <service-id> [flags]
@@ -230,11 +553,54 @@ homelab api services metrics [flags]
 | --- | --- | --- |
 | `--service-id` | string | **Obligatoire.** |
 
+## homelab api services narrow-application-adoption-consent
+
+Retire immédiatement des droits sur une application adoptée.
+
+Ne fait que retirer des droits, n’exige aucun forfait et ne demande rien au serveur, de sorte que cela s’applique aussi lorsque le serveur est injoignable. Les actions préparées auparavant sont refusées avec adoption_consent_missing ou adoption_consent_superseded. Une commande déjà envoyée au serveur n’est pas rappelée. Les droits ne reviennent que via approveApplicationAdoptionConsent.
+
+```bash
+homelab api services narrow-application-adoption-consent [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/adoption-consent/narrow` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+| `--rights` | string\[\] | **Obligatoire.** Ce que kombify peut encore faire. Une liste vide retire tous les droits ; un droit qui n’est pas en vigueur n’est pas ajouté. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services offer-local-read
+
+Démarre une lecture locale et obtient le code pour Home Assistant.
+
+Nécessite la propre connexion navigateur du propriétaire du foyer. Le code ne contient qu’une clé publique et reste valable une heure. Le propriétaire le colle dans l’intégration kombify de Home Assistant, y choisit une automatisation avec son déclencheur, son appareil et sa valeur, puis confirme. Aucun jeton d’accès Home Assistant n’est créé ni stocké. `local_read_connected` lorsqu’une lecture locale est déjà en cours d’utilisation.
+
+```bash
+homelab api services offer-local-read [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/local-read` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+
 ## homelab api services prepare-application-adoption
 
 Planifie Stack it pour un conteneur non géré exact, ou évalue Home Assistant sur place.
 
-Le mode stack_it planifie la reconstruction de tout conteneur unique non géré en application propre (recréée comme nouveau conteneur ; l’original est arrêté et conservé). Le mode adopt_in_place évalue Home Assistant Container sur place. Conserve l’évaluation liée à la source dans le magasin de tâches durable existant. Nécessite un Guard connecté et la version exacte de CLI publiée disposant de la capacité. Cette opération en lecture seule n’établit pas l’appartenance Stacked.
+Le mode stack_it planifie la reconstruction d’un conteneur unique non géré en application propre (recréée comme nouveau conteneur ; l’original est arrêté et conservé). kombify n’offre aucun support ni aucune garantie pour une telle application ; un agent en informe la personne avant d’en prendre la charge. Elle est refusée avec le motif de adoption.route lorsque kombify connaît l’application ou un autre membre de son projet Compose. Le mode adopt_in_place lit Home Assistant Container, OS ou Supervised sur place ; seul un Container peut ensuite être pris en charge. Incluez draft_digest issu du dernier adoption-draft. Réessayez la même lecture avec le même Idempotency-Key même après une actualisation d’inventaire sans rapport. Conserve l’évaluation liée à la source dans le magasin de tâches durable existant. Nécessite un Guard connecté et la version exacte de CLI publiée disposant de la capacité. Cette opération en lecture seule n’établit pas l’appartenance Stacked.
 
 ```bash
 homelab api services prepare-application-adoption [flags]
@@ -248,9 +614,13 @@ homelab api services prepare-application-adoption [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
 | `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
 | `--adopt-compose-project` | boolean | Plan Stack it uniquement : adopter tout le projet Compose auquel appartient le conteneur plutôt que le seul conteneur. Valeur par défaut : `false`. |
+| `--consent-digest` | string | Exécution sur place uniquement : condensé du consentement proposé par le plan. Un autre est refusé avec adoption_consent_changed, un tardif avec adoption_consent_expired. |
 | `--cpus` | number | Plan Stack it uniquement : limite CPU de l’application reconstruite en cœurs. Omise, conserve la limite proposée. |
+| `--decisions` | object | Exécution sur place uniquement : l’un des choix proposés pour chaque ID de décision de cette ébauche. Un point ouvert est refusé avec adoption_decision_required, leave_unmanaged avec adoption_declined. |
+| `--draft-digest` | string | Obligatoire sur place. La préparation utilise le condensé de l’ébauche d’inventaire. L’exécution utilise le condensé de l’ébauche évaluée. Une ébauche modifiée est refusée avec adoption_draft_changed. |
 | `--expected-inventory-revision` | integer | **Obligatoire.** |
 | `--http-port` | integer | Plan Stack it uniquement : port du conteneur sur lequel l’interface web écoute. Omis, conserve le port détecté. |
 | `--http-service` | string | Plan Stack it uniquement, avec adopt_compose_project à true : le service Compose qui sert l’interface web. |
@@ -264,9 +634,53 @@ homelab api services prepare-application-adoption [flags]
 | `--security-observability` | boolean | Plan Stack it uniquement : activer l’observabilité Guard des mises à jour &amp; et des CVE ainsi que les notifications de vulnérabilité pour cette application empilée. Valeur par défaut : `false`. |
 | `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
+## homelab api services read-adoption-draft
+
+Affiche ce que l’inventaire prouve déjà au sujet d’un Home Assistant existant.
+
+Lu uniquement à partir de l’inventaire Guard, pour Home Assistant Container, OS et Supervised. Ne demande rien au serveur et n’accorde aucune permission de lire la configuration ni d’exploiter l’installation.
+
+```bash
+homelab api services read-adoption-draft [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/adoption-draft` |
+| Modifie l’état | Non |
+| Outil MCP | `read_adoption_draft` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+
+## homelab api services read-application-adoption-consent
+
+Affiche ce que le propriétaire du foyer a approuvé pour une application adoptée.
+
+Renvoie le consentement conservé, ou propose le document lorsque personne n’a encore approuvé les droits. Ne demande rien au serveur.
+
+```bash
+homelab api services read-application-adoption-consent [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/adoption-consent` |
+| Modifie l’état | Non |
+| Outil MCP | `read_application_adoption_consent` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+
 ## homelab api services read-application-adoption-plan
 
 Lit l’évaluation d’application retenue et sa progression durable.
+
+Renvoie le statut et, une fois que le serveur a lu le conteneur, le plan : ce qui est conservé, modifié ou refusé et pourquoi, la durée d’interruption, la taille des données par rapport à l’espace disque libre et le condensé du plan que nomme l’exécution.
 
 ```bash
 homelab api services read-application-adoption-plan [flags]
@@ -280,6 +694,7 @@ homelab api services read-application-adoption-plan [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
 | `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
 | `--plan-id` | string | **Obligatoire.** |
 
@@ -303,6 +718,69 @@ homelab api services read-application-connector [flags]
 | --- | --- | --- |
 | `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
 
+## homelab api services read-expected-effect
+
+Affiche ce qui prouve qu’un Home Assistant adopté fonctionne, et ce qui pourrait le prouver.
+
+Réservé à la propre connexion navigateur du propriétaire du foyer. `offers` correspond aux exécutions d’automatisation que Home Assistant affiche en ce moment, reliées par Home Assistant lui-même. Rien n’est déclenché : une exécution qui n’est pas affichée doit d’abord se produire comme d’habitude.
+
+```bash
+homelab api services read-expected-effect [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/expected-effect` |
+| Modifie l’état | Non |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+
+## homelab api services read-local-read
+
+Affiche la lecture locale d’un Home Assistant adopté.
+
+Réservé à la propre connexion navigateur du propriétaire du foyer. N’affiche aucune clé et ne contacte personne.
+
+```bash
+homelab api services read-local-read [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/services/{serviceId}/local-read` |
+| Modifie l’état | Non |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+
+## homelab api services reattach-home-assistant-owner
+
+Réutilise un Home Assistant déconnecté du fichier opérateur.
+
+Met fin à la déconnexion d’exactement une entrée du fichier opérateur. Nécessite la propre connexion du propriétaire (403 `owner_confirmation_required` sinon). L’appel est idempotent et ne contacte pas Home Assistant. Une lecture locale exige une confirmation distincte du propriétaire. Installations auto-hébergées uniquement (503 sinon).
+
+```bash
+homelab api services reattach-home-assistant-owner [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/owners/reattach` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--binding-ref` | string | **Obligatoire.** |
+| `--stack-id` | string | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
 ## homelab api services release-application-lifecycle
 
 Libère une liaison de cycle de vie adoptée sans supprimer ni arrêter son exécution.
@@ -319,20 +797,11 @@ homelab api services release-application-lifecycle [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
 | `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
-| `--adopt-compose-project` | boolean | Plan Stack it uniquement : adopter tout le projet Compose auquel appartient le conteneur plutôt que le seul conteneur. Valeur par défaut : `false`. |
-| `--cpus` | number | Plan Stack it uniquement : limite CPU de l’application reconstruite en cœurs. Omise, conserve la limite proposée. |
+| `--expected-adoption-id` | string | **Obligatoire.** Identité opaque exacte de l’habilitation d’adoption issue de la projection de service du propriétaire authentifié (adoption.adoption_id). Les valeurs manquantes ou invalides sont refusées avec 400 expected_adoption_id_required ; une incohérence avec la liaison d’adoption actuelle est refusée avec 409 application_adoption_changed avant la restriction du consentement lors du premier appel et lors d’un rejeu. |
 | `--expected-inventory-revision` | integer | **Obligatoire.** |
-| `--http-port` | integer | Plan Stack it uniquement : port du conteneur sur lequel l’interface web écoute. Omis, conserve le port détecté. |
-| `--http-service` | string | Plan Stack it uniquement, avec adopt_compose_project à true : le service Compose qui sert l’interface web. |
-| `--memory-mib` | integer | Plan Stack it uniquement : limite mémoire de l’application reconstruite en Mio. Omise, conserve la limite proposée. |
-| `--mode` | string | L’un de `adopt_in_place`, `stack_it`, `restore_original`, `release_original`. |
-| `--monitoring-integration` | boolean | Plan Stack it uniquement : activer l’intégration native avec la pile de supervision active de l’utilisateur. Valeur par défaut : `false`. |
-| `--no-outbound` | boolean | Plan Stack it uniquement : bloquer l’accès réseau sortant de l’application reconstruite. Valeur par défaut : `false`. |
-| `--own-application-name` | string | Plan Stack it uniquement (mode stack_it) : le nom d’application propre que le conteneur devient. Lettres minuscules, chiffres et traits d’union simples, commençant par une lettre, et ne commençant ni par kombify ni par stackkit. Omis, conserve le nom dérivé du conteneur. |
-| `--owner-approved` | boolean | Valeur par défaut : `false`. |
-| `--plan-digest` | string | — |
-| `--security-observability` | boolean | Plan Stack it uniquement : activer l’observabilité Guard des mises à jour &amp; et des CVE ainsi que les notifications de vulnérabilité pour cette application empilée. Valeur par défaut : `false`. |
+| `--owner-approved` | boolean | **Obligatoire.** |
 | `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
 ## homelab api services release-service-automatic-update-hold
@@ -359,6 +828,48 @@ homelab api services release-service-automatic-update-hold [flags]
 | `--digest` | string | **Obligatoire.** |
 | `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
+## homelab api services remove-expected-effect
+
+Supprime la cible ; les dossiers de problème restent alors ouverts.
+
+```bash
+homelab api services remove-expected-effect [flags]
+```
+
+<Warning>Confirmation requise : cette opération supprime ce qui prouve que ce Home Assistant fonctionne ; ses dossiers de problème restent alors ouverts. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/services/{serviceId}/expected-effect` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+
+## homelab api services remove-local-read
+
+Supprime la lecture locale de ce côté.
+
+Supprime la clé et l’adresse. Ne contacte personne ; l’entrée dans Home Assistant y est supprimée. Aucun jeton d’accès stocké ne prend le relais : ni la vérification ni `expected-effect` ne relisent cette application sans nouvelle lecture locale. Un jeton stocké conserve ses droits dans Home Assistant jusqu’à ce que son propriétaire y mette fin. La fin de l’approbation de l’application, par exemple via `release`, supprime la lecture locale de la même manière.
+
+```bash
+homelab api services remove-local-read [flags]
+```
+
+<Warning>Confirmation requise : cette opération met fin à la lecture locale ; vérifier ce Home Assistant exigera alors une nouvelle lecture locale. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/services/{serviceId}/local-read` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+
 ## homelab api services request-logs
 
 Demande une page récente bornée et caviardée des journaux du service StackKits.
@@ -379,7 +890,7 @@ homelab api services request-logs <service-id> [flags]
 | --- | --- | --- |
 | `<service-id>` | string | **Obligatoire.** ID d’exécution canonique du service. |
 | `--cursor` | string | Curseur StackKits opaque issu de la page précédente. |
-| `--expected-inventory-revision` | integer | **Obligatoire.** |
+| `--expected-inventory-revision` | integer | **Obligatoire.** Entier exact inventory_revision renvoyé par list_services pour ce service. |
 | `--limit` | integer | Par défaut 100. |
 | `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
@@ -387,7 +898,7 @@ homelab api services request-logs <service-id> [flags]
 
 Restaure ou supprime le conteneur d’origine conservé par Stack it.
 
-Le mode restore_original (dans la rétention de 7 jours) supprime l’application propre reconstruite en conservant son volume, et redémarre l’original. Le mode release_original supprime l’original arrêté ; ses données restent. Les deux nécessitent l’approbation du propriétaire.
+Le mode restore_original (dans la rétention de 7 jours) supprime l’application propre reconstruite en conservant son volume, et redémarre l’original. Le mode release_original supprime l’original arrêté ; ses données restent. Les deux nécessitent l’approbation du propriétaire. Pour un agent, release_original demande confirmation à la personne à chaque appel.
 
 ```bash
 homelab api services resolve-stacked-original [flags]
@@ -401,9 +912,13 @@ homelab api services resolve-stacked-original [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
 | `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
 | `--adopt-compose-project` | boolean | Plan Stack it uniquement : adopter tout le projet Compose auquel appartient le conteneur plutôt que le seul conteneur. Valeur par défaut : `false`. |
+| `--consent-digest` | string | Exécution sur place uniquement : condensé du consentement proposé par le plan. Un autre est refusé avec adoption_consent_changed, un tardif avec adoption_consent_expired. |
 | `--cpus` | number | Plan Stack it uniquement : limite CPU de l’application reconstruite en cœurs. Omise, conserve la limite proposée. |
+| `--decisions` | object | Exécution sur place uniquement : l’un des choix proposés pour chaque ID de décision de cette ébauche. Un point ouvert est refusé avec adoption_decision_required, leave_unmanaged avec adoption_declined. |
+| `--draft-digest` | string | Obligatoire sur place. La préparation utilise le condensé de l’ébauche d’inventaire. L’exécution utilise le condensé de l’ébauche évaluée. Une ébauche modifiée est refusée avec adoption_draft_changed. |
 | `--expected-inventory-revision` | integer | **Obligatoire.** |
 | `--http-port` | integer | Plan Stack it uniquement : port du conteneur sur lequel l’interface web écoute. Omis, conserve le port détecté. |
 | `--http-service` | string | Plan Stack it uniquement, avec adopt_compose_project à true : le service Compose qui sert l’interface web. |
@@ -421,7 +936,7 @@ homelab api services resolve-stacked-original [flags]
 
 Exécute une action de service StackKits gouvernée.
 
-Dérive l’autorité de pile, serveur, agent, kit et service depuis un inventaire canonique récent. Pour un bail lié à un serveur, Gateway vérifie aussi le placement du service et épingle la requête d’origine à ce serveur ; un placement modifié refuse l’action. Chaque mutation exécutée par un agent (`start`, `stop`, `restart`, `update`, `backup`, applications adoptées comprises) s’exécute comme une carte d’action RIL gouvernée, son unique chemin d’écriture : la carte est dérivée du service, de son serveur et de son worker (une application adoptée par son conteneur exact, `update` avec la version épinglée, `backup` avec le contrat de sauvegarde de la pile), son unique décision Gateway est tranchée par l’équipement de l’agent agissant (aucun indicateur d’approbation par appel), et la primitive liée à l’exécuteur (`start-service`, `stop-service`, `restart-service`, `update-service` ou `run-backup`) s’exécute avec le même bail, la même revendication à usage unique, la même preuve de nœud, le même répartiteur et les mêmes preuves que `/v1/ril/action-cards`. La réponse nomme la carte dans `action_card_id` et son exécution dans `job_id` ; relisez-la avec `get_action_card` pour son état et ses preuves. La seule exception est la mise à jour versionnée d’une application gérée ou de sa base de données (`update` avec `version` et `digest`), et sa clôture (`accept_update`, `rollback_update`) : chacune s’exécute comme une tâche de cycle de vie approuvée par le propriétaire ; la réponse porte `job_id` et aucun `action_card_id`, lue avec `get_job` ; une réponse perdue se retrouve avec `list_jobs` et `service_id`, dont le reçu nomme la version. `freeze` et `unfreeze` définissent le garde-fou du propriétaire dans le plan de contrôle sans atteindre le nœud. Cette opération ne modifie qu’un service : une page de journal se demande avec `POST /api/v1/registry/services/&#123;serviceId&#125;/logs` et se lit avec `GET` sur le même chemin. Les rejeux exacts sous le même Idempotency-Key convergent sur le même reçu et un corps différent sous la même clé donne 409 ; l’Idempotency-Key brut n’est jamais persisté. Un agent kombify ne choisit pas la clé : son hôte la dérive de l’exécution et de l’appel d’outil, de sorte qu’une nouvelle tentative de cet appel d’outil converge, et un nouvel appel est une nouvelle requête. Une nouvelle requête qui rencontre une action active du service est refusée avec 409 nommant ce `job_id` ou `action_card_id` ; une fois cette action terminée, il s’agit d’une nouvelle action, donc relisez l’issue au lieu de répéter un appel. Un start ou restart est suivi d’un verify StackKits avant tout changement de l’état mesuré. Les actions exécutées par un agent refusent avec 409 `maintenance_active` pendant le redémarrage ou la mise à jour du serveur, un kit dont les sauvegardes sont gérées refuse `backup` avec 403 `managed_backup_custody`, et un service verrouillé, un groupe d’applications ou (pour `update`) une pile refuse sur les deux entrées.
+Dérive l’autorité de pile, serveur, agent, kit et service depuis un inventaire canonique récent. Pour un bail lié à un serveur, Gateway vérifie aussi le placement du service et épingle la requête d’origine à ce serveur ; un placement modifié refuse l’action. Chaque mutation exécutée par un agent (`start`, `stop`, `restart`, `update`, `backup`, applications adoptées comprises) s’exécute comme une carte d’action RIL gouvernée, son unique chemin d’écriture : la carte est dérivée du service, de son serveur et de son worker (une application adoptée par son conteneur exact, `update` avec la version épinglée, `backup` avec le contrat de sauvegarde de la pile), son unique décision Gateway est tranchée par l’équipement de l’agent agissant (aucun indicateur d’approbation par appel), et la primitive liée à l’exécuteur (`start-service`, `stop-service`, `restart-service`, `update-service` ou `run-backup`) s’exécute avec le même bail, la même revendication à usage unique, la même preuve de nœud, le même répartiteur et les mêmes preuves que `/v1/ril/action-cards`. La réponse nomme la carte dans `action_card_id` et son exécution dans `job_id` ; relisez-la avec `get_action_card` pour son état et ses preuves. La seule exception est la mise à jour versionnée d’une application gérée ou de sa base de données (`update` avec `version` et `digest`), et sa clôture (`accept_update`, `rollback_update`) : chacune s’exécute comme une tâche de cycle de vie approuvée par le propriétaire ; la réponse porte `job_id` et aucun `action_card_id`, lue avec `get_job` ; une réponse perdue se retrouve avec `list_jobs` et `service_id`, dont le reçu nomme la version. `freeze` et `unfreeze` définissent le garde-fou du propriétaire dans le plan de contrôle sans atteindre le nœud. Cette opération ne modifie qu’un service : une page de journal se demande avec `POST /api/v1/registry/services/&#123;serviceId&#125;/logs` et se lit avec `GET` sur le même chemin. Les rejeux exacts sous le même Idempotency-Key convergent sur le même reçu et un corps différent sous la même clé donne 409 ; l’Idempotency-Key brut n’est jamais persisté. Un agent kombify ne choisit pas la clé : son hôte la dérive de l’exécution et de l’appel d’outil, de sorte qu’une nouvelle tentative de cet appel d’outil converge, et un nouvel appel est une nouvelle requête. Une nouvelle requête qui rencontre une action active du service est refusée avec 409 nommant ce `job_id` ou `action_card_id` ; une fois cette action terminée, il s’agit d’une nouvelle action, donc relisez l’issue au lieu de répéter un appel. 409 `service_action_unresolved` nomme une carte antérieure du même serveur dont l’issue n’est pas encore connue : lisez le `guard_outcome` de cette carte jusqu’à ce qu’elle soit tranchée, et n’essayez pas une autre manière de modifier le serveur. Un start ou restart est suivi d’un verify StackKits avant tout changement de l’état mesuré. Les actions exécutées par un agent refusent avec 409 `maintenance_active` pendant le redémarrage ou la mise à jour du serveur, un kit dont les sauvegardes sont gérées refuse `backup` avec 403 `managed_backup_custody`, et un service verrouillé, un groupe d’applications ou (pour `update`) une pile refuse sur les deux entrées. 409 `command_channel_unsupported` signifie que cette installation joint ses serveurs via gRPC, qui ne transporte ni start, ni stop, ni restart, ni backup, ni update du homelab ; aucune carte n’existe et répéter l’appel n’aide pas.
 
 ```bash
 homelab api services run-action <service-id> [flags]
@@ -437,6 +952,28 @@ homelab api services run-action <service-id> [flags]
 | --- | --- | --- |
 | `<service-id>` | string | **Obligatoire.** ID d’exécution canonique du service. |
 | `--body` | json | **Obligatoire.** Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services set-own-application-profile
+
+Définit comment une application propre est nommée, décrite et illustrée.
+
+Remplace le profil d’une application propre : son nom affiché, un résumé, une icône déjà présente dans kombify et jusqu’à douze liens vers son guide, ses applications clientes, ses sources et son support. Homelab l’affiche alors comme une application du catalogue. Ne modifie rien sur le serveur, et un profil vide supprime celui qui est stocké. Pour un champ laissé vide, Homelab conserve ce que le catalogue connaît d’une application reconnue (profile_defaults) ; un profil avec liens les nomme tous. Les liens sont des adresses https publiques sans identifiants. Un champ non admis est refusé avec own_application_profile_invalid et son nom. Refusé tant que l’indicateur de fonctionnalité own_application_creation est désactivé (own_application_creation_disabled, par défaut).
+
+```bash
+homelab api services set-own-application-profile [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `PUT /api/v1/services/{serviceId}/own-application/profile` |
+| Modifie l’état | Oui |
+| Outil MCP | `set_own_application_profile` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+| `--profile` | object | **Obligatoire.** Ce que le propriétaire indique au sujet d’une application propre. Ne modifie jamais ce que l’application peut faire ou joindre. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
 ## homelab api services setup-application-connector
 
@@ -466,11 +1003,59 @@ homelab api services setup-application-connector [flags]
 | `--review-digest` | string | **Obligatoire.** Condensé SHA en minuscules correspondant au changement exact examiné en cours de soumission. |
 | `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
+## homelab api services start-application-setup
+
+Prévisualise ou lance la configuration d’une application pour le foyer.
+
+Met en file la configuration StackKits d’une application pour ce foyer : son nom, sa langue, son fuseau horaire, ses bibliothèques et ses membres, d’après ce que StackKits et Homelab savent déjà. Sans owner_approved, c’est un aperçu : il indique uniquement quels réglages une exécution modifierait (état planned). Montrez cela au propriétaire d’abord ; avec owner_approved, il les applique. Un réglage modifié par quelqu’un dans l’application reste tel quel (kept), de sorte qu’une répétition est sûre. Lisez la réponse avec le job_id renvoyé. Refusé avec application_setup_unavailable lorsque StackKits n’a signalé aucune configuration pour cette application, avec application_setup_release_unavailable lorsque la version StackKits de ce Homelab ne l’exécute pas à la demande, lorsque le service est verrouillé (service_locked, owner_approved uniquement), ou lorsque son serveur est hors ligne ou en maintenance.
+
+```bash
+homelab api services start-application-setup [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/setup` |
+| Modifie l’état | Oui |
+| Outil MCP | `start_application_setup` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+| `--expected-inventory-revision` | integer | **Obligatoire.** |
+| `--owner-approved` | boolean | Le propriétaire a approuvé la configuration et elle modifie l’application. Sans cela, la requête est un aperçu. Valeur par défaut : `false`. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services start-mcp-bundle-teardown
+
+Examine ou fait avancer le démontage d’un bundle de conteneurs MCP.
+
+Valide les étapes terminées fournies et renvoie l’étape suivante sans l’exécuter. Nécessite owner_approved sauf si dry_run vaut true. Répéter la dernière étape terminée est sûr. Toute autre étape hors ordre renvoie 409 (mcp_bundle_teardown_out_of_order). Une approbation manquante ou un démontage invalide renvoie 400 (mcp_bundle_owner_approval_required ou mcp_bundle_teardown_refused). SaaS exige un contexte d’organisation. Si stack_id est fourni, seul le propriétaire de la pile ou de l’instance peut le cibler.
+
+```bash
+homelab api services start-mcp-bundle-teardown [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/own-applications/mcp-bundles/teardown` |
+| Modifie l’état | Oui |
+| Outil MCP | `start_mcp_bundle_teardown` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--completed-steps` | string\[\] | — |
+| `--operation-dry-run` | boolean | Valeur par défaut : `false`. |
+| `--owner-approved` | boolean | Doit valoir true sauf si dry_run vaut true. Valeur par défaut : `false`. |
+| `--stack-id` | string | — |
+| `--teardown` | object | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
 ## homelab api services start-own-application-operation
 
-Lit, examine ou sauvegarde une application propre adoptée avec Stack it.
+Lit, examine ou sauvegarde une application propre.
 
-Met en file une étape d’application propre StackKits pour une application que StackKits exécute comme application propre et que Stack it a adoptée : status ou logs (lectures), backup (approuvé par le propriétaire, un instantané de nœud contenant chaque volume d’application propre), ou le dry run d’une mutation : review (start, stop, restart, rollback ou remove), update_review (un tag de version plus récent de sa propre image, avec éventuellement allow_major), checkpoint_rollback_review ou checkpoint_discard_review (le point de contrôle de données d’une mise à jour de tag). Un dry run ne change rien et renvoie le condensé d’examen auquel l’exécution se lie.
+Met en file une étape d’application propre StackKits pour une application que StackKits exécute comme application propre, adoptée avec Stack it ou créée : status ou logs (lectures), backup (approuvé par le propriétaire, un instantané de nœud contenant chaque volume d’application propre), ou le dry run d’une mutation : review (start, stop, restart, rollback ou remove), update_review (un tag de version plus récent de sa propre image, avec éventuellement allow_major), checkpoint_rollback_review ou checkpoint_discard_review (le point de contrôle de données d’une mise à jour de tag). Un dry run ne change rien et renvoie le condensé d’examen auquel l’exécution se lie.
 
 ```bash
 homelab api services start-own-application-operation [flags]
@@ -489,7 +1074,7 @@ homelab api services start-own-application-operation [flags]
 | `--allow-major` | boolean | update_review uniquement ; admet une autre version majeure ou une image en cours d’exécution non versionnée. Valeur par défaut : `false`. |
 | `--checkpoint` | string | Examens de point de contrôle uniquement ; ID d’opération de la mise à jour de tag qui l’a créé. |
 | `--expected-inventory-revision` | integer | **Obligatoire.** |
-| `--image-tag` | string | update_review uniquement ; un tag de version plus récent de l’image propre de l’application. |
+| `--image-tag` | string | update_review uniquement ; un tag de version plus récent de l’image propre de l’application. Dans une application composée de plusieurs conteneurs, le service de ce chemin nomme le conteneur mis à jour ; les autres conservent leurs images. |
 | `--operation` | string | **Obligatoire.** L’un de `status`, `logs`, `backup`, `review`, `update_review`, `checkpoint_rollback_review`, `checkpoint_discard_review`. |
 | `--owner-approved` | boolean | backup uniquement. Valeur par défaut : `false`. |
 | `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
@@ -514,4 +1099,118 @@ homelab api services verify-application-connector [flags]
 | --- | --- | --- |
 | `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
 | `--body` | json | **Obligatoire.** Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services verify-mcp-bundle-activation
+
+Vérifie une activation examinée de bundle de conteneurs MCP.
+
+Vérifie le condensé de plan Gateway, l’image, l’application, le relais, l’équipement privé et le condensé d’aperçu sans déployer le bundle. Fournissez installation_domain pour recevoir également un document homelab.own-application/v2. SaaS exige un contexte d’organisation. Si stack_id est fourni, seul le propriétaire de la pile ou de l’instance peut le cibler. Une activation ou une conversion rejetée renvoie 400 avec reason_code mcp_bundle_activation_refused ou mcp_bundle_conversion_refused.
+
+```bash
+homelab api services verify-mcp-bundle-activation [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/own-applications/mcp-bundles/verify-activation` |
+| Modifie l’état | Oui |
+| Outil MCP | `verify_mcp_bundle_activation` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--operation-dry-run` | boolean | Valeur par défaut : `false`. |
+| `--installation-domain` | string | — |
+| `--plan` | object | **Obligatoire.** Fournissez le plan examiné inchangé. Une construction locale exige son condensé source et une liste blanche IPv4 RFC1918 non vide. Elle exige également une référence d’approbation sortante si l’accès Internet sortant est activé. |
+| `--preview-digest` | string | **Obligatoire.** |
+| `--private-equipment-id` | string | **Obligatoire.** |
+| `--request` | object | **Obligatoire.** |
+| `--stack-id` | string | — |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services wish-for-app
+
+Souhaite une application que kombify ne propose pas encore.
+
+Enregistre que l’appelant aimerait que kombify propose une application. Envoyez uniquement son nom, par exemple Mealie ; Homelab l’associe à l’application qu’il connaît, de sorte que différentes orthographes comptent comme un seul souhait. Souhaiter deux fois ne change rien. Ne l’appelez que lorsque la personne a formulé le souhait : cela n’installe et ne promet rien.
+
+```bash
+homelab api services wish-for-app [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/app-wishes` |
+| Modifie l’état | Oui |
+| Outil MCP | `wish_for_app` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--name` | string | **Obligatoire.** Le nom de l’application, sans adresse ni description. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api services withdraw-app-wish
+
+Retire votre souhait pour une application.
+
+Supprime le souhait de l’appelant. L’application ne le compte plus. Un souhait qui n’existe pas est déjà retiré.
+
+```bash
+homelab api services withdraw-app-wish [flags]
+```
+
+<Warning>Confirmation requise : cette opération retire le souhait de l’appelant pour l’application nommée ; il peut la souhaiter de nouveau. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/app-wishes/{appKey}` |
+| Modifie l’état | Oui |
+| Outil MCP | `withdraw_app_wish` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--app-key` | string | **Obligatoire.** L’app_key d’un des souhaits de l’appelant. |
+
+## homelab api services withdraw-application-adoption
+
+Retire l’approbation d’une adoption qui n’a pas encore commencé sur le serveur.
+
+Confirmé uniquement tant que le serveur n’a rien reçu de cette adoption ; le retrait est durable et peut être répété. Une fois la première commande partie, il est refusé avec adoption_consent_used et la libération (release) est le chemin de retour. 503 adoption_withdrawal_unconfirmed signifie qu’il faut répéter l’appel.
+
+```bash
+homelab api services withdraw-application-adoption [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/services/{serviceId}/adoption-plans/{planId}/withdraw` |
+| Modifie l’état | Oui |
+| Outil MCP | `withdraw_application_adoption` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--service-id` | string | **Obligatoire.** ID d’exécution canonique du service. |
+| `--plan-id` | string | **Obligatoire.** |
+
+## homelab api services withdraw-home-assistant-backup-approval
+
+Retire l’approbation de sauvegarde d’un Home Assistant Container existant.
+
+Met fin à l’approbation, ou à l’habilitation du fichier opérateur, jusqu’à ce que le propriétaire approuve de nouveau. Nécessite la propre connexion du propriétaire (403 `household_decision_required` sinon). Toute sauvegarde, tout téléversement vers le stockage et toute restauration ultérieurs sont refusés ; une étape déjà envoyée à Home Assistant n’est pas arrêtée. Les copies existantes et la connexion restent. Répéter l’appel est sûr et chaque appel invalide aussi toute offre lue auparavant, afin qu’une approbation différée ne puisse pas prendre effet. Ne contacte rien et fonctionne sans le stockage ni l’installation.
+
+```bash
+homelab api services withdraw-home-assistant-backup-approval [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/home-assistant/instances/{binding}/backup-approval/withdraw` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--binding-ref` | string | **Obligatoire.** Référence de liaison d’instance. |
+| `--stack-id` | string | Sélectionne l’un de vos homelabs lorsqu’un nom d’entrée appartient aussi à un homelab supprimé. Un nom ambigu sans ce sélecteur renvoie 409 `ambiguous_binding`. Les noms gérés doivent rester uniques dans le tenant même avec ce sélecteur, car les enregistrements antérieurs utilisaient le nom seul. Un sélecteur vide ou répété renvoie 400. |
 

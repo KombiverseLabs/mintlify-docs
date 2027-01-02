@@ -2,9 +2,9 @@
 title: "homelab api workers"
 description: "homelab api workers 命令的生成参考"
 sidebarTitle: "workers"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>由 Homelab v0.64.2 版本生成（源码 `a3ef7bf012d4`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
+<Note>由 Homelab v0.65.58 版本生成（源码 `73ba9fb1a634`）。对于已安装的版本，请以 `homelab api <command> --help` 为准。</Note>
 
 ## homelab api workers approve
 
@@ -127,7 +127,7 @@ homelab api workers list [flags]
 
 列出一个 kombify Guard 的未解决操作结果。
 
-列出一个所拥有 worker 结果未知的操作：kombify Guard 记录效果可能已经发生也可能未发生，并且没有任何观察能够确定结果。每个此类操作都会围栏服务器上的后续变更。只要 Guard 仍在尝试解决，`state` 为 `reconciling`；一旦超过配置时间仍未解决则为 `needs_operator`（`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`，默认 30 分钟）。时间只会改变结果的显示方式；它绝不会释放围栏。其他租户或所有者的 worker 返回 404。
+列出一个所拥有 worker 结果未知的操作：kombify Guard 记录效果可能已经发生也可能未发生，并且没有任何观察能够确定结果。每个此类操作都会围栏服务器上的后续变更。只要 Guard 仍在尝试解决，`state` 为 `reconciling`；一旦超过配置时间仍未解决则为 `needs_operator`（`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`，默认 30 分钟）。时间只会改变结果的显示方式；它绝不会释放围栏。只有本人直接登录的所有者还能看到缺少命令记录的回滚操作（`earlier_command_record_missing` 或 `command_record_beyond_retention`）。这些操作需要调用 `verifyGuardRollbackOutcome`。其他租户或所有者的 worker 返回 404。
 
 ```bash
 homelab api workers outcomes list <id> [flags]
@@ -238,7 +238,7 @@ homelab api workers tenant-handoff confirm <id> [flags]
 
 设置服务器的更新设置。
 
-为 worker 所有者存储服务器的更新设置（`ask`、`automatic` 或 `with_stackkits_releases`），并在审计日志中连同操作者记录该变更。非空的 `application_window` 仅可与 `automatic` 一起使用。请求会替换该设置；省略窗口或提供 null 会将其清除。StackKits 发布版本保持现有行为。可逆。
+为 worker 所有者存储服务器的更新设置（`ask`、`automatic` 或 `with_stackkits_releases`），并在审计日志中连同操作者记录该变更。非空的 `application_window` 仅可与 `automatic` 一起使用，用于将应用更新限制在这些时段内。请求会替换该设置；省略窗口或提供 null 会将其清除，随后更新可在任意时间运行。StackKits 发布版本保持现有行为。可逆。
 
 ```bash
 homelab api workers updates set <id> <behavior> [flags]
@@ -261,7 +261,7 @@ homelab api workers updates set <id> <behavior> [flags]
 
 读取服务器的更新设置和待处理的 StackKits 发布版本。
 
-供 worker 所有者使用。`behavior` 是服务器对其 StackKits 发布版本及其管理应用的唯一更新设置（D-2026-11-12-06）：`ask`（默认；已检查的应用版本通过一键提供）、`automatic`（StackKits 发布版本无需点击即可开始；已检查的应用版本在该操作可用后于维护窗口内应用）或 `with_stackkits_releases`（应用仅在 StackKits 发布版本时更改）。所有设置都会提供安全修复。各应用的事实位于服务的 `version`。已配置的应用窗口适用于已检查的单个应用更新。在节点资格验证完成之前，自动应用执行保持非活动状态。
+供 worker 所有者使用。`behavior` 是服务器对其 StackKits 发布版本及其管理应用的唯一更新设置（D-2026-11-12-06）：`ask`（默认；新的应用版本通过一键提供）、`automatic`（StackKits 发布版本以及每个应用在其已安装主版本线上的最新稳定版本在获知后无需点击即自动开始）或 `with_stackkits_releases`（应用仅在 StackKits 发布版本时更改）。所有设置都会提供安全修复。各应用的事实位于服务的 `version`。`application_window` 会将自动应用更新限制在这些时段内；未设置时可在任意时间运行。
 
 ```bash
 homelab api workers updates show <id> [flags]
@@ -276,3 +276,29 @@ homelab api workers updates show <id> [flags]
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `<id>` | string | **必填。** 资源 ID。 |
+
+## homelab api workers verify-guard-rollback-outcome
+
+为缺少命令记录的回滚记录已验证结果。
+
+需要当前所有者的本人直接登录，以及结果列表返回的运行 ID 和修订版本。托管会话需要五分钟内完成的多因素验证。请在最多 400 UTF-8 字节的备注中记录所有者在服务器上检查的内容。不会记录新的操作或授权，也不会发送任何命令。缺少记录绝不能证明成功。响应中的 `fence_released` 为 false。
+
+```bash
+homelab api workers verify-guard-rollback-outcome [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/outcomes/{command_id}/verify-rollback` |
+| 更改状态 | 是 |
+| MCP 工具 | 无 |
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `--id` | string | **必填。** 资源 ID。 |
+| `--command-id` | string | **必填。** |
+| `--disposition` | string | **必填。** `verified_applied`、`verified_not_applied` 之一。 |
+| `--expected-revision` | integer | **必填。** |
+| `--note` | string | **必填。** 最多 400 UTF-8 字节。 |
+| `--rollback-run-id` | string | **必填。** 个人结果列表返回的精确运行 ID。 |
+| `--body` | json | JSON 请求正文（`application/json`），可以是字面量、`@path`，或用 `-` 表示 stdin。 |

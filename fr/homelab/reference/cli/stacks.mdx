@@ -2,9 +2,9 @@
 title: "homelab api stacks"
 description: "Référence générée pour les commandes homelab api stacks"
 sidebarTitle: "stacks"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+<Note>Généré à partir de la version Homelab v0.65.58 (source `73ba9fb1a634`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
 
 ## homelab api stacks copy-key status
 
@@ -31,7 +31,7 @@ homelab api stacks copy-key status <stack-id> [flags]
 
 Crée un déploiement StackKit dans le Homelab du propriétaire.
 
-Crée un déploiement StackKit interne sous le Homelab singleton du propriétaire B2C authentifié à partir de la charge utile canonique stack-spec.yaml StackKits fournie comme `stack_spec`. La route héritée `/stacks` et le champ de réponse `stack_id` identifient ce déploiement ; ils ne créent ni ne sélectionnent un second produit Homelab. Une instance Homelab peut servir plusieurs propriétaires, chacun avec son propre Homelab. Les charges utiles héritées `user_config`/kombination restent acceptées à cette frontière de compatibilité. Les clients de l’assistant doivent envoyer un `X-Idempotency-Key` stable ; les nouvelles tentatives avec la même clé et la même charge utile renvoient le déploiement d’origine, le serveur planifié et la tâche d’approvisionnement.
+Crée un déploiement StackKit interne sous le Homelab singleton du propriétaire B2C authentifié à partir de la charge utile canonique stack-spec.yaml StackKits fournie comme `stack_spec`. La route héritée `/stacks` et le champ de réponse `stack_id` identifient ce déploiement ; ils ne créent ni ne sélectionnent un second produit Homelab. Une instance Homelab peut servir plusieurs propriétaires, chacun avec son propre Homelab. Les charges utiles héritées `user_config`/kombination restent acceptées à cette frontière de compatibilité. Les clients de l’assistant doivent envoyer un `X-Idempotency-Key` stable ; les nouvelles tentatives avec la même clé et la même charge utile renvoient le déploiement d’origine, le serveur planifié et la tâche d’approvisionnement. L’appel direct de la personne reçoit `bootstrap_token` lorsqu’un jeton a été émis. Un appel via MCP, ou un appel signé par la Gateway pour un agent, ne le reçoit jamais : sa réponse porte `guidance` à la place, car Homelab transmet lui-même le jeton au déploiement.
 
 ```bash
 homelab api stacks create [flags]
@@ -76,12 +76,14 @@ homelab api stacks deploy <stack-id> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<stack-id>` | string | **Obligatoire.** ID de pile. |
+| `--first-setup-approval` | object | Approbation du propriétaire pour la première configuration d’un serveur qui exécute déjà un Home Assistant, ou pour la préparation de Docker sur son propre serveur. Répétez `digest` et `approve_by` du document renvoyé par un 409 dans `details.approval`. Seule la propre connexion du propriétaire peut l’envoyer ; tout autre appelant reçoit 403 `household_decision_required`. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
 ## homelab api stacks destroy
 
 Décommissionne un déploiement StackKit et son infrastructure.
 
-Supprime la pile par ses nœuds : StackKits retire chaque workload appliqué sur le serveur qui l’exécute, puis le plan de contrôle libère la pile. Lorsqu’un serveur détenant la pile a été supprimé, le nœud ne peut pas répondre ; la requête est alors refusée avec `server_absence_confirmation_required` et les serveurs hors ligne, puis renvoyée avec `offline_removal.confirm_server_ids` nommant exactement ces serveurs. Le plan de contrôle n’accepte cette confirmation que pour un serveur qu’il peut prouver hors ligne (aucun battement de cœur depuis plus longtemps que la fenêtre d’obsolescence), sans bail et non exploité par kombify ni par un fournisseur : les serveurs loués et exploités par un fournisseur sont prouvés absents par leur fournisseur. Un serveur confirmé ne reçoit jamais de distribution ; son identifiant d’agent est révoqué et le serveur est retiré. Un serveur qui a rapporté récemment est supprimé par son nœud. Un Modern Homelab est supprimé dans cet ordre : le serveur domestique révoque la clé de membre du serveur cloud (ce qui clôt le lien du côté domestique), les deux serveurs retirent leur moitié du lien, puis les applications sont supprimées sur chaque serveur ; un serveur sans applications appliquées ne retire que sa moitié du lien. Le `modern_teardown` du résultat de la tâche nomme, par serveur, ce qui a été supprimé et ce qui reste. Son serveur cloud peut être confirmé absent comme tout autre. Un appelant qui a expliqué à la personne ce qu’il advient des serveurs l’envoie comme `server_disposition` ; la requête est refusée avec `server_disposition_changed`, avant toute annulation ou modification, lorsque les serveurs de la pile sont traités de l’autre façon. Sans lui, rien n’est vérifié.
+Supprime la pile par ses nœuds : StackKits retire chaque workload appliqué sur le serveur qui l’exécute, puis le plan de contrôle libère la pile. Lorsqu’un serveur détenant la pile a été supprimé, le nœud ne peut pas répondre ; la requête est alors refusée avec `server_absence_confirmation_required` et les serveurs hors ligne, puis renvoyée avec `offline_removal.confirm_server_ids` nommant exactement ces serveurs. Le plan de contrôle n’accepte cette confirmation que pour un serveur qu’il peut prouver hors ligne (aucun battement de cœur depuis plus longtemps que la fenêtre d’obsolescence), sans bail et non exploité par kombify ni par un fournisseur : les serveurs loués et exploités par un fournisseur sont prouvés absents par leur fournisseur. Un serveur confirmé ne reçoit jamais de distribution ; son identifiant d’agent est révoqué et le serveur est retiré. Un serveur qui a rapporté récemment est supprimé par son nœud. Un serveur que son propriétaire a détaché auparavant est nommé avec `disconnected: true` et confirmé de la même manière : seule l’entrée est supprimée, ce qui s’y exécute continue. Un foyer dont le propre serveur a été détaché conserve sa propre adresse kombify.me, qui compte toujours dans le nombre de homelabs du propriétaire sur kombify.me ; le refus indique alors `keeps_address: true`, et avec `can_release_address: true` la requête peut également céder l’adresse (`offline_removal.release_address`). Toute autre suppression cède l’adresse. Un Modern Homelab est supprimé dans cet ordre : le serveur domestique révoque la clé de membre du serveur cloud (ce qui clôt le lien du côté domestique), les deux serveurs retirent leur moitié du lien, puis les applications sont supprimées sur chaque serveur ; un serveur sans applications appliquées ne retire que sa moitié du lien. Le `modern_teardown` du résultat de la tâche nomme, par serveur, ce qui a été supprimé et ce qui reste. Son serveur cloud peut être confirmé absent comme tout autre. Un appelant qui a expliqué à la personne ce qu’il advient des serveurs l’envoie comme `server_disposition` ; la requête est refusée avec `server_disposition_changed`, avant toute annulation ou modification, lorsque les serveurs de la pile sont traités de l’autre façon. Sans lui, rien n’est vérifié. Lorsque le propriétaire de la pile a personnellement pris connaissance de l’avertissement préalable de conservation des copies Home Assistant dans Homelab avant de confirmer la suppression (D-2026-12-29-03, ADR-041), l’interface de première partie envoie `copies_warning_version` (`home-assistant-copies-v1`). Seule la connexion de première partie du propriétaire de la pile peut le fournir ; les agents, jetons délégués, appels MCP, clés d’API, appelants service/admin et requêtes inter-sites sont refusés avec 403 `copies_warning_owner_person_only`. Les appelants sans reconnaissance personnelle omettent `copies_warning_version` et conservent le comportement de suppression existant, sans laisser de preuve d’avertissement sur la tâche de suppression durable. Aucun horodatage client n’est accepté ; le serveur enregistre son propre horodatage UTC (`copies_warned_at`, RFC3339Nano) aux côtés de `copies_warning_version` dans la charge utile persistée de la tâche de suppression. Le compte de démonstration partagé peut supprimer ses propres tentatives non protégées sans enregistrer de reconnaissance personnelle. Si l’orchestrateur est indisponible, le serveur renvoie 503 et ne crée aucune tâche.
 
 ```bash
 homelab api stacks destroy <stack-id> [flags]
@@ -98,6 +100,7 @@ homelab api stacks destroy <stack-id> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<stack-id>` | string | **Obligatoire.** ID de pile. |
+| `--copies-warning-version` | string | Version de l’avertissement préalable de conservation des copies Home Assistant dont le propriétaire connecté a personnellement pris connaissance dans Homelab avant de confirmer la suppression. Accepté uniquement depuis la connexion de première partie du propriétaire de la pile ; les agents, jetons délégués, services, administrateurs et appelants automatisés doivent l’omettre (le fournir renvoie 403 `copies_warning_owner_person_only`). Aucun horodatage client n’est accepté ; le serveur enregistre son propre horodatage UTC sur la tâche de suppression durable. L’un de `home-assistant-copies-v1`. |
 | `--offline-removal` | object | — |
 | `--server-disposition` | string | Ce qui a été annoncé à la personne au sujet des serveurs : `kept` (ses propres serveurs restent) ou `deleted` (le serveur géré est supprimé avec ses données chez le fournisseur). L’un de `kept`, `deleted`. |
 | `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
@@ -206,7 +209,7 @@ homelab api stacks export <stack-id> [flags]
 
 Montre au propriétaire ce que ramène la restauration d’un foyer perdu, ou où elle en est.
 
-Aperçu et progression du rétablissement d’un foyer dont le serveur géré est perdu. `available` indique si un démarrage est possible maintenant et `reason_code` pourquoi non. `copy.at` est la copie qui serait prise : la plus récente qui contient aussi les paramètres et les clés du serveur. `next` est l’unique requête qui poursuit une restauration commencée ; elle est absente tant qu’il n’y a qu’à attendre. `restart` redémarre le serveur actuel et précède une restauration. La lecture ne change rien et n’ouvre aucune copie. Tant que l’indicateur de fonctionnalité `home_restore` est désactivé (par défaut), la réponse est 409 `restore_unavailable`, sauf pour un foyer dont la restauration est ouverte et pour un foyer dont le serveur est perdu alors que seul le propriétaire peut ouvrir ses copies (`owner_holds_key`).
+Aperçu et progression du rétablissement d’un foyer dont le serveur géré est perdu. `available` indique si un démarrage est possible maintenant et `reason_code` pourquoi non. `copy.at` est la copie qui serait prise : la plus récente qui contient aussi les paramètres et les clés du serveur. `next` est l’unique requête qui poursuit une restauration commencée ; elle est absente tant qu’il n’y a qu’à attendre, et ne nomme jamais une requête que Homelab refuserait dans cet état. Tant que le nouveau serveur n’accepte aucune configuration et que la restauration attend le propriétaire, `reason_code` vaut `server_switched_off`, `server_recently_seen` (sa configuration s’est arrêtée et il n’a pas répondu depuis moins d’une heure) ou `server_starting` (il vient de redémarrer) ; Homelab propose de continuer dès qu’il répond. `restart` redémarre le serveur actuel et précède une restauration. La lecture ne change rien et n’ouvre aucune copie. Tant que l’indicateur de fonctionnalité `home_restore` est désactivé (par défaut), la réponse est 409 `restore_unavailable`, sauf pour un foyer dont la restauration est ouverte et pour un foyer dont le serveur est perdu alors que seul le propriétaire peut ouvrir ses copies (`owner_holds_key`).
 
 ```bash
 homelab api stacks home-restore status <stack-id> [flags]
@@ -226,7 +229,7 @@ homelab api stacks home-restore status <stack-id> [flags]
 
 Émet le lien d’activation pour le compte propriétaire du service d’identité d’une pile.
 
-Demande à l’exécution d’identité StackKits de la pile possédée un lien qui active le compte propre du propriétaire sur la pile. Le corps doit porter `owner_approved: true` ; tout autre corps donne 400 `owner_approval_required`. La réponse inclut l’URL d’activation, qui est un lien de connexion à usage unique : remettez-le au propriétaire et ne le journalisez pas. Renvoie 409 lorsque l’exécution StackKits épinglée ne peut pas émettre d’activations ou lorsque l’émission échoue.
+Demande à l’exécution d’identité StackKits de la pile possédée un lien qui active le compte propre du propriétaire sur la pile. Le corps doit porter `owner_approved: true` ; tout autre corps donne 400 `owner_approval_required`. La réponse à l’appel direct de la personne inclut l’URL d’activation, qui est un lien de connexion à usage unique : ne le journalisez pas. Un appel via MCP, ou un appel signé par la Gateway pour un agent, ne crée aucun lien : sa réponse porte `guidance`, qui indique où dans les paramètres Homelab la personne configure sa passkey. Renvoie 409 lorsque l’exécution StackKits épinglée ne peut pas émettre d’activations ou lorsque l’émission échoue.
 
 ```bash
 homelab api stacks identity activate-owner <stack-id> [flags]
@@ -248,7 +251,7 @@ homelab api stacks identity activate-owner <stack-id> [flags]
 
 Invite un membre de foyer planifié au service d’identité d’une pile.
 
-Invite une personne du plan de foyer dans la pile possédée. La personne doit correspondre à l’intention persistante de l’assistant (`client_ref`, e-mail et nom affiché), le propriétaire doit déjà être actif sur la pile, et le corps doit porter `owner_approved: true` et une sélection non vide d’ID d’applications de nœud distincts. Aucune attribution de toutes les applications n’est disponible dans cet assistant. La réponse inclut la liste confirmée des applications et, lorsqu’il est émis, une URL d’activation à usage unique. Partagez-la uniquement avec la personne visée et ne la journalisez jamais.
+Invite une personne du plan de foyer dans la pile possédée. La personne doit correspondre à l’intention persistante de l’assistant (`client_ref`, e-mail et nom affiché), le propriétaire doit déjà être actif sur la pile, et le corps doit porter `owner_approved: true` et une sélection non vide d’ID d’applications de nœud distincts. Aucune attribution de toutes les applications n’est disponible dans cet assistant. La réponse inclut la liste confirmée des applications et, lorsqu’il est émis, une URL d’activation à usage unique. Partagez-la uniquement avec la personne visée et ne la journalisez jamais. Une invitation admet une autre personne : seul l’appel direct du propriétaire peut l’envoyer. Un appel via MCP, ou un appel signé par la Gateway pour un agent, n’invite personne et reçoit 403 `household_invitation_owner_person_only`, quelle que soit la valeur de `owner_approved` ; `guidance` dans ses détails indique où dans les paramètres Homelab la personne envoie l’invitation.
 
 ```bash
 homelab api stacks identity invite-household <stack-id> [flags]
@@ -263,6 +266,7 @@ homelab api stacks identity invite-household <stack-id> [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `<stack-id>` | string | **Obligatoire.** ID de pile. |
+| `--approve-expired-reissue` | boolean | Approuve explicitement le retrait de l’invitation expirée précédente avant d’en émettre une nouvelle. |
 | `--apps` | string\[\] | **Obligatoire.** |
 | `--client-ref` | string | **Obligatoire.** Référence de la personne planifiée dans l’intention de foyer de l’assistant. |
 | `--display-name` | string | — |
@@ -417,6 +421,49 @@ homelab api stacks media-folder show <stack-id> [flags]
 | | |
 | --- | --- |
 | HTTP | `GET /api/v1/stacks/{id}/media-folder` |
+| Modifie l’état | Non |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatoire.** ID de pile. |
+
+## homelab api stacks memory-upgrade decline
+
+Décline le déplacement gratuit ou revient sur une acceptation avant le début du déplacement.
+
+Uniquement le propriétaire en personne (403 `memory_upgrade_owner_person_only`). 409 `memory_upgrade_not_offered` une fois le déplacement commencé, `memory_upgrade_expired` après expiration de l’offre.
+
+```bash
+homelab api stacks memory-upgrade decline <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/stacks/{id}/memory-upgrade/decline` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatoire.** ID de pile. |
+| `--confirmed` | boolean | **Obligatoire.** L’un de `true`. |
+| `--replacement-id` | string | **Obligatoire.** L’offre présentée au propriétaire. |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api stacks memory-upgrade status
+
+Montre au propriétaire l’offre de déplacement gratuit vers plus de mémoire et où elle en est.
+
+Le support peut proposer de déplacer un serveur géré de 4 à 8 Go dans le même forfait, sans frais. Les applications sont indisponibles tant que les données ne sont pas sur le nouveau serveur. Une offre sans réponse expire après 14 jours. 404 `memory_upgrade_not_found` tant que rien n’a été proposé.
+
+```bash
+homelab api stacks memory-upgrade status <stack-id> [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stacks/{id}/memory-upgrade` |
 | Modifie l’état | Non |
 | Outil MCP | Aucun |
 
@@ -666,7 +713,7 @@ homelab api stacks requirements <stack-id> [flags]
 
 Reprend une attente de nœud géré en retard sur sa VM existante exacte.
 
-Récupération authentifiée et idempotente pour une tâche persistée `waiting_enrollment`, `waiting_provider_provision` ou `waiting_canonical_guard` dont le `next_resume_at` est en retard au-delà de la période de grâce bornée. Le serveur valide le déploiement StackKit possédé, la tâche source, le motif d’attente, le bail exact, le rôle de fondation actif et le nœud canonique en une seule opération. Il retire atomiquement l’attente source exacte, crée ou réhydrate un déploiement de remplacement déterministe lié au même bail et au même nœud, et rejoue cette tâche lors des appels suivants. Avant l’entrée dans le gestionnaire, les workers de file acquièrent atomiquement la revendication d’exécution de compatibilité durable `tenant/stack` ; cela sérialise différentes tâches pour le même déploiement StackKit entre les répliques Homelab. La revendication reste durable `running` jusqu’à la sortie du gestionnaire, y compris pendant une annulation. Ce point de terminaison n’invoque jamais la création de VM fournisseur et ne sélectionne jamais de VM plus récente. Un remplacement trouvé durable `running` après un crash reste fermé par défaut, est rapporté comme la même tâche et n’est jamais dupliqué automatiquement ; la réconciliation d’action d’exécution reste une préoccupation séparée de l’opérateur.
+Récupération authentifiée et idempotente pour une tâche persistée `waiting_enrollment`, `waiting_provider_provision` ou `waiting_canonical_guard` dont le `next_resume_at` est en retard au-delà de la période de grâce bornée. Le serveur valide le déploiement StackKit possédé, la tâche source, le motif d’attente, le bail exact, le rôle de fondation actif et le nœud canonique en une seule opération. Il retire atomiquement l’attente source exacte, crée ou réhydrate un déploiement de remplacement déterministe lié au même bail et au même nœud, et rejoue cette tâche lors des appels suivants. Avant l’entrée dans le gestionnaire, les workers de file acquièrent atomiquement la revendication d’exécution de compatibilité durable `tenant/stack` ; cela sérialise différentes tâches pour le même déploiement StackKit entre les répliques Homelab. La revendication reste durable `running` jusqu’à la sortie du gestionnaire, y compris pendant une annulation. Ce point de terminaison n’invoque jamais la création de VM fournisseur et ne sélectionne jamais de VM plus récente. Un remplacement trouvé durable `running` après un crash reste fermé par défaut, est rapporté comme la même tâche et n’est jamais dupliqué automatiquement ; la réconciliation d’action d’exécution reste une préoccupation séparée de l’opérateur. Seul l’appel direct de la personne reçoit `bootstrap_token` ; un agent reçoit `guidance` à la place, car Homelab transmet lui-même le jeton au déploiement.
 
 ```bash
 homelab api stacks resume-enrollment <stack-id> [flags]
@@ -711,7 +758,7 @@ homelab api stacks resume-remote-enrollment <stack-id> [flags]
 
 Relance un déploiement StackKit en échec sur sa VM gérée existante exacte.
 
-Valide le déploiement en échec possédé, son bail de fondation actif exact et le nœud canonique en une seule opération côté serveur. Le remplacement durable déterministe évite la création de VM fournisseur, remporte une revendication d’exécution de compatibilité durable `tenant/stack` avant l’entrée dans le gestionnaire et est rejoué lors des appels répétés à cette opération. La revendication sérialise différentes tâches pour le même déploiement StackKit entre les répliques et reste fermée par défaut comme `running` après un crash de processus jusqu’à la réconciliation de l’opérateur.
+Valide le déploiement en échec possédé, son bail de fondation actif exact et le nœud canonique en une seule opération côté serveur. Le remplacement durable déterministe évite la création de VM fournisseur, remporte une revendication d’exécution de compatibilité durable `tenant/stack` avant l’entrée dans le gestionnaire et est rejoué lors des appels répétés à cette opération. La revendication sérialise différentes tâches pour le même déploiement StackKit entre les répliques et reste fermée par défaut comme `running` après un crash de processus jusqu’à la réconciliation de l’opérateur. Seul l’appel direct de la personne reçoit `bootstrap_token` ; un agent reçoit `guidance` à la place, car Homelab transmet lui-même le jeton au déploiement.
 
 Une pile enregistrée avant la règle d’adhésion du propriétaire pour les routes privilégiées peut ne pas avoir de tâche de déploiement en échec. Pour elle, la requête omet `source_job_id` et porte le règlement exact du propriétaire comme `candidate_spec` (une option préparée des détails du serveur `privileged_route_decision`, qui nomme aussi le `refused_fields` et, par option, le `changes` et si la version StackKits installée accepte le `correction`). Une option dont la correction est `not_supported`, `unverified` (la version n’a pas pu être interrogée ; relisez les détails du serveur), `not_applied` (Homelab n’a aucune configuration appliquée du serveur enregistrée) ou `on_server` (un plan de contrôle auto-hébergé ne vérifie aucun second facteur, de sorte que le propriétaire garde l’administration accessible sur le serveur lui-même avec la CLI StackKits) est refusée avant tout enregistrement. Le choix est conservé à côté du StackSpec stocké, qui ne change que lorsque le déploiement de ce choix a été appliqué sur le serveur. La décision reste dans les détails du serveur jusque-là ; son `attempt` vaut `running` tant que ce déploiement peut encore se terminer et `failed` après sa fin autre, y compris annulé. Après une tentative en échec, la même option peut être soumise de nouveau, ou une autre. Le déploiement se lie alors au StackSpec de nœud appliqué de la pile, y compris sur une pile en cours, et le nœud ne remplace qu’une intention stockée refusée pour cette décision. Sans `source_job_id`, seul ce règlement est accepté. Soumettre le règlement, le répéter ou le modifier relève de la décision du propriétaire en tant que personne dans sa propre connexion, sur un plan de contrôle auto-hébergé dans sa session navigateur, jamais d’un agent, d’une clé d’outil ou d’un autre jeton Bearer (`privileged_route_owner_decision_person_only`) ; garder l’administration accessible depuis l’extérieur exige aussi une connexion multifacteur des cinq dernières minutes (`privileged_route_owner_step_up_required`).
 
@@ -730,10 +777,36 @@ homelab api stacks retry-rollout <stack-id> [flags]
 | `<stack-id>` | string | **Obligatoire.** ID de pile. |
 | `--candidate-spec` | object | StackSpec canonique optionnel réparant les dépendances de route, d’accès et de données manquantes des modules déjà admis. La CLI épinglée le valide ; le CAS de révision et le condensé du candidat lient les nouvelles tentatives. Les installations appliquées doivent utiliser leur autorité de jeu de changements existante, sauf pour le règlement exact de route privilégiée du propriétaire. Un candidat qui décide comment une route privilégiée est atteinte n’est accepté que du propriétaire en tant que personne connectée (`privileged_route_owner_decision_person_only` sinon) ; le garder accessible depuis l’extérieur exige aussi une connexion multifacteur des cinq dernières minutes (`privileged_route_owner_step_up_required`). |
 | `--current-spec-hash` | string | Hachage normalisé de l’intention actuelle du nœud pour un INIT en échec exact dont la lignée de nouvelles tentatives immuable prouve un APPLY antérieur en échec sur cette exécution. Obligatoire uniquement pour cette récupération INIT partielle ; rejeté sur les autres chemins. Il s’agit uniquement de la précondition CAS atomique de la CLI, jamais d’une autorisation. À obtenir via resolve de la CLI épinglée sur le même document de nœud canonique actuel. Le reçu durable scelle cette valeur et cette lignée contre un rejeu modifié. |
+| `--first-setup-approval` | object | Approbation du propriétaire pour la première configuration d’un serveur qui exécute déjà un Home Assistant, ou pour la préparation de Docker sur son propre serveur. Répétez `digest` et `approve_by` du document renvoyé par un 409 dans `details.approval`. Seule la propre connexion du propriétaire peut l’envoyer ; tout autre appelant reçoit 403 `household_decision_required`. |
 | `--lease-id` | string | **Obligatoire.** Bail de fondation géré actif exact lié à la tâche en échec. |
 | `--owner-approved` | boolean | Requis à true lorsqu’un candidat canonique de réparation du déploiement initial est fourni. |
 | `--source-job-id` | string | Tâche de déploiement en échec exacte utilisée comme preuve de nouvelle tentative immuable. Obligatoire sauf si candidate_spec est le règlement exact de route privilégiée du propriétaire du StackSpec validé (le candidat préparé des détails du serveur `privileged_route_decision`) ; un tel règlement s’exécute sans tâche de déploiement en échec, y compris sur une pile en cours, et le nœud ne remplace son intention stockée qu’avec exactement ce règlement. |
 | `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api stacks routing additional-domains remove
+
+Détache un domaine personnalisé supplémentaire d’un déploiement StackKit.
+
+Supprime atomiquement un domaine personnalisé supplémentaire de la superposition de routage souhaitée du homelab tout en laissant intacts l’adresse principale et les adresses locales au nœud situées hors du domaine détaché (hôte exact ou sous-domaines). Refuse de détacher l’adresse principale avec 409 (home_address_fixed), renvoie 404 pour un domaine jamais rattaché et traite un nouveau détachement d’un domaine déjà détaché comme un 200 idempotent sans effet. Enregistre le domaine détaché afin que la réconciliation supprime ses entrées routes.\*.addresses non principales lors du déploiement.
+
+```bash
+homelab api stacks routing additional-domains remove <stack-id> <domain> [flags]
+```
+
+<Warning>Confirmation requise : cette opération détache le domaine personnalisé supplémentaire nommé du routage du homelab et supprime ses adresses au prochain déploiement tout en laissant l’adresse principale intacte. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `DELETE /api/v1/stacks/{id}/routing/additional-domains/{domain}` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `<stack-id>` | string | **Obligatoire.** ID de pile. |
+| `<domain>` | string | **Obligatoire.** Domaine personnalisé supplémentaire à détacher (ne peut pas être l’adresse principale). |
+| `--ensure-rollout` | boolean | Lorsque true, met en file un déploiement ciblé exact pour réconcilier les adresses de routage du nœud. Valeur par défaut : `false`. |
+| `--if-match` | string | Révision de routage optionnelle en concurrence optimiste, par exemple `"3"`. |
 
 ## homelab api stacks routing ensure
 
@@ -808,7 +881,7 @@ homelab api stacks routing targets <stack-id> [flags]
 
 Met en file une opération typée Advanced ou de sauvegarde d’un nœud possédé.
 
-Utilise le même répartiteur limité au tenant et au propriétaire que l’interface opérateur. Le nœud exécute via son canal authentifié, son épinglage de version courant, son catalogue Advanced natif et sa capacité d’opération émise. Homelab n’exécute jamais Terramate, apply, rollback, backup ni restore lui-même. Une mutation exige owner_approved ; les verrous de service et la maintenance active du serveur sont vérifiés avant la mise en file. C’est la route de console du propriétaire (panneau opérateur, approbation des mises à jour Guard, parcours d’acceptation) avec la confirmation propre du propriétaire dans `owner_approved` ; elle n’a aucun outil MCP. L’entrée agent pour une mise à jour et une exécution de sauvegarde est la carte d’action gouvernée de `run_managed_service_action` (`update`, `backup`), dont la décision est tranchée par l’équipement de l’agent. backup_run et backup_configure directs restent réservés à Basement ; les kits gérés conservent leur planification et leur autorité de renouvellement de cible scellée. backup_configure dérive la cible et le plan du nœud depuis la garde existante et n’accepte aucun champ d’identifiant. advanced_change_set exige candidate_spec. Tant que la version courante refuse le StackSpec stocké de la pile, un candidate_spec répond 409 `stackspec_correction_required` avec le `refused_fields` ; le propriétaire accepte d’abord les paramètres corrigés sur la page du serveur, ce qui passe par retry-rollout. De ce choix jusqu’à ce que le serveur l’ait appliqué, toute autre écriture des paramètres enregistrés et tout déploiement qui les transporte au serveur répondent 409 avec le même code de raison, deploy et apply compris ; les observations, un dry run et une exécution de sauvegarde restent possibles, ainsi que restart, system update et la réparation du serveur. rollback exige un rollback_target_ref exact ; restore_drill peut réutiliser un snapshot_anchor_id. ai_provider permet à Private AI de proposer un fournisseur externe compatible OpenAI : le kombify Vault scelle au nœud l’élément wallet_item_id (la clé d’API du fournisseur), qui doit être listé comme cible hôte de cet élément, le nœud le lie à ai_provider_base_url, et une réconciliation de dérive applique le paramètre. ai_provider_disable le retire. ssh_trust_recipient et ssh_trust_apply permettent au serveur de faire confiance à l’autorité de certification SSH kombify Vault du propriétaire : avec ssh_trust_recipient, le nœud répond au recipient_challenge du propriétaire par sa déclaration de destinataire signée par le propriétaire et la renvoie avec la cible hôte que le propriétaire liste sur l’élément CA ; le propriétaire demande ensuite au kombify Vault la livraison ssh-ca-trust et ssh_trust_apply remet son sealed_delivery au nœud, qui installe TrustedUserCAKeys et les principaux de chaque utilisateur local. L’activation de restauration exige exactement un en-tête Idempotency-Key, tandis que les autres opérations n’ont aucune garantie de rejeu. L’acceptation n’est pas un succès d’exécution ; lisez la tâche renvoyée et son résultat limité pour observer les effets.
+Utilise le même répartiteur limité au tenant et au propriétaire que l’interface opérateur. Le nœud exécute via son canal authentifié, son épinglage de version courant, son catalogue Advanced natif et sa capacité d’opération émise. Homelab n’exécute jamais Terramate, apply, rollback, backup ni restore lui-même. Une mutation exige owner_approved ; les verrous de service et la maintenance active du serveur sont vérifiés avant la mise en file. C’est la route de console du propriétaire (panneau opérateur, approbation des mises à jour Guard, parcours d’acceptation) avec la confirmation propre du propriétaire dans `owner_approved` ; elle n’a aucun outil MCP. L’entrée agent pour une mise à jour et une exécution de sauvegarde est la carte d’action gouvernée de `run_managed_service_action` (`update`, `backup`), dont la décision est tranchée par l’équipement de l’agent. backup_run et backup_configure directs restent réservés à Basement ; les kits gérés conservent leur planification et leur autorité de renouvellement de cible scellée. backup_configure dérive la cible et le plan du nœud depuis la garde existante et n’accepte aucun champ d’identifiant. advanced_change_set exige candidate_spec. Tant que la version courante refuse le StackSpec stocké de la pile, un candidate_spec répond 409 `stackspec_correction_required` avec le `refused_fields` ; le propriétaire accepte d’abord les paramètres corrigés sur la page du serveur, ce qui passe par retry-rollout. De ce choix jusqu’à ce que le serveur l’ait appliqué, toute autre écriture des paramètres enregistrés et tout déploiement qui les transporte au serveur répondent 409 avec le même code de raison, deploy et apply compris ; les observations, un dry run et une exécution de sauvegarde restent possibles, ainsi que restart, system update et la réparation du serveur. rollback exige un rollback_target_ref exact. Lorsqu’un rollback vérifié a conservé la configuration enregistrée, les opérations qui appliquent cette configuration répondent 409 `rolled_back_setup_undecided` jusqu’à ce que le propriétaire la confirme (`/api/v1/stacks/&#123;id&#125;/saved-setup/confirm`) ou qu’un rollback répété la retire. restore_drill peut réutiliser un snapshot_anchor_id. ai_provider permet à Private AI de proposer un fournisseur externe compatible OpenAI : le kombify Vault scelle au nœud l’élément wallet_item_id (la clé d’API du fournisseur), qui doit être listé comme cible hôte de cet élément, le nœud le lie à ai_provider_base_url, et une réconciliation de dérive applique le paramètre. ai_provider_disable le retire. ssh_trust_recipient et ssh_trust_apply permettent au serveur de faire confiance à l’autorité de certification SSH kombify Vault du propriétaire : avec ssh_trust_recipient, le nœud répond au recipient_challenge du propriétaire par sa déclaration de destinataire signée par le propriétaire et la renvoie avec la cible hôte que le propriétaire liste sur l’élément CA ; le propriétaire demande ensuite au kombify Vault la livraison ssh-ca-trust et ssh_trust_apply remet son sealed_delivery au nœud, qui installe TrustedUserCAKeys et les principaux de chaque utilisateur local. L’activation de restauration exige exactement un en-tête Idempotency-Key, tandis que les autres opérations n’ont aucune garantie de rejeu. L’acceptation n’est pas un succès d’exécution ; lisez la tâche renvoyée et son résultat limité pour observer les effets.
 
 ```bash
 homelab api stacks stackkit run <stack-id> [flags]
@@ -830,7 +903,7 @@ homelab api stacks stackkit run <stack-id> [flags]
 | `--ai-provider-base-url` | string | URL de base https de l’API du fournisseur compatible OpenAI pour ai_provider. |
 | `--ai-provider-disable` | boolean | Retire le fournisseur externe au lieu de le définir. |
 | `--candidate-spec` | object | StackSpec candidat canonique validé par l’exécuteur de nœud épinglé ; obligatoire pour advanced_change_set. |
-| `--operation-dry-run` | boolean | — |
+| `--operation-dry-run` | boolean | Exécution d’essai. Seuls upgrade et les opérations de lecture (plan, verify, drift_detect, service_logs, backup_status) l’acceptent ; toute autre opération est refusée avec ce drapeau. |
 | `--offline` | boolean | — |
 | `--operation` | string | **Obligatoire.** L’un de `plan`, `apply`, `verify`, `upgrade`, `drift_detect`, `drift_reconcile`, `advanced_change_set`, `rollback`, `restore_drill`, `backup_run`, `backup_configure`, `backup_status`, `backup_restore`, `backup_restore_activate`, `backup_restore_recover`, `ai_provider`, `ssh_trust_recipient`, `ssh_trust_apply`. |
 | `--owner-approved` | boolean | — |
@@ -868,7 +941,7 @@ homelab api stacks unified <stack-id> [flags]
 
 Récupère la configuration de cas d’usage installé d’un déploiement StackKit possédé.
 
-Lisez cette vue avant de configurer ou de retirer un cas d’usage installé. Passez le `kit_deployment_id` de la pile possédée comme `stack_id`. Renvoie la version épinglée, les workloads installés, leurs options et leur éligibilité, ainsi que le `expected_spec_hash` natif exigé par les deux écritures lorsque la base peut être inspectée. Si le hachage est absent, n’écrivez pas. Seuls les réglages publics et les références opaques de secrets sont affichés, jamais les valeurs secrètes. Cet appel ne modifie pas la configuration et ne lance aucun déploiement.
+Lisez cette vue avant de configurer ou de retirer un cas d’usage installé. Passez le `kit_deployment_id` de la pile possédée comme `stack_id`. Renvoie la version épinglée, les workloads installés, leurs options et leur éligibilité, ainsi que le `expected_spec_hash` natif exigé par les deux écritures lorsque la base peut être inspectée. Si le hachage est absent, n’écrivez pas. Chaque entrée de `settings` décrit une valeur que le propriétaire peut modifier : son libellé et son aide, sa valeur actuelle, sa valeur par défaut ainsi que les options, la plage ou le format acceptés. Seuls les réglages publics et les références opaques de secrets sont affichés, jamais les valeurs secrètes. Cet appel ne modifie pas la configuration et ne lance aucun déploiement.
 
 ```bash
 homelab api stacks use-cases configuration <stack-id> [flags]
@@ -888,7 +961,7 @@ homelab api stacks use-cases configuration <stack-id> [flags]
 
 Modifie la configuration d’un workload de cas d’usage installé.
 
-Rédige un changement de configuration natif pour un workload du catalogue installé (profils de calcul, de stockage et d’accélérateur, réglages publics, références de secrets) par rapport à la base nommée par `expected_spec_hash`, enregistre le candidat et met en file les tâches de cycle de vie StackKit qui l’appliquent. Le `Idempotency-Key` fait qu’une nouvelle tentative rejoue l’acceptation d’origine. Refusé avec 409 lorsque la pile est occupée, qu’un service est verrouillé, qu’un serveur est en maintenance ou que la base a changé.
+Rédige un changement de configuration natif pour un workload du catalogue installé (profils de calcul, de stockage et d’accélérateur, réglages publics, références de secrets) par rapport à la base nommée par `expected_spec_hash`, enregistre le candidat et met en file les tâches de cycle de vie StackKit qui l’appliquent. Passez `settings` sous la forme `&#123;key: value&#125;` avec les clés listées par la vue de configuration. Une valeur hors des options, de la plage ou du format décrits est refusée avec 400 avant tout changement : `details.setting` la nomme et le message énonce la règle. Activer un réglage qui `widens` (élargit) l’application, comme l’inscription libre, exige `owner_approved: true` ; sans cela, la réponse est 400 `owner_approval_required`. Appliquer un changement recrée les conteneurs de l’application ; ses données restent. Le `Idempotency-Key` fait qu’une nouvelle tentative rejoue l’acceptation d’origine. Refusé avec 409 lorsque la pile est occupée, qu’un service est verrouillé, qu’un serveur est en maintenance ou que la base a changé.
 
 ```bash
 homelab api stacks use-cases configure <stack-id> <workload> [flags]
@@ -907,8 +980,9 @@ homelab api stacks use-cases configure <stack-id> <workload> [flags]
 | `--accelerator-profile` | string | — |
 | `--compute-profile` | string | — |
 | `--expected-spec-hash` | string | **Obligatoire.** Hachage de base natif lu depuis la vue de configuration du cas d’usage. |
+| `--owner-approved` | boolean | True après que le propriétaire a accepté un réglage qui `widens` l’application. |
 | `--secret-refs` | object | Références de secrets existantes par clé de catalogue. Les valeurs sont des références `secret://`, jamais du matériel secret. |
-| `--settings` | object | Réglages publics du catalogue par clé ; chaque valeur est une chaîne, un booléen ou un nombre. |
+| `--settings` | object | Réglages à modifier par clé, tels que listés dans la vue de configuration ; chaque valeur est une chaîne, un booléen ou un nombre. Les réglages omis conservent leur valeur. |
 | `--storage-profile` | string | — |
 | `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
@@ -976,7 +1050,7 @@ homelab api stacks verify-chain <stack-id> [flags]
 
 Assigne un serveur worker approuvé à une pile possédée.
 
-Lie un worker approuvé et connecté du propriétaire à une pile possédée via l’exécution canonique du serveur. Un worker pas encore approuvé, ou qui appartient déjà à une autre pile, répond 409 ; l’assigner à la pile à laquelle il appartient déjà est sans effet. Le corps est vide.
+Lie un worker approuvé et connecté du propriétaire à une pile possédée via l’exécution canonique du serveur. Un worker pas encore approuvé, ou qui appartient déjà à une autre pile, répond 409 ; l’assigner à la pile à laquelle il appartient déjà est sans effet. Un autre serveur pour un foyer déjà en fonctionnement exige un forfait kombify et répond 403 avec reason_code plan_required sans forfait. Le corps est vide.
 
 ```bash
 homelab api stacks workers assign <stack-id> <worker-id> [flags]

@@ -2,9 +2,9 @@
 title: "homelab api workers"
 description: "Referencia generada de los comandos homelab api workers"
 sidebarTitle: "workers"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>Generado a partir del release v0.64.2 de Homelab (fuente `a3ef7bf012d4`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
+<Note>Generado a partir del release v0.65.58 de Homelab (fuente `73ba9fb1a634`). Para una versión instalada, `homelab api <command> --help` es la fuente autorizada.</Note>
 
 ## homelab api workers approve
 
@@ -127,7 +127,7 @@ homelab api workers list [flags]
 
 Lista los resultados no resueltos de operaciones de un kombify Guard.
 
-Lista las operaciones de un worker propio cuyo resultado es desconocido: el kombify Guard registró que el efecto puede o no haber ocurrido y ninguna observación lo resolvió. Cada una valida cambios adicionales en el servidor. `state` es `reconciling` mientras el Guard sigue intentando resolverlo y `needs_operator` una vez que permanece sin resolver más allá del tiempo configurado (`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`, 30 minutos por defecto). El tiempo solo cambia cómo se muestra el resultado; nunca libera la valla. El worker de otro tenant u otro propietario es 404.
+Lista las operaciones de un worker propio cuyo resultado es desconocido: el kombify Guard registró que el efecto puede o no haber ocurrido y ninguna observación lo resolvió. Cada una valida cambios adicionales en el servidor. `state` es `reconciling` mientras el Guard sigue intentando resolverlo y `needs_operator` una vez que permanece sin resolver más allá del tiempo configurado (`HOMELAB_GUARD_OUTCOME_NEEDS_OPERATOR_AFTER`, 30 minutos por defecto). El tiempo solo cambia cómo se muestra el resultado; nunca libera la valla. Solo el propietario autenticado personalmente ve también las operaciones de rollback con un registro de comando ausente (`earlier_command_record_missing` o `command_record_beyond_retention`). Estas requieren `verifyGuardRollbackOutcome`. El worker de otro tenant u otro propietario es 404.
 
 ```bash
 homelab api workers outcomes list <id> [flags]
@@ -238,7 +238,7 @@ homelab api workers tenant-handoff confirm <id> [flags]
 
 Establece el ajuste de actualización de un servidor.
 
-Almacena el ajuste de actualización del servidor (`ask`, `automatic` o `with_stackkits_releases`) para el propietario del worker y registra el cambio con su actor en el registro de auditoría. Un `application_window` no nulo se acepta solo con `automatic`. La solicitud reemplaza el ajuste; omitir la ventana o proporcionar null la borra. Las versiones de StackKits mantienen su comportamiento existente. Reversible.
+Almacena el ajuste de actualización del servidor (`ask`, `automatic` o `with_stackkits_releases`) para el propietario del worker y registra el cambio con su actor en el registro de auditoría. Un `application_window` no nulo se acepta solo con `automatic` y limita las actualizaciones de aplicaciones a esas horas. La solicitud reemplaza el ajuste; omitir la ventana o proporcionar null la borra, y entonces las actualizaciones se ejecutan en cualquier momento. Las versiones de StackKits mantienen su comportamiento existente. Reversible.
 
 ```bash
 homelab api workers updates set <id> <behavior> [flags]
@@ -261,7 +261,7 @@ homelab api workers updates set <id> <behavior> [flags]
 
 Lee el ajuste de actualización de un servidor y la versión de StackKits pendiente.
 
-Para el propietario del worker. `behavior` es el único ajuste de actualización del servidor para su versión de StackKits y las aplicaciones que gestiona (D-2026-11-12-06): `ask` (predeterminado; las versiones de aplicación comprobadas se ofrecen con un clic), `automatic` (las versiones de StackKits comienzan sin clic; las versiones de aplicación comprobadas se aplican en la ventana de mantenimiento cuando esa acción exista) o `with_stackkits_releases` (las aplicaciones cambian solo con una versión de StackKits). Las correcciones de seguridad se ofrecen en todos los ajustes. Los hechos por aplicación están en el `version` del servicio. Una ventana configurada de aplicación se aplica a las actualizaciones individuales comprobadas de aplicaciones. La ejecución automática de aplicaciones permanece inactiva hasta que se completa la calificación del nodo.
+Para el propietario del worker. `behavior` es el único ajuste de actualización del servidor para su versión de StackKits y las aplicaciones que gestiona (D-2026-11-12-06): `ask` (predeterminado; las versiones nuevas de aplicaciones se ofrecen con un clic), `automatic` (las versiones de StackKits y la versión estable más reciente de cada aplicación en su línea principal instalada comienzan sin clic en cuanto se conocen) o `with_stackkits_releases` (las aplicaciones cambian solo con una versión de StackKits). Las correcciones de seguridad se ofrecen en todos los ajustes. Los hechos por aplicación están en el `version` del servicio. Un `application_window` limita las actualizaciones automáticas de aplicaciones a esas horas; sin uno, se ejecutan en cualquier momento.
 
 ```bash
 homelab api workers updates show <id> [flags]
@@ -276,3 +276,29 @@ homelab api workers updates show <id> [flags]
 | Argumento | Tipo | Descripción |
 | --- | --- | --- |
 | `<id>` | string | **Obligatorio.** ID del recurso. |
+
+## homelab api workers verify-guard-rollback-outcome
+
+Registra un resultado verificado para un rollback con un registro de comando ausente.
+
+Requiere el inicio de sesión personal del propietario actual, así como el ID de ejecución y la revisión devueltos por la lista de resultados. Las sesiones alojadas necesitan un segundo factor dentro de los últimos cinco minutos. Registra lo que el propietario comprobó en el servidor en una nota de como máximo 400 bytes UTF-8. No registra ninguna operación ni concesión nueva y no envía ningún comando. Un registro ausente nunca demuestra éxito. La respuesta tiene `fence_released` establecido en false.
+
+```bash
+homelab api workers verify-guard-rollback-outcome [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/workers/{id}/outcomes/{command_id}/verify-rollback` |
+| Cambia el estado | Sí |
+| Herramienta MCP | Ninguna |
+
+| Argumento | Tipo | Descripción |
+| --- | --- | --- |
+| `--id` | string | **Obligatorio.** ID del recurso. |
+| `--command-id` | string | **Obligatorio.** |
+| `--disposition` | string | **Obligatorio.** Uno de `verified_applied`, `verified_not_applied`. |
+| `--expected-revision` | integer | **Obligatorio.** |
+| `--note` | string | **Obligatorio.** Hasta 400 bytes UTF-8. |
+| `--rollback-run-id` | string | **Obligatorio.** La ejecución exacta devuelta por la lista personal de resultados. |
+| `--body` | json | Cuerpo de la solicitud JSON (`application/json`) como literal, `@path` o `-` para stdin. |

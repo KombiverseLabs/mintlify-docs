@@ -2,9 +2,9 @@
 title: "homelab api unifier"
 description: "Référence générée pour les commandes homelab api unifier"
 sidebarTitle: "unifier"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+<Note>Généré à partir de la version Homelab v0.65.58 (source `73ba9fb1a634`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
 
 ## homelab api unifier analyze
 
@@ -30,7 +30,7 @@ homelab api unifier analyze [flags]
 
 Met fin au brouillon du propriétaire connecté pour un processus de création.
 
-Supprime le brouillon du propriétaire d’un processus de création, après une création acceptée ou lorsque le propriétaire le quitte. Supprimer un brouillon inexistant réussit.
+Supprime le brouillon du propriétaire d’un processus de création, après une création acceptée ou lorsque le propriétaire le quitte. Supprimer un brouillon absent réussit, sauf pour adopt-existing, qui exige la valeur exacte updated_at de la révision enregistrée à écarter.
 
 ```bash
 homelab api unifier discard-creation-draft [flags]
@@ -46,7 +46,36 @@ homelab api unifier discard-creation-draft [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--expected-updated-at` | string | Obligatoire pour adopt-existing. Une révision modifiée ou écartée renvoie 409. |
 | `--key` | string | **Obligatoire.** Le processus de création et sa cible, tels que l’assistant les nomme (stack-create, stack-install-&lt;server&gt;, add-use-case-&lt;stack&gt;, add-server-&lt;stack&gt;). |
+
+## homelab api unifier fork-layout-blueprint
+
+Prépare des métadonnées de publication canoniques (données uniquement) pour un fork de configuration.
+
+Exécute l’éditeur StackKits épinglé sur un StackBlueprint portable ou un profil officiel sans inventaire local ni liaisons. Renvoie le JSON canonique de publication et de blueprint pour révision externe ; ne signe et ne téléverse jamais rien.
+
+```bash
+homelab api unifier fork-layout-blueprint [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/blueprints/fork` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--blueprint` | object | Document StackBlueprint portable. |
+| `--fork-of` | string | Empreinte exacte optionnelle de la publication parente. |
+| `--id` | string | **Obligatoire.** |
+| `--license` | string | **Obligatoire.** |
+| `--profile` | object | Sélection d’un profil StackKits publié. |
+| `--publisher` | string | **Obligatoire.** |
+| `--version` | string | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
 ## homelab api unifier get-creation-draft
 
@@ -66,6 +95,7 @@ homelab api unifier get-creation-draft [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
 | `--key` | string | **Obligatoire.** Le processus de création et sa cible, tels que l’assistant les nomme (stack-create, stack-install-&lt;server&gt;, add-use-case-&lt;stack&gt;, add-server-&lt;stack&gt;). |
 
 ## homelab api unifier layout recommend
@@ -138,6 +168,22 @@ homelab api unifier layout snooze <recommendation-id> [flags]
 | `--until` | string | **Obligatoire.** Fin du report, 90 jours au plus. |
 | `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
+## homelab api unifier list-layout-blueprint-gallery
+
+Liste les versions de configuration communautaires signées et les profils officiels.
+
+Lit l’index signé de la galerie de blueprints épinglé localement par l’opérateur aux côtés des profils officiels de la version StackKits épinglée. Une confiance de galerie manquante se dégrade proprement avec available=false sans désactiver l’échange privé ni les foyers installés.
+
+```bash
+homelab api unifier list-layout-blueprint-gallery [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/unifier/layout/blueprints/gallery` |
+| Modifie l’état | Non |
+| Outil MCP | Aucun |
+
 ## homelab api unifier pipeline preview
 
 Aperçu des résultats du pipeline sans effets secondaires.
@@ -196,6 +242,32 @@ homelab api unifier pipeline validate [flags]
 | --- | --- | --- |
 | `--body` | json | **Obligatoire.** Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
 
+## homelab api unifier preview-layout-blueprint
+
+Vérifie un StackBlueprint portable par rapport à un déploiement possédé.
+
+Exécute le compilateur StackKits épinglé avec le StackSpec actuel et l’inventaire de nœuds observé de ce déploiement. La requête fournit uniquement le blueprint portable (ou le profil publié), l’empreinte optionnelle de publication de la galerie et la liaison locale. Aucune configuration n’est enregistrée ni déployée.
+
+```bash
+homelab api unifier preview-layout-blueprint [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/unifier/layout/blueprints/preview` |
+| Modifie l’état | Oui |
+| Outil MCP | Aucun |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--binding` | object | Document DeploymentBinding local. |
+| `--blueprint` | object | Document StackBlueprint portable. |
+| `--profile` | object | Sélection d’un profil StackKits publié. |
+| `--publication-digest` | string | Empreinte exacte de la galerie publique à vérifier. |
+| `--server-id` | string | — |
+| `--stack-id` | string | — |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
 ## homelab api unifier put-creation-draft
 
 Conserve où en est le propriétaire connecté dans un processus de création.
@@ -214,8 +286,10 @@ homelab api unifier put-creation-draft [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
 | `--key` | string | **Obligatoire.** Le processus de création et sa cible, tels que l’assistant les nomme (stack-create, stack-install-&lt;server&gt;, add-use-case-&lt;stack&gt;, add-server-&lt;stack&gt;). |
 | `--answers` | object | **Obligatoire.** Les réponses de l’assistant sans secrets, 48 Kio au maximum. |
+| `--expected-updated-at` | string | Obligatoire pour adopt-existing. Envoyez la valeur exacte updated_at de la dernière lecture ou une chaîne vide pour ne créer qu’en cas d’absence. |
 | `--furthest` | string | **Obligatoire.** L’un de `goals`, `server`, `access`, `users`, `login`. |
 | `--process` | string | **Obligatoire.** L’un de `stack`, `place-on-server`, `add-server`, `add-server-found`, `join-on-server`, `add-use-case`, `homelab-settings`. |
 | `--step` | string | **Obligatoire.** L’un de `goals`, `server`, `access`, `users`, `login`. |
@@ -275,6 +349,22 @@ homelab api unifier unify [flags]
 | Argument | Type | Description |
 | --- | --- | --- |
 | `--body` | json | **Obligatoire.** Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
+## homelab api unifier use-cases
+
+Liste les cas d’usage proposés par kombify, avec leurs applications.
+
+Lisez-la avant de créer une application comme application propre : un cas d’usage qui apporte la même application, ou remplit la même fonction, est tenu à jour, sauvegardé et pris en charge par kombify, et s’ajoute avec create_wizard_run (mode kit_assignment extend, son id dans goals). Renvoie chaque cas d’usage proposé au propriétaire par la version StackKits épinglée : id, title, description, ses applications (recommended indique celle par défaut) et si cette version peut l’installer (deliverable). Ne modifie rien et ne dit rien de ce qui est installé ; get_server_applied_state y répond.
+
+```bash
+homelab api unifier use-cases [flags]
+```
+
+| | |
+| --- | --- |
+| HTTP | `GET /api/v1/stackkits/use-cases/summary` |
+| Modifie l’état | Non |
+| Outil MCP | `list_use_cases` |
 
 ## homelab api unifier validate
 

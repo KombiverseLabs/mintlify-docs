@@ -2,9 +2,9 @@
 title: "homelab api registry"
 description: "Référence générée pour les commandes homelab api registry"
 sidebarTitle: "registry"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>Généré à partir de la version Homelab v0.64.2 (source `a3ef7bf012d4`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
+<Note>Généré à partir de la version Homelab v0.65.58 (source `73ba9fb1a634`). Pour une version installée, `homelab api <command> --help` fait foi.</Note>
 
 ## homelab api registry services delete
 
@@ -28,11 +28,36 @@ homelab api registry services delete <service-id> [flags]
 | --- | --- | --- |
 | `<service-id>` | string | **Obligatoire.** ID d’exécution canonique du service. |
 
+## homelab api registry services detach-home-assistant
+
+Supprime le lien en lecture seule vers un Home Assistant existant.
+
+Supprime l’enregistrement observé créé par la liaison pour ce serveur. Home Assistant n’est pas contacté et continue de fonctionner sans changement, et aucun identifiant n’a été stocké avec le lien. L’appel est idempotent : sans lien, il répond `removed: false`. Un Home Assistant signalé par un serveur ou géré par kombify est refusé avec 409 `home_assistant_not_a_link`.
+
+```bash
+homelab api registry services detach-home-assistant [flags]
+```
+
+<Warning>Confirmation requise : cette opération supprime le lien en lecture seule vers ce Home Assistant. Home Assistant lui-même continue de fonctionner sans changement. Passez `--yes` ou répondez à l’invite ; une exécution non interactive sans `--yes` s’arrête avant toute requête avec le code de sortie 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/registry/services/home-assistant/detach` |
+| Modifie l’état | Oui |
+| Outil MCP | `detach_home_assistant_service` |
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
+| `--server-id` | string | **Obligatoire.** |
+| `--stack-id` | string | **Obligatoire.** |
+| `--body` | json | Corps de la requête JSON (`application/json`) sous forme littérale, `@path` ou `-` pour stdin. |
+
 ## homelab api registry services import
 
 Enregistre un service non géré qui s’exécute déjà sur un serveur possédé.
 
-Ajoute une ligne de service observé (non géré) pour un serveur d’une pile possédée. La ligne est indexée par pile, serveur et nom de service, de sorte que répéter l’appel met à jour la même ligne. Rien n’est déployé ni sondé. `name` ou `service_id` est obligatoire et est normalisé en clé minuscule. Une pile que l’appelant ne possède pas répond exactement comme une pile ou un serveur inconnu, avec 404.
+Ajoute une ligne de service observé (non géré) pour un serveur d’une pile possédée. La ligne est indexée par pile, serveur et nom de service, de sorte que répéter l’appel met à jour la même ligne. Un service signalé par un serveur ou géré par kombify est refusé avec 409 `service_already_known`. Rien n’est déployé ni sondé. `name` ou `service_id` est obligatoire et est normalisé en clé minuscule. Une pile que l’appelant ne possède pas répond exactement comme une pile ou un serveur inconnu, avec 404.
 
 ```bash
 homelab api registry services import [flags]
@@ -60,7 +85,7 @@ homelab api registry services import [flags]
 
 Lie une instance Home Assistant existante en lecture seule.
 
-Sonde une instance Home Assistant depuis un exécuteur local avec le jeton d’accès de longue durée détenu dans l’élément kombify Vault `token_wallet_item_id` (un élément kombify Vault attribué à Homelab, ou un élément de clé d’API ou de jeton OAuth kombify Vault intégré dont l’URL nomme cette instance ; résolu dans Homelab, jamais renvoyé) et enregistre un service observé en lecture seule. Ce contrat n’accepte aucun jeton. Le jeton est utilisé pour cette sonde uniquement et n’est jamais stocké dans la ligne du registre. Installations auto-hébergées uniquement (503 `lan_executor_unavailable` sinon). L’appel est idempotent : une instance déjà liée renvoie `existing: true` sans nouvelle sonde.
+Sonde une instance Home Assistant depuis un exécuteur local avec le jeton d’accès de longue durée détenu dans l’élément kombify Vault `token_wallet_item_id` (un élément kombify Vault attribué à Homelab, ou un élément de clé d’API ou de jeton OAuth kombify Vault intégré dont l’URL nomme cette instance ; résolu dans Homelab, jamais renvoyé) et enregistre un service observé en lecture seule. Ce contrat n’accepte aucun jeton. Le jeton est utilisé pour cette sonde uniquement et n’est jamais stocké dans la ligne du registre. Installations auto-hébergées uniquement (503 `lan_executor_unavailable` sinon). L’appel est idempotent : une instance liée est sondée de nouveau et ne renvoie `existing: true` que tant qu’elle signale l’ID d’installation qui a été lié. Il s’agit d’une empreinte de l’ID d’instance aléatoire de Home Assistant, et non de son nom, et une copie exacte possède la même. Une autre installation est refusée avec 409 `home_assistant_instance_changed`. Sans cet ID alors ou maintenant, par exemple sans l’intégration StackKits ou un jeton d’administrateur, elle est refusée avec 409 `home_assistant_identity_unproven` ; détachez-la et liez-la de nouveau. Une autre adresse ou méthode d’installation pour un serveur déjà lié est refusée avec 409 `home_assistant_link_conflict`. Une méthode d’installation contredite par l’instance est refusée avec 409 `home_assistant_type_conflict`. Une version Core non prise en charge ou illisible est refusée avec 409 `home_assistant_version_unsupported`, y compris pour une instance liée. Aucun refus n’enregistre ni ne modifie quoi que ce soit.
 
 ```bash
 homelab api registry services import-home-assistant [flags]
@@ -74,6 +99,7 @@ homelab api registry services import-home-assistant [flags]
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `--expected-creation-scope` | string | Les pages du navigateur envoient la valeur creationScope renvoyée par whoami pour cette page. Une incohérence avec le tenant et le propriétaire authentifiés renvoie 409 avant toute lecture ou modification. Cette valeur n’accorde aucun droit. |
 | `--installation-method` | string | **Obligatoire.** L’un de `haos`, `container`. |
 | `--server-id` | string | **Obligatoire.** |
 | `--stack-id` | string | **Obligatoire.** |
@@ -101,7 +127,7 @@ homelab api registry services list [flags]
 
 Valide un point de terminaison Home Assistant et exécute sa sonde de capacités en lecture seule.
 
-La moitié hors garde du flux guidé de connexion Home Assistant : valide le point de terminaison et sonde l’instance sans stocker d’identifiant et sans créer ni modifier de ligne de registre. Un corps contenant uniquement une URL valide et normalise le point de terminaison (`validated: true`) et ne contacte jamais l’instance. Un corps qui nomme aussi l’élément kombify Vault `token_wallet_item_id` (un élément kombify Vault attribué à Homelab, ou un élément de clé d’API ou de jeton OAuth kombify Vault intégré dont l’URL nomme cette instance ; résolu dans Homelab, jamais renvoyé) lit en plus les capacités de l’instance ; nommer ensemble un `token` en ligne et un élément Vault est refusé avec 400. L’identifiant est utilisé pour cet appel uniquement et n’est jamais stocké. La sonde s’exécute sur un exécuteur local, de sorte qu’une installation hébergée répond 503 `lan_executor_unavailable`. Rien ne change, donc l’appel n’exige aucune clé d’idempotence.
+La moitié hors garde du flux guidé de connexion Home Assistant : valide le point de terminaison et sonde l’instance sans stocker d’identifiant et sans créer ni modifier de ligne de registre. Un corps contenant uniquement une URL valide et normalise le point de terminaison (`validated: true`) et ne contacte jamais l’instance. Un corps qui nomme aussi l’élément kombify Vault `token_wallet_item_id` (un élément kombify Vault attribué à Homelab, ou un élément de clé d’API ou de jeton OAuth kombify Vault intégré dont l’URL nomme cette instance ; résolu dans Homelab, jamais renvoyé) lit en plus les capacités de l’instance. Homelab envoie alors le jeton de cet élément à `url` : ne nommez donc que l’instance à laquelle appartient l’élément ; comme un identifiant stocké quitte Homelab vers l’adresse nommée, l’outil est déclaré comme une écriture vers un système externe et non une lecture, bien que rien ne soit stocké ni modifié. Nommer ensemble un `token` en ligne et un élément Vault est refusé avec 400. L’identifiant est utilisé pour cet appel uniquement et n’est jamais stocké. La sonde s’exécute sur un exécuteur local, de sorte qu’une installation hébergée répond 503 `lan_executor_unavailable`. Un appel répété sonde de nouveau ; une clé d’idempotence n’a aucun effet.
 
 ```bash
 homelab api registry services probe-home-assistant [flags]
@@ -110,7 +136,7 @@ homelab api registry services probe-home-assistant [flags]
 | | |
 | --- | --- |
 | HTTP | `POST /api/v1/registry/services/home-assistant/probe` |
-| Modifie l’état | Non |
+| Modifie l’état | Oui |
 | Outil MCP | `probe_home_assistant_service` |
 
 | Argument | Type | Description |

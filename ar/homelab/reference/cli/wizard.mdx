@@ -2,9 +2,9 @@
 title: "homelab api wizard"
 description: "المرجع المولَّد لأوامر homelab api wizard"
 sidebarTitle: "wizard"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>مولَّد من إصدار Homelab v0.64.2 (المصدر `a3ef7bf012d4`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
+<Note>مولَّد من إصدار Homelab v0.65.58 (المصدر `73ba9fb1a634`). بالنسبة إلى إصدار مثبَّت، فإن `homelab api <command> --help` هو المرجع.</Note>
 
 ## homelab api wizard preview
 
@@ -27,6 +27,34 @@ homelab api wizard preview [flags]
 | `--base-spec` | object | المواصفات الحالية للنشر الجاري الانضمام إليه؛ مطلوب لمعاينات الانضمام. |
 | `--intent` | object | **مطلوب.** قصد معالج مغلق (homelab.wizard-intent/v1). يسقطه الخادم الخلفي على بذرة حزمة StackKits المثبَّتة؛ ولا تُرسل هوية المالك هنا أبداً. |
 | `--smart-home-context` | object | — |
+| `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
+
+## homelab api wizard remote connect
+
+ربط خادم عبر SSH قبل إنشاء مختبر منزلي عليه.
+
+يثبّت برنامج kombify على الخادم باستخدام تسجيل دخول SSH المحدد وينتظر حتى يسجل الخادم نفسه؛ ولا يُنشأ أي مختبر منزلي. ويحتاج إنشاء مختبر منزلي بعنوان kombify.me خاص به إلى هذه الخطوة أولًا لأن الخادم نفسه هو الذي يطلب ذلك العنوان. لتسجيل دخول الشخص نفسه فقط: يحصل الوكيل على 403. تكون بيانات الاعتماد عنصر وصول عقدة في kombify Vault ‏(`ssh_wallet_item_id` مرتبطًا بالمضيف) أو، في عمليات النشر التي تقرأ kombify Vault المدمج، تسمية مفتاح SSH مخزَّن. ولا يقبل هذا العقد أي كلمة مرور أو مفتاح خاص. ويجيب الاتصال الذي لم يتحقق بالرمز 200 مع `success: false` و`reason_code` والخطأ.
+
+```bash
+homelab api wizard remote connect [flags]
+```
+
+<Warning>يتطلب تأكيداً: تسجّل هذه العملية الدخول إلى الخادم عبر SSH وتثبّت برنامج kombify عليه؛ ليصبح الخادم تابعًا لهذا الحساب. مرّر `--yes` أو أجب عن المطالبة؛ ويتوقف التشغيل غير التفاعلي من دون `--yes` قبل إرسال أي طلب برمز الخروج 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/remote/connect` |
+| يغيّر الحالة | نعم |
+| أداة MCP | لا شيء |
+
+| الوسيط | النوع | الوصف |
+| --- | --- | --- |
+| `--auth-method` | string | إحدى القيمتين `ssh-key`، `password`. الافتراضي `"ssh-key"`. |
+| `--host` | string | **مطلوب.** |
+| `--port` | integer | الافتراضي `22`. |
+| `--ssh-key-label` | string | تسمية مفتاح SSH مخزَّن؛ فقط في عمليات النشر التي تقرأ kombify Vault المدمج. |
+| `--ssh-wallet-item-id` | string | عنصر وصول عقدة في kombify Vault يحتفظ بمفتاح SSH أو كلمة المرور. |
+| `--user` | string | **مطلوب.** |
 | `--body` | json | جسم طلب JSON (`application/json`) كقيمة حرفية أو `@path` أو `-` لـ stdin. |
 
 ## homelab api wizard remote test-ssh
@@ -59,7 +87,7 @@ homelab api wizard remote test-ssh [flags]
 
 تشغيل معالج الإنشاء لتأسيس نشر StackKit أو الانضمام إليه أو توسيعه.
 
-يحفظ تشغيل معالج واحداً للمالك المصادَق عليه. ينشئ تشغيل found النشر وأول خادم فيه، ويضيف تشغيل join عقدة، ويضيف تشغيل extend حالات استخدام؛ ويؤسس أول تشغيل في Homelab ذلك المختبر بينما تُحوَّل طلبات التشغيل الأول اللاحقة إلى توسعات. يطلب النقل kombify-cloud خادماً مُداراً مفوتراً، وينشئ النقل hypervisor ضيفاً على المشرف الافتراضي للمالك، ويسجّل connect-remote عبر SSH. وتتطلب عمليات join وextend وmanaged وhypervisor المفتاح `X-Idempotency-Key`؛ وتعيد إعادة المحاولة بالمفتاح والطلب نفسيهما النتيجة الأصلية. ويحصل تشغيل found لـ Basement مع وصول remote-private ومن دون `domain_base` وبنقل غير kombify-cloud على منطقة تثبيت kombify.me الخاصة به `&lt;base&gt;.kombify.me` كنطاق: قبل الإسقاط يسجّل المعالج الأساس الذي يربطه kombify.me بمكدس التشغيل المقترن بالمفتاح، لذا فهو يتطلب أيضاً `X-Idempotency-Key` وتحتفظ إعادة المحاولة بالمفتاح نفسه بالمنطقة نفسها. وعندما لا يتوفر kombify.me يُعلَّق التشغيل بالرمز 503 `wizard_install_zone_unavailable` (قابل لإعادة المحاولة) ولا يُحفظ أي نشر أو مختبر منزلي أو خادم أو مهمة، بل حجز التشغيل المقترن بالمفتاح فقط. ويجيب الرفض الصادر عن kombify.me بالرمز 409 `wizard_install_zone_refused` مع `upstream_error_code`، بما في ذلك `quota_exceeded` عند بلوغ حد الأساسات للمالك (غير قابل لإعادة المحاولة).
+يحفظ تشغيل معالج واحداً للمالك المصادَق عليه. ينشئ تشغيل found النشر وأول خادم فيه، ويضيف تشغيل join عقدة، ويضيف تشغيل extend حالات استخدام؛ ويؤسس أول تشغيل في Homelab ذلك المختبر بينما تُحوَّل طلبات التشغيل الأول اللاحقة إلى توسعات. يطلب النقل kombify-cloud خادماً مُداراً مفوتراً، وينشئ النقل hypervisor ضيفاً على المشرف الافتراضي للمالك، ويسجّل connect-remote عبر SSH. وتتطلب عمليات join وextend وmanaged وhypervisor المفتاح `X-Idempotency-Key`؛ وتعيد إعادة المحاولة بالمفتاح والطلب نفسيهما النتيجة الأصلية. ويحصل تشغيل found لـ Basement مع وصول remote-private ومن دون `domain_base` وبنقل غير kombify-cloud على عنوان kombify.me الخاص به `&lt;base&gt;.kombify.me` كنطاق، مسجَّلًا تحت حساب الشخص في kombify، لذا فهو يتطلب أيضًا `X-Idempotency-Key`. ولا يستطيع تأكيد ذلك إلا الشخص نفسه: يجيب الطلب الأول بـ 409 `wizard_address_confirmation_required` مع `address_confirmation` ‏(`ref` و`proof`). ويرسل العميل المسجَّل دخول الشخص فيه `proof` دون تغيير إلى `/v1/subdomains/auth/register` في واجهة kombify API ثم يرسل التشغيل نفسه مجددًا مع `address_enrollment` (قيمة `enrollment_id` المُجاب بها كـ `id`، و`ref`). أما الوكيل فيطلب من الشخص إكمال الإعداد في تطبيق Homelab. وعندما لا يتوفر kombify.me يُعلَّق التشغيل بالرمز 503 `wizard_install_zone_unavailable` (قابل لإعادة المحاولة) ولا يُحفظ أي نشر أو مختبر منزلي أو خادم أو مهمة، بل حجز التشغيل المقترن بالمفتاح فقط. ويجيب الرفض الصادر عن kombify.me بالرمز 409 `wizard_install_zone_refused` مع نص kombify.me كإرشاد، مثلًا عند بلوغ عدد المختبرات المنزلية المسموح به في الخطة. ولا يتلقى `bootstrap_token` إلا استدعاء الشخص نفسه؛ أما الاستدعاء عبر MCP، أو الذي وقّعه Gateway لوكيل، فيتلقى `guidance` بدلًا من ذلك لأن Homelab يمرّر الرمز إلى الإطلاق بنفسه. ويتطلب طلب `smart-home` مع Home Assistant إجابة الشخص `instance-origin` (`existing` أو `new`) في الطلب نفسه، في كل وضع وخادم وأيًا كان ما عُثر عليه هناك. ودونه، أو مع قيمة فارغة أو مجهولة، يجيب التشغيل بـ 409 `existing_home_assistant_undecided` ولا يُحجَز أو يُحفَظ أو يُنشَأ شيء. وبالنسبة لخادم قائم مسمّى تحمل التفاصيل `home_assistant_present` و`existing_app_search`. ولا يُسأل النشر الذي يمتلك Smart Home بالفعل مجددًا. وتبقى رغبة smart-home المحفوظة سابقًا وليست جزءًا من هذا الطلب محفوظة دون أثر.
 
 ```bash
 homelab api wizard runs create [flags]
@@ -75,7 +103,9 @@ homelab api wizard runs create [flags]
 
 | الوسيط | النوع | الوصف |
 | --- | --- | --- |
-| `--x-idempotency-key` | string | **مطلوب.** مفتاح محاولة ثابت بحد أقصى 256 حرفاً. لا يقبل المعالج غياب المفتاح إلا لعمليات found على النقل install-command أو connect-remote التي لا تحتاج إلى منطقة تثبيت kombify.me. |
+| `--x-idempotency-key` | string | **مطلوب.** مفتاح محاولة ثابت بحد أقصى 256 حرفاً. لا يقبل المعالج غياب المفتاح إلا لعمليات found على النقل install-command أو connect-remote التي لا تحتاج إلى عنوان kombify.me. |
+| `--address-enrollment` | object | تأكيد الشخص لعنوان kombify.me الخاص بالمختبر المنزلي بعد 409 `wizard_address_confirmation_required`. ولا يُعدّ جزءًا من الطلب الذي تُقارَن به إعادة المحاولة. |
+| `--home-address-email` | string | عنوان البريد الإلكتروني الذي أكّد الشخص به عنوان kombify.me الخاص بالمنزل. مطلوب لتشغيل found يأخذ ذلك العنوان من خادمه؛ ويجيب أي عنوان آخر بـ 409 `wizard_home_address_unconfirmed`. |
 | `--intent` | object | **مطلوب.** قصد معالج مغلق (homelab.wizard-intent/v1). يسقطه الخادم الخلفي على بذرة حزمة StackKits المثبَّتة؛ ولا تُرسل هوية المالك هنا أبداً. |
 | `--managed` | object | اختيار المزوّد المُدار للنقل kombify-cloud. |
 | `--owner` | object | خيارات تهيئة المالك للتشغيل الأول؛ تُتجاهل في عمليات التوسيع. |

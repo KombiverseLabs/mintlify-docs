@@ -2,9 +2,9 @@
 title: "homelab api wizard"
 description: "Generierte Referenz für die Befehle unter homelab api wizard"
 sidebarTitle: "wizard"
-release: "v0.64.2"
+release: "v0.65.58"
 ---
-<Note>Generiert aus dem Homelab-Release v0.64.2 (Quelle `a3ef7bf012d4`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
+<Note>Generiert aus dem Homelab-Release v0.65.58 (Quelle `73ba9fb1a634`). Für eine installierte Version ist `homelab api <command> --help` maßgeblich.</Note>
 
 ## homelab api wizard preview
 
@@ -27,6 +27,34 @@ homelab api wizard preview [flags]
 | `--base-spec` | object | Aktuelle Spec des Deployments, dem beigetreten wird; erforderlich für Join-Vorschauen. |
 | `--intent` | object | **Erforderlich.** Geschlossene Wizard-Absicht (homelab.wizard-intent/v1). Das Backend projiziert sie auf das gepinnte StackKits-Kit-Seed; die Owner-Identität reist nie hierher. |
 | `--smart-home-context` | object | — |
+| `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
+
+## homelab api wizard remote connect
+
+Einen Server per SSH verbinden, bevor ein Homelab darauf erstellt wird.
+
+Installiert das kombify-Programm mit der angegebenen SSH-Anmeldung auf dem Server und wartet, bis der Server sich selbst registriert hat; es wird noch kein Homelab erstellt. Das Erstellen eines Homelabs mit eigener kombify.me-Adresse benötigt dies zuerst, da der Server selbst diese Adresse anfordert. Nur die eigene Anmeldung der Person: Ein Agent erhält 403. Die Zugangsdaten sind ein kombify-Vault-Node-Zugriffseintrag (`ssh_wallet_item_id`, an den Host gebunden) oder, auf Deployments, die den eingebauten kombify-Vault lesen, das Label eines gespeicherten SSH-Schlüssels. Dieser Vertrag akzeptiert kein Passwort und keinen privaten Schlüssel. Eine nicht zustande gekommene Verbindung antwortet 200 mit `success: false`, einem `reason_code` und dem Fehler.
+
+```bash
+homelab api wizard remote connect [flags]
+```
+
+<Warning>Erfordert Bestätigung: Diese Operation meldet sich per SSH am Server an und installiert das kombify-Programm darauf; der Server gehört danach zu diesem Konto. Übergib `--yes` oder beantworte die Rückfrage; ein nicht interaktiver Lauf ohne `--yes` stoppt vor jeder Anfrage mit Exit-Code 9.</Warning>
+
+| | |
+| --- | --- |
+| HTTP | `POST /api/v1/wizard/remote/connect` |
+| Ändert Zustand | Ja |
+| MCP-Tool | Keine |
+
+| Argument | Typ | Beschreibung |
+| --- | --- | --- |
+| `--auth-method` | string | Mögliche Werte: `ssh-key`, `password`. Standard `"ssh-key"`. |
+| `--host` | string | **Erforderlich.** |
+| `--port` | integer | Standard `22`. |
+| `--ssh-key-label` | string | Label eines gespeicherten SSH-Schlüssels; nur auf Deployments, die den eingebauten kombify-Vault lesen. |
+| `--ssh-wallet-item-id` | string | kombify-Vault-Node-Zugriffseintrag mit dem SSH-Schlüssel oder Passwort. |
+| `--user` | string | **Erforderlich.** |
 | `--body` | json | JSON-Request-Body (`application/json`) als Literal, `@path` oder `-` für stdin. |
 
 ## homelab api wizard remote test-ssh
@@ -59,7 +87,7 @@ homelab api wizard remote test-ssh [flags]
 
 Den Erstellungs-Wizard ausführen, um ein StackKit-Deployment zu gründen, ihm beizutreten oder es zu erweitern.
 
-Persistiert einen Wizard-Lauf für den authentifizierten Owner. Ein found-Lauf erstellt das Deployment und seinen ersten Server, ein join-Lauf fügt einen Node hinzu und ein extend-Lauf fügt Anwendungsfälle hinzu; der erste Lauf in einer Homelab gründet sie und spätere First-Run-Anfragen werden zu Erweiterungen umgewandelt. Der kombify-cloud-Transport bestellt einen abgerechneten verwalteten Server, der Hypervisor-Transport erstellt einen Gast auf dem Hypervisor des Owners und connect-remote schreibt per SSH ein. Join-, Extend-, Managed- und Hypervisor-Läufe erfordern `X-Idempotency-Key`; ein Replay mit demselben Key und derselben Anfrage gibt das ursprüngliche Ergebnis. Ein found-Basement-Lauf mit remote-private Zugriff, ohne `domain_base` und mit einem anderen Transport als kombify-cloud erhält seine kombify.me-Installationszone `&lt;base&gt;.kombify.me` als Domain: Vor der Projektion registriert der Handler die Basis, die kombify.me an den keyed Stack des Laufs bindet, sodass er ebenfalls `X-Idempotency-Key` erfordert, und ein erneuter Versuch mit demselben Key behält dieselbe Zone. Ist kombify.me nicht verfügbar, wird der Lauf mit 503 `wizard_install_zone_unavailable` gehalten (wiederholbar); kein Deployment, Homelab, Server oder Job wird persistiert, nur die keyed Lauf-Reservierung. Eine von kombify.me genannte Ablehnung antwortet 409 `wizard_install_zone_refused` mit `upstream_error_code`, einschließlich `quota_exceeded`, wenn das Basis-Limit des Owners erreicht ist (nicht wiederholbar).
+Persistiert einen Wizard-Lauf für den authentifizierten Owner. Ein found-Lauf erstellt das Deployment und seinen ersten Server, ein join-Lauf fügt einen Node hinzu und ein extend-Lauf fügt Anwendungsfälle hinzu; der erste Lauf in einer Homelab gründet sie und spätere First-Run-Anfragen werden zu Erweiterungen umgewandelt. Der kombify-cloud-Transport bestellt einen abgerechneten verwalteten Server, der Hypervisor-Transport erstellt einen Gast auf dem Hypervisor des Owners und connect-remote schreibt per SSH ein. Join-, Extend-, Managed- und Hypervisor-Läufe erfordern `X-Idempotency-Key`; ein Replay mit demselben Key und derselben Anfrage gibt das ursprüngliche Ergebnis. Ein found-Basement-Lauf mit remote-private Zugriff, ohne `domain_base` und mit einem anderen Transport als kombify-cloud erhält seine eigene kombify.me-Adresse `&lt;base&gt;.kombify.me` als Domain, eingeschrieben unter dem kombify-Konto der Person, sodass er ebenfalls `X-Idempotency-Key` erfordert. Nur die Person kann das bestätigen: Die erste Anfrage antwortet 409 `wizard_address_confirmation_required` mit `address_confirmation` (`ref` und `proof`). Der angemeldete Client der Person sendet `proof` unverändert an `/v1/subdomains/auth/register` der kombify API und sendet denselben Lauf erneut mit `address_enrollment` (die erhaltene `enrollment_id` als `id`, sowie `ref`). Ein Agent bittet die Person, die Einrichtung in der Homelab-App abzuschließen. Ist kombify.me nicht verfügbar, wird der Lauf mit 503 `wizard_install_zone_unavailable` gehalten (wiederholbar); kein Deployment, Homelab, Server oder Job wird persistiert, nur die keyed Lauf-Reservierung. Eine von kombify.me genannte Ablehnung antwortet 409 `wizard_install_zone_refused` mit dem Text von kombify.me als Hinweis, zum Beispiel wenn die Anzahl der Homelabs des Tarifs erreicht ist. Nur der eigene Aufruf der Person erhält `bootstrap_token`; ein Aufruf über MCP oder einer, den das Gateway für einen Agent signiert hat, erhält stattdessen `guidance`, weil Homelab das Token selbst an das Rollout weitergibt. Eine Anfrage für `smart-home` mit Home Assistant braucht in derselben Anfrage die Antwort der Person `instance-origin` (`existing` oder `new`), in jedem Modus und auf jedem Server und unabhängig davon, was dort gefunden wurde. Ohne sie oder mit einem leeren oder unbekannten Wert antwortet der Lauf 409 `existing_home_assistant_undecided` und nichts wird reserviert, gespeichert oder erstellt. Für einen genannten vorhandenen Server tragen die Details `home_assistant_present` und `existing_app_search`. Ein Deployment, das bereits Smart Home hat, wird nicht erneut gefragt. Ein früher gespeicherter Smart-Home-Wunsch, der nicht Teil dieser Anfrage ist, bleibt gespeichert und hat keine Wirkung.
 
 ```bash
 homelab api wizard runs create [flags]
@@ -75,7 +103,9 @@ homelab api wizard runs create [flags]
 
 | Argument | Typ | Beschreibung |
 | --- | --- | --- |
-| `--x-idempotency-key` | string | **Erforderlich.** Stabiler Versuchs-Key, höchstens 256 Zeichen. Der Handler akzeptiert einen fehlenden Key nur für found-Läufe auf dem install-command- oder connect-remote-Transport, die keine kombify.me-Installationszone brauchen. |
+| `--x-idempotency-key` | string | **Erforderlich.** Stabiler Versuchs-Key, höchstens 256 Zeichen. Der Handler akzeptiert einen fehlenden Key nur für found-Läufe auf dem install-command- oder connect-remote-Transport, die keine kombify.me-Adresse brauchen. |
+| `--address-enrollment` | object | Bestätigung der kombify.me-Adresse des Homelabs durch die Person nach einem 409 `wizard_address_confirmation_required`. Ist nicht Teil der Anfrage, mit der ein Replay verglichen wird. |
+| `--home-address-email` | string | Die E-Mail-Adresse, mit der die Person die eigene kombify.me-Adresse des Homes bestätigt hat. Erforderlich für einen found-Lauf, der diese Adresse von seinem Server übernimmt; eine andere antwortet 409 `wizard_home_address_unconfirmed`. |
 | `--intent` | object | **Erforderlich.** Geschlossene Wizard-Absicht (homelab.wizard-intent/v1). Das Backend projiziert sie auf das gepinnte StackKits-Kit-Seed; die Owner-Identität reist nie hierher. |
 | `--managed` | object | Auswahl des verwalteten Anbieters für den kombify-cloud-Transport. |
 | `--owner` | object | Owner-Bootstrap-Optionen für einen ersten Lauf; bei Erweiterungsläufen ignoriert. |
