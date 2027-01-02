@@ -1,0 +1,70 @@
+---
+title: "Eigene Anwendungen betreiben"
+description: "Eigene Container und Docker-Compose-Projekte im Homelab hinzufügen, App-Rezepte nutzen, Katalog-Apps wünschen sowie Anmelde- und Netzwerkgrenzen verstehen"
+sidebarTitle: "Eigene Anwendungen"
+icon: "cubes"
+---
+
+Über die kuratierten StackKits-Anwendungsfälle hinaus kannst du mit Homelab **eigene Anwendungen** auf einem verbundenen Server betreiben — entweder aus bekannten Self-Hosting-App-Rezepten oder durch Einfügen einer eigenen Docker-Compose-Datei. Außerdem kannst du kombify über **App-Wünsche** mitteilen, welche Anwendungen du dir im integrierten Katalog wünschst.
+
+<Note>
+Eigene Anwendungen laufen auf deinem eigenen Server innerhalb des Routers, TLS- und Backup-Lebenszyklus deines Homelabs. kombify testet kuratierte Katalog-Releases, keine benutzerdefinierten Container-Images von Drittanbietern.
+</Note>
+
+## Beliebige App hinzufügen: Rezepte oder Docker Compose
+
+Öffne deinen Server in Homelab und wähle **App hinzufügen**. Du hast zwei Möglichkeiten zu starten:
+
+- **Nach Namen suchen (App-Rezepte):** Suche nach dem Namen einer Self-Hosting-Anwendung. Falls kombify sie bereits als kuratierten Anwendungsfall anbietet, verweist Homelab dich direkt dorthin. Andernfalls kannst du ein bekanntes Rezept auswählen oder eine Konfiguration wiederverwenden, die bereits in deinem Homelab lief.
+- **Docker-Compose-Text einfügen:** Füge eine Docker-Compose-Definition (bis zu 64 KB) für einen einzelnen HTTP-Container oder ein Multi-Container-Compose-Projekt ein (bis zu acht Dienste in einem gemeinsamen privaten Projektnetzwerk, mit einem gerouteten Webdienst). Lasse echte Passwörter aus dem eingefügten Text heraus — Geheimnisse werden separat im verschlüsselten Node-Speicher hinterlegt.
+
+## Plan prüfen, bevor etwas startet
+
+Bevor ein Container erstellt oder geändert wird, prüft dein Server die App und zeigt einen nachvollziehbaren Plan an:
+
+1. **Image-Prüfung:** Getaggte Images werden gegen eine öffentliche HTTPS-Registry zu einem exakten, unveränderlichen Digest aufgelöst, damit ein verschobener Tag nicht unbemerkt austauschen kann, was auf deinem Server läuft.
+2. **Sicherheitsprüfungen:** Anwendungen, die Host-Root-Rechte, Host-Networking, beliebige Host-Ordner, den Docker-Socket, Hardware-Geräte oder Router-Override-Labels anfordern, werden abgelehnt, bevor etwas geändert wird.
+3. **Klare Zusammenfassung:** Der Plan zeigt die Webadresse (`own-<name>` unter deiner Homelab-Domain), wer sie öffnen darf, ob ausgehender Internetzugriff ein- oder ausgeschaltet ist, was im Backup enthalten ist und welche Einstellungen von der ursprünglichen Compose-Datei abweichen.
+4. **Zur Einrichtung bestätigen:** Nichts wird heruntergeladen oder gestartet, bis du **Einrichten** wählst.
+
+## Anmeldung und LAN-only-Grenze
+
+Jede eigene Anwendung nutzt automatisch den HTTPS-Router und die TLS-Zertifikate deines Homelabs. Du entscheidest, ob sie durch die Homelab-Anmeldung geschützt ist:
+
+- **Mit Homelab-Anmeldung geschützt (Standard):** Eigentümer, Administratoren und Haushaltsmitglieder melden sich mit ihrer Homelab-Browsersitzung an. Die App folgt der Reichweite deines Homelabs — unterwegs erreichbar, wenn dein Homelab von außen offen ist, oder nur im Heimnetz, wenn dein Homelab ausschließlich lokal läuft.
+- **Anmeldung ausgeschaltet (nur LAN):** Wenn du die Homelab-Anmeldung für eine eigene Anwendung ausschaltest, antwortet sie **ausschließlich im Heimnetzwerk** — selbst auf einem Homelab, das ansonsten von außen erreichbar ist. Unauthentifizierte Anwendungen werden niemals im öffentlichen Internet freigegeben.
+
+## Netzwerk- und Internet-Isolation
+
+Eigene Anwendungen sind standardmäßig von deinem Server und von deinen anderen Apps isoliert:
+
+| Konfiguration | Ausgehendes Internet | Zugriff auf andere Apps oder Host |
+| --- | --- | --- |
+| **Einzelner Container (Standard)** | Aus | Blockiert; nur private Bridge, keine offenen Host-Ports |
+| **Einzelner Container mit aktiviertem Internet** | Nur öffentliche IPv4-Ziele, durchgesetzt über eine verwaltete Host-Firewall pro App | Blockiert; LAN-Bereiche, Host-Adressen und Router-Ingress bleiben gesperrt |
+| **Multi-Container-Compose-Projekt** | Aus | Nur privates Projektnetzwerk; ausschließlich der eine geroutete Webdienst ist über den Homelab-Router erreichbar |
+
+Wenn ausgehendes Internet für einen einzelnen Container aktiviert ist, wendet dein Server ein dediziertes Firewall-Regelwerk pro Anwendung an und stellt es nach einem Neustart fail-closed wieder her, bevor der Container erneut gestartet wird.
+
+## Backups, Updates und automatisches Rollback
+
+- **Backup:** Jedes deklarierte benannte Datenvolume deiner eigenen Anwendung (oder jedes Dienstes in einem Compose-Projekt) ist im Homelab-Backup enthalten. Wenn du eine eigene Anwendung entfernst, bleibt ihr Datenvolume im Backup erhalten, sofern du die Daten nicht ausdrücklich löschst.
+- **Updates mit Daten-Checkpoints:** Wenn du eine eigene Einzelcontainer-Anwendung auf einen neueren Versions-Tag aktualisierst, erstellt dein Server zuerst einen geprüften Daten-Checkpoint, startet die neue Version und prüft, ob sie stabil läuft. Bleibt die neue Version nicht gesund, stellt dein Server automatisch sowohl das vorherige Image als auch den gespeicherten Daten-Checkpoint wieder her.
+- **Starten, Stoppen, Neustarten und Protokolle:** Verwalte den Lebenszyklus und lies begrenzte, um Geheimnisse bereinigte Protokolle direkt auf der App-Seite in Homelab.
+
+Läuft auf deinem Server bereits ein Container, den StackKits nicht installiert hat? Siehe [Placement Board und Stack it](/de/apps/homelab/placement-and-stack-it), um ihn ohne Datenverlust unter denselben Backup-, Update- und Rollback-Lebenszyklus zu bringen.
+
+## Eine App wünschen
+
+Wenn eine gewünschte Anwendung noch nicht im StackKits-Katalog enthalten ist, wähle in Homelab **App wünschen** und gib den Namen ein:
+
+- **Datenschutzfreundliche Zählung:** kombify zählt, wie viele Menschen sich eine App wünschen, nicht wer sie angefragt hat.
+- **Bis zu 50 aktive Wünsche:** Du kannst deine Liste unter **Deine Wünsche** einsehen und jeden Wunsch jederzeit zurückziehen, um einen Platz freizugeben.
+- **Transparenter Status:** Jeder Wunsch zeigt, ob er **Noch offen**, **Geplant**, **Jetzt verfügbar** oder **Nicht geplant** ist (mit Begründung, z. B. Lizenzbeschränkungen, Sicherheitsbedenken, unbetreutes Upstream-Projekt oder eine bestehende Katalog-App, die den Bedarf bereits abdeckt).
+
+## Weiterführende Seiten
+
+- [Placement Board und Stack it](/de/apps/homelab/placement-and-stack-it)
+- [Dein Homelab im Alltag](/de/apps/homelab/daily-use)
+- [kombify.me](/de/kombify-me/overview)
+- [So funktioniert die Anmeldung](/de/identity/how-sign-in-works)

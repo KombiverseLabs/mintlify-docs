@@ -1,0 +1,70 @@
+---
+title: "Exécuter vos propres applications"
+description: "Ajoutez des conteneurs personnalisés et des projets Docker Compose à votre homelab, utilisez des recettes d'applications, soumettez des souhaits au catalogue et comprenez les limites d'accès et réseau"
+sidebarTitle: "Propres applications"
+icon: "cubes"
+---
+
+Au-delà des cas d'usage sélectionnés par StackKits, Homelab vous permet d'exécuter **vos propres applications** sur un serveur connecté — soit en choisissant parmi des recettes d'applications auto-hébergées connues, soit en collant votre propre fichier Docker Compose. Vous pouvez également indiquer à kombify quelles applications vous souhaitez voir ajoutées au catalogue intégré grâce aux **souhaits d'applications**.
+
+<Note>
+Vos propres applications s'exécutent sur votre serveur dans le cycle de vie du routeur, TLS et des sauvegardes de votre homelab. kombify teste les versions sélectionnées du catalogue, pas les images de conteneurs personnalisées tierces.
+</Note>
+
+## Ajouter n'importe quelle application : recettes ou Docker Compose
+
+Ouvrez votre serveur dans Homelab et choisissez **Ajouter une application**. Vous avez deux façons de commencer :
+
+- **Rechercher par nom (recettes d'applications) :** recherchez une application auto-hébergée par son nom. Si kombify la propose déjà comme cas d'usage du catalogue, Homelab vous y oriente directement. Sinon, vous pouvez choisir une recette connue ou réutiliser une configuration qui a déjà fonctionné sur votre homelab.
+- **Coller un texte Docker Compose :** collez une définition Docker Compose (jusqu'à 64 Ko) pour un conteneur HTTP unique ou un projet Compose multi-conteneurs (jusqu'à huit services partageant un réseau privé de projet, avec un seul service web routé). Laissez les vrais mots de passe hors du texte collé : les secrets sont saisis séparément dans le stockage chiffré du nœud.
+
+## Examiner le plan avant toute exécution
+
+Avant qu'un conteneur ne soit créé ou modifié, votre serveur inspecte l'application et affiche un plan vérifiable :
+
+1. **Vérification d'image :** les images étiquetées sont résolues vers un condensat immuable exact provenant d'un registre HTTPS public afin qu'une étiquette déplacée ne puisse pas remplacer silencieusement ce qui tourne sur votre serveur.
+2. **Contrôles de sécurité :** les applications qui demandent les privilèges root de l'hôte, le réseau hôte, des dossiers hôtes arbitraires, le socket Docker, des périphériques matériels ou des libellés de contournement du routeur sont refusées avant toute modification.
+3. **Résumé clair :** le plan affiche l'adresse web (`own-<name>` sur votre domaine homelab), qui peut l'ouvrir, si l'accès Internet sortant est activé ou désactivé, ce qui est inclus dans la sauvegarde et tout paramètre qui diffère du fichier Compose d'origine.
+4. **Confirmer l'installation :** rien n'est téléchargé ni démarré tant que vous ne choisissez pas **Installer**.
+
+## Connexion et limite LAN uniquement
+
+Chaque application personnelle utilise automatiquement le routeur HTTPS et les certificats TLS de votre homelab. Vous choisissez si elle est protégée par la connexion Homelab :
+
+- **Protégée par la connexion Homelab (par défaut) :** les propriétaires, administrateurs et membres du foyer se connectent avec leur session navigateur Homelab. L'application suit la portée de votre homelab — accessible à distance si votre homelab est ouvert à l'extérieur, ou uniquement sur votre réseau domestique s'il est local uniquement.
+- **Connexion désactivée (LAN uniquement) :** si vous désactivez la connexion Homelab pour une application personnelle, elle répond **uniquement sur votre réseau domestique** — même sur un homelab autrement accessible de l'extérieur. Les applications non authentifiées ne sont jamais exposées sur l'Internet public.
+
+## Isolation réseau et Internet sortant
+
+Les applications personnelles sont isolées de votre serveur et de vos autres applications par défaut :
+
+| Configuration | Internet sortant | Accès aux autres applications ou à l'hôte |
+| --- | --- | --- |
+| **Conteneur unique (par défaut)** | Désactivé | Bloqué ; pont privé uniquement, aucun port hôte brut |
+| **Conteneur unique avec Internet activé** | Destinations IPv4 publiques uniquement, appliquées par un pare-feu hôte géré par application | Bloqué ; les plages LAN, adresses de l'hôte et l'entrée du routeur restent refusées |
+| **Projet Compose multi-conteneurs** | Désactivé | Réseau privé de projet uniquement ; seul le service web routé est exposé via le routeur homelab |
+
+Lorsque l'Internet sortant est activé pour un conteneur unique, votre serveur applique un jeu de règles de pare-feu dédié par application et le restaure en mode fail-closed après un redémarrage avant de relancer le conteneur.
+
+## Sauvegardes, mises à jour et retour arrière automatique
+
+- **Sauvegarde :** chaque volume de données nommé déclaré pour votre application personnelle (ou pour chaque service d'un projet Compose) est inclus dans la sauvegarde de votre homelab. Lorsque vous supprimez une application personnelle, son volume de données est conservé dans la sauvegarde sauf si vous supprimez explicitement les données.
+- **Mises à jour avec points de contrôle de données :** lorsque vous mettez à jour une application personnelle mono-conteneur vers une étiquette de version plus récente, votre serveur crée d'abord un point de contrôle de données vérifié, démarre la nouvelle version et vérifie qu'elle reste saine. Si la nouvelle version échoue à rester saine, votre serveur restaure automatiquement l'image précédente et le point de contrôle de données enregistré.
+- **Démarrer, arrêter, redémarrer et journaux :** gérez le cycle de vie et consultez des journaux bornés et expurgés des secrets directement depuis la page de l'application dans Homelab.
+
+Vous exécutez déjà sur votre serveur un conteneur qui n'a pas été installé par StackKits ? Consultez [Placement Board et Stack it](/fr/apps/homelab/placement-and-stack-it) pour l'intégrer au même cycle de sauvegarde, mise à jour et retour arrière sans perdre ses données.
+
+## Souhaiter une application
+
+Si une application souhaitée n'est pas encore dans le catalogue StackKits, choisissez **Souhaiter une application** dans Homelab et saisissez son nom :
+
+- **Décompte respectueux de la vie privée :** kombify compte combien de personnes souhaitent une application, pas qui l'a demandée.
+- **Jusqu'à 50 souhaits actifs :** vous pouvez consulter votre liste sous **Vos souhaits** et retirer un souhait à tout moment pour libérer un emplacement.
+- **Statut transparent :** chaque souhait indique s'il est **Pas encore décidé**, **Planifié**, **Maintenant disponible** ou **Non planifié** (avec le motif, comme des restrictions de licence, des problèmes de sécurité, un projet amont non maintenu ou une application déjà présente dans le catalogue qui couvre le besoin).
+
+## Pages associées
+
+- [Placement Board et Stack it](/fr/apps/homelab/placement-and-stack-it)
+- [Votre homelab au quotidien](/fr/apps/homelab/daily-use)
+- [kombify.me](/fr/kombify-me/overview)
+- [Comment fonctionne la connexion](/fr/identity/how-sign-in-works)

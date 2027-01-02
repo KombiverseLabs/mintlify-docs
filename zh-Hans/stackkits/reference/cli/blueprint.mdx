@@ -1,0 +1,175 @@
+---
+title: "stackkit blueprint"
+description: "管理可移植的 homelab 配置选择。stackkit blueprint 命令参考：用法、标志与示例。"
+sidebarTitle: "blueprint"
+---
+管理可移植的 homelab 配置选择。
+
+```bash
+stackkit blueprint [flags]
+```
+
+子命令：[`stackkit blueprint accept`](#stackkit-blueprint-accept)、[`stackkit blueprint curate`](#stackkit-blueprint-curate)、[`stackkit blueprint export`](#stackkit-blueprint-export)、[`stackkit blueprint gallery`](#stackkit-blueprint-gallery)、[`stackkit blueprint preview`](#stackkit-blueprint-preview)、[`stackkit blueprint profile`](#stackkit-blueprint-profile)、[`stackkit blueprint publish`](#stackkit-blueprint-publish)、[`stackkit blueprint refresh`](#stackkit-blueprint-refresh)、[`stackkit blueprint validate`](#stackkit-blueprint-validate)
+
+## stackkit blueprint accept
+
+将预览的选择保存为此家庭的期望配置。
+
+重新计算预览，仅当批准摘要仍匹配时才保存其 StackSpec。对 blueprint、binding、StackSpec、计划、策略、目录或实测节点的任何变更都会使批准失效，且不会写入任何内容。如果保存中断，请使用原始批准重试同一命令。若任意输入发生变化，请重新预览。该命令不会执行安装。在现有家庭上，请先在本地运行 `stackkit secrets materialize`，再运行 generate 和 plan。应用前请审查计划。
+
+```bash
+stackkit blueprint accept <file> [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--approval` | string | — | **必需。** 你所接受预览的批准摘要（必需） |
+| `--binding` | string | — | **必需。** 本地 DeploymentBinding JSON 文件（必需） |
+| `--inventory` | string | — | 观测到的 Inventory；默认使用此家庭保留的清单 |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
+| `--publication` | string | — | 要求匹配的精确公共图库摘要及最新已签名索引 |
+
+**示例**
+
+```bash
+stackkit blueprint accept family-blueprint.json --binding binding.json --inventory inventory.yaml --approval sha256:...
+```
+
+## stackkit blueprint curate
+
+准备下一个用于外部签名的规范图库索引。
+
+在此账户下固定策展人公钥。对于后续版本，请先在此刷新最新已签名索引。对照其 blueprint 和当前版本检查每条发布记录。签名前审查署名与权利。若无变更，则将索引续期七天。仅 refresh 会更改本地索引。
+
+```bash
+stackkit blueprint curate [<publication> <blueprint>]... [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--initial` | bool | — | 仅当本地尚无受信任索引时创建首个索引 |
+| `--revoke` | stringArray | — | 撤销发布记录、其内容及派生分支（可重复） |
+| `--withdraw` | stringArray | — | 永久撤回发布摘要以禁止新使用（可重复） |
+
+**示例**
+
+```bash
+stackkit blueprint curate --initial publication.json family.json > index.json
+```
+
+## stackkit blueprint export
+
+将期望 StackSpec 中的可移植选择导出为 JSON。
+
+将已记录的应用选择、目录默认值和安装偏好作为 StackBlueprint 输出到 stdout。
+
+```bash
+stackkit blueprint export [flags]
+```
+
+**示例**
+
+```bash
+stackkit blueprint export > family-blueprint.json
+```
+
+## stackkit blueprint gallery
+
+显示此运维人员已签名索引中的发布信任状态与时效。
+
+```bash
+stackkit blueprint gallery [flags]
+```
+
+## stackkit blueprint preview
+
+显示 blueprint 将对此家庭带来的更改。
+
+将可移植选择绑定到本地套件、节点和存储，解析原生计划并对照实测节点进行检查。报告会列出每项选择的状态、节点与修复项、每一项需要你同意的扩展访问权限以及精确的 StackSpec 变更。对于之前接受过 blueprint 的家庭，它会对比已接受版本、你的本地更改与新版本，并标明每个值的决定方。该命令不写入任何内容。就绪的预览会携带供 stackkit blueprint accept 使用的批准摘要。
+
+```bash
+stackkit blueprint preview <file> [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--binding` | string | — | **必需。** 本地 DeploymentBinding JSON 文件（必需） |
+| `--inventory` | string | — | 观测到的 Inventory；默认使用此家庭保留的清单 |
+| `--json` | bool | — | 输出 stackkit.command-result/v1 JSON |
+| `--publication` | string | — | 要求匹配的精确公共图库摘要及最新已签名索引 |
+
+**示例**
+
+```bash
+stackkit blueprint preview family-blueprint.json --binding binding.json --inventory inventory.yaml --json
+```
+
+## stackkit blueprint profile
+
+列出已发布的配置档案或将其中一个输出为可移植 StackBlueprint。
+
+以 JSON 列出当前 StackKits 版本的配置档案。提供 ID 时，输出该档案的应用选择。可选应用需要 `--with`。接受前请针对目标家庭预览该文件。
+
+```bash
+stackkit blueprint profile [id] [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--setup-level` | string | `identity` | 请求的配置级别（clean、identity 或 tailored） |
+| `--with` | stringArray | — | 要包含的此档案可选工作负载（可重复） |
+
+**示例**
+
+```bash
+stackkit blueprint profile
+stackkit blueprint profile family --with photos-kiosk --setup-level clean > family.json
+```
+
+## stackkit blueprint publish
+
+准备仅供策展人审核的纯数据图库版本。
+
+向 stdout 输出规范发布元数据。blueprint 保持独立。此操作不会签名，也不会上传任何内容。
+
+```bash
+stackkit blueprint publish <blueprint> [flags]
+```
+
+| 标志 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--fork-of` | string | — | 本地图库中精确父发布记录的摘要 |
+| `--id` | string | — | **必需。** 发布者命名空间内的配置 ID |
+| `--license` | string | — | **必需。** SPDX 许可证（CC0-1.0、CC-BY-4.0、CC-BY-SA-4.0、MIT 或 Apache-2.0） |
+| `--publisher` | string | — | **必需。** 经策展人验证的发布者 ID |
+| `--release` | string | — | **必需。** 配置版本（major.minor.patch） |
+
+**示例**
+
+```bash
+stackkit blueprint publish family.json --publisher homes --id family --release 1.0.0 --license CC-BY-4.0 > publication.json
+```
+
+## stackkit blueprint refresh
+
+校验并缓存已签名的图库索引，并对当前家庭发出提示。
+
+使用运维人员固定的策展人公钥校验本地索引文件及其原始 Ed25519 签名。在不修改当前家庭的前提下，报告自上次导入以来受影响的选择。
+
+```bash
+stackkit blueprint refresh <index> <signature> [flags]
+```
+
+## stackkit blueprint validate
+
+校验可移植 StackBlueprint JSON 文档。
+
+```bash
+stackkit blueprint validate <file> [flags]
+```
+
+**示例**
+
+```bash
+stackkit blueprint validate family-blueprint.json
+```
